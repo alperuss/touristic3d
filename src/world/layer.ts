@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { CameraMode, Quality } from '../contracts';
+import type { CameraMode, CellData, Quality } from '../contracts';
 
 export interface FrameInfo {
   dt: number; time: number;            // seconds, wall clock
@@ -8,15 +8,16 @@ export interface FrameInfo {
   mode: CameraMode; underground: boolean; quality: Quality;
 }
 
-/** One kind of content, built tile by tile. World decides when; the layer decides how. */
+/** One kind of content, built cell by cell. World decides when; the layer decides how. */
 export interface TileLayer {
   readonly name: string;
-  /** finest first. A tile is shown at the first lod whose radius (m, focus/camera to tile edge) contains it; Infinity = always. */
+  /** finest first. A cell is shown at the first lod whose radius (m, focus/camera to cell edge) contains it; Infinity = always. */
   readonly lods: { radius: number }[];
-  build(tile: number, lod: number): Promise<THREE.Object3D | null>;
+  /** result is positioned at (cell.cx, 0, cell.cz) */
+  build(cell: CellData, lod: number): Promise<THREE.Object3D | null>;
   /** free geometry created by build (shared materials stay) */
   release(obj: THREE.Object3D): void;
   update?(f: FrameInfo): void;
 }
-/** Content that is not tiled (water, bridges, traffic...). */
+/** Content that is not cut into cells (water, bridges, traffic...). */
 export interface WorldPart { readonly object: THREE.Object3D; update?(f: FrameInfo): void }

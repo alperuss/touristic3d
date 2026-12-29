@@ -171,7 +171,15 @@ export interface JourneyFrame {
   /** remaining metres in the leg (walk) or stops left (ride) */
   remain: number;
   nextStop?: number;                   // TransitStop index while riding/waiting
+  legS?: number;                       // metres walked in the current walking leg
+  station?: number;                    // index into Journey.stations: the traveller is inside this underground station
+  fade?: number;                       // 0..1 black, used for the cut between street and underground
 }
+/** Placement of an underground station hall: origin on the platform edge at floor level, local -Z faces the track. */
+export interface StationPose { stop: number; line: string; x: number; y: number; z: number; heading: number }
+/** Way through a station hall in its local space (metres). */
+export interface StationAnchors { streetArrival: Vec3; gate: Vec3; gateOut: Vec3; stairsTop: Vec3; stairsBottom: Vec3; wait: Vec3 }
+export type Vec3 = [number, number, number];
 export interface VehicleFrame {
   kind: VehicleKind; line: string; pattern: string;
   path: number;                        // index into Journey.paths (Polyline3) the vehicle runs on
