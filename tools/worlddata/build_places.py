@@ -236,7 +236,7 @@ def candidates(raw):
         for prim, com, L, (cat, extra), w, T, x, h, cls in sights.outline_rows(raw) if typ == "outline" else sights.raw_rows(raw, typ, osm_tags(raw, typ) if typ in ("building", "segment") else None):
             if w in admin and T.get("tourism") not in sights.SEE and cat not in sights.HUB and not T.get("historic"): continue
             lon, lat = (x["xmin"] + x["xmax"]) / 2, (x["ymin"] + x["ymax"]) / 2; size = max((x["xmax"] - x["xmin"]) * math.cos(math.radians(lat)), x["ymax"] - x["ymin"]) * 111320
-            name, names = clean(prim, com); f = sights.score(L, noise(lon, lat), T, w, extra, size, cat, cls)
+            name, names = clean(sights.DOOR.sub("", prim), {k: sights.DOOR.sub("", v or "") for k, v in com.items()}); f = sights.score(L, noise(lon, lat), T, w, extra, size, cat, cls)
             if len(name) < 2 or name.isdigit() or sights.NEVER.search(names.get("en", "")): continue
             try: h = float(h or T.get("height", "0").split()[0].replace("m", "").replace(",", "."))
             except ValueError: h = 0
@@ -255,7 +255,7 @@ def merge(a, b):
     if a["cat"] in ("other", "building") and b["cat"] not in ("other", "building", "viewpoint", "nature", "park", "square", "street"): a["cat"] = b["cat"]
     # an area says how big it is, a point does not; the footprint of the building is the better place to walk to
     if b["src"] == "b" and a["src"] != "b" and a["cat"] in ("mosque", "church", "palace", "museum", "tower", "castle", "theatre", "stadium", "temple", "building") and b["size"] > 8 and b["f"] > a["f"] - 25: a["lon"], a["lat"] = b["lon"], b["lat"]
-    a["size"] = max(a["size"], b["size"] if b["size"] < 3000 else 0); a["f"] = max(a["f"], b["f"]) + 1
+    a["size"] = max(a["size"], b["size"] if b["size"] < 3000 else 0); up = a["f"] - a.setdefault("f0", a["f"]); a["f"] = max(a["f"], b["f"] + up) + (1 if up < 3 else 0)
 
 
 def dedupe(c):
@@ -325,7 +325,7 @@ def choose(c):
     for p in c:
         if p["cat"] in sights.HUB: out.append(p); continue
         k = (p["lon"] // 0.12, p["lat"] // 0.09); r = seen.get(k, 0)
-        if p["f"] >= 22 or r < 30 and p["f"] >= 13 or r < 12 and p["f"] >= 4 or r < 4: seen[k] = r + 1; out.append(p)
+        if p["f"] >= 26 or r < 24 and p["f"] >= 15 or r < 10 and p["f"] >= 6 or r < 3: seen[k] = r + 1; out.append(p)
     return out
 
 

@@ -19,6 +19,8 @@ export interface StreetHit { name: string; x: number; z: number; d: number }
 const FEEL: Record<number, number> = { [Walk.Pedestrian]: 0.92, [Walk.Footway]: 0.95, [Walk.Steps]: 1.9, [Walk.Path]: 1.15, [Walk.Shared]: 1.12, [Walk.Unmarked]: 1.5, [Walk.Underpass]: 1.3 }, WAIT: Record<number, number> = { [Walk.Signal]: 14, [Walk.Unmarked]: 7, [Walk.Zebra]: 4 };
 export const fold = (s: string) => s.toLocaleLowerCase('en').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/ø/g, 'o').replace(/ł/g, 'l');
 
+/** metres of connected paths below which a piece counts as an island (museum courtyards, roof terraces): used only when nothing else is near */
+const MAINLAND = 2500;
 export class Nets {
   private names: string[] = ['']; private ids = new Map<string, number>([['', 0]]); private keys = new Set<number>();
   readonly walk = new Graph(this.names, this.ids, (k) => PAVED[k] ?? 3); readonly drive = new Graph(this.names, this.ids, () => 0); readonly rail = new Graph(this.names, this.ids, (k) => k);
@@ -40,7 +42,7 @@ export class Nets {
   /** nearest walkable point. `name` is the street; reading `.node` turns the point into a node of the graph. */
   nearestWalk(x: number, z: number, max = 100, ok?: (e: number) => boolean): EdgeHit | null {
     // not on a crossing or in an underpass, and pavements win over carriageway centre lines at about the same distance
-    const W = this.walk, h = W.nearest(x, z, max, (e) => { const k = W.ekind[e]; return k !== Walk.Underpass && k !== Walk.Unmarked && k !== Walk.Zebra && k !== Walk.Signal && (!ok || ok(e)); }) ?? W.nearest(x, z, max, ok); if (h && !h.name) { const s = this.nearestStreet(x, z, 60); if (s) return Object.defineProperty(h, 'name', { value: s.name }); } return h;
+    const W = this.walk, h = W.nearest(x, z, max, (e) => { const k = W.ekind[e]; return k !== Walk.Underpass && k !== Walk.Unmarked && k !== Walk.Zebra && k !== Walk.Signal && (!ok || ok(e)); }, MAINLAND) ?? W.nearest(x, z, max, ok, MAINLAND); if (h && !h.name) { const s = this.nearestStreet(x, z, 60); if (s) return Object.defineProperty(h, 'name', { value: s.name }); } return h;
   }
   /** nearest named street or path */
   nearestStreet(x: number, z: number, max = 80): StreetHit | null { const f = (g: Graph) => g.nearest(x, z, max, (e) => g.ename[e] !== 0, 0), a = f(this.walk), b = f(this.drive), h = a && b ? (a.d <= b.d + 6 ? a : b) : a ?? b; return h ? { name: h.name, x: h.x, z: h.z, d: h.d } : null; }
