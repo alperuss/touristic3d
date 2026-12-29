@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>stage</title><body><script type="module">
+import * as THREE from 'three'; import { createStage } from './stage.ts';
+const s = createStage({ cam: [14, 5, 18], look: [0, 3, 0] });
+for (const [i, c] of [0xd9b48a, 0xb8452f, 0xe8e2d4, 0x3f7f86].entries()) { const m = new THREE.Mesh(new THREE.BoxGeometry(4, 4 + i * 2, 4), new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 })); m.position.set(i * 6 - 9, 2 + i, 0); m.castShadow = m.receiveShadow = true; s.scene.add(m); }
+const b = new THREE.Mesh(new THREE.SphereGeometry(1.4, 32, 16), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.15 })); b.position.set(0, 1.4, 6); b.castShadow = true; s.scene.add(b);
+s.ready();
+</script>
