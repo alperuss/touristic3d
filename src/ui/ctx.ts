@@ -1,0 +1,87 @@
+/** What every view shares: the app's actions, the current language, the state, and naming helpers. */
+import type { City, Lang, Mode, Place, PlaceCat, Quality, RouteOption, TransitLine } from '../contracts';
+import type { AppActions, AreaInfo, Endpoint, UiInit } from './api';
+import { h, type Actions } from './dom';
+import { icon, modeIcon, type IconName } from './icons';
+import type { I18n, TextKey } from './i18n';
+
+export type Screen = 'landing' | 'explore' | 'routes' | 'journey' | 'arrived';
+export interface State {
+  screen: Screen; area: AreaInfo | null; from: Endpoint | null; to: Endpoint | null;
+  routes: RouteOption[]; route: RouteOption | null; hour: number; quality: Quality | 'auto'; labels: boolean; muted: boolean;
+}
+export interface Ctx {
+  readonly root: HTMLElement; readonly init: UiInit; readonly act: AppActions; readonly on: Actions; i: I18n; readonly s: State;
+  go(screen: Screen): void;
+  /** opens the picking mode and stores the answer in that field */
+  pick(field: 'from' | 'to'): void;
+  locate(field: 'from' | 'to'): void;
+  setEnd(field: 'from' | 'to', e: Endpoint | null): void;
+  findRoutes(): void;
+  openCity(target: City): void;
+  start(route: RouteOption, atLeg?: number): void;
+  say(text: string): void;
+  toast(text: string, ico?: IconName): void;
+  layout(): void;
+}
+
+export const MODE_KEY: Record<Mode | 'walk', TextKey> = { walk: 'mWalk', bus: 'mBus', trolleybus: 'mTrolleybus', tram: 'mTram', metro: 'mMetro', rail: 'mRail', funicular: 'mFunicular', monorail: 'mMonorail', ferry: 'mFerry', taxi: 'mTaxi' };
+/** used when a line has no colour of its own in the data */
+const MODE_COLOR: Record<Mode, string> = { bus: '#1f4e9e', trolleybus: '#157673', tram: '#b23a26', metro: '#12315f', rail: '#4a5563', funicular: '#7a5138', monorail: '#5d4a86', ferry: '#157673', taxi: '#f2b91d' };
+
+type Named = { name: string; names?: Partial<Record<Lang, string>> };
+export const nameOf = (c: Ctx, o: Named) => o.names?.[c.i.lang] ?? o.name;
+/** the name written on signs there, when it differs from the one shown */
+export const localName = (c: Ctx, o: Named) => (o.name !== nameOf(c, o) ? o.name : '');
+export const cityName = (c: Ctx, a: AreaInfo | null) => (a?.city ? nameOf(c, a.city) : a ? c.i.country(a.country) || c.i.t('openCountry') : '');
+export const stopName = (c: Ctx, idx: number | undefined, fallback = '') => { const s = idx === undefined ? undefined : c.act.transit().stops[idx]; return s ? nameOf(c, s) : fallback; };
+export function endName(c: Ctx, e: Endpoint | null): string {
+  if (!e) return ''; if (e.kind === 'place') return nameOf(c, e.place); if (e.kind === 'stop') return stopName(c, e.stop, e.name);
+  return e.label ?? c.i.t(e.from === 'gps' ? 'myLocation' : 'mapPoint');
+}
+export const endIcon = (e: Endpoint): IconName => (e.kind === 'place' ? e.place.cat : e.kind === 'stop' ? modeIcon(e.mode ?? 'bus') : e.from === 'gps' ? 'locate' : e.from === 'street' ? 'street' : 'arrive');
+/** names of leg ends come from the router in the data language; sights and stops are shown in the visitor's language */
+export function legEnd(c: Ctx, e: { name: string; stop?: number; place?: string }): string {
+  if (e.stop !== undefined) return stopName(c, e.stop, e.name);
+  if (e.place) { const p = c.s.area?.sights.find((x) => x.id === e.place); if (p) return nameOf(c, p); }
+  for (const q of [c.s.from, c.s.to]) if (q && q.kind === 'point' && !e.name) return endName(c, q);
+  return e.name;
+}
+
+// --- line colours -------------------------------------------------------------------------
+const lum = (hex: string) => { const v = [1, 3, 5].map((i) => { const x = parseInt(hex.slice(i, i + 2), 16) / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+const okHex = (s: string | undefined): s is string => !!s && /^#[0-9a-f]{6}$/i.test(s);
+export interface Paint { bg: string; fg: string; light: boolean /* needs a dark keyline on paper */ }
+export function paint(line: Pick<TransitLine, 'color' | 'textColor'> | null | undefined, mode: Mode = 'bus'): Paint {
+  const bg = okHex(line?.color) ? line!.color : MODE_COLOR[mode], L = lum(bg);
+  const contrast = (f: string) => { const b = lum(f); return (Math.max(L, b) + 0.05) / (Math.min(L, b) + 0.05); };
+  const own = line?.textColor, fg = okHex(own) && contrast(own) >= 3 ? own : contrast('#ffffff') >= 3 ? '#ffffff' : '#14202e';
+  return { bg, fg, light: L > 0.62 };
+}
+export const lineOf = (c: Ctx, id: string | undefined) => (id ? c.act.transit().lines.find((l) => l.id === id) ?? null : null);
+/** "M2" on its colour, with the pictogram of the vehicle */
+export function badge(c: Ctx, line: TransitLine | null, mode: Mode, big = false): HTMLElement {
+  const p = paint(line, mode), ref = line?.ref || c.i.t(MODE_KEY[mode]);
+  return h('span', { class: `badge${big ? ' big' : ''}${p.light ? ' light' : ''}`, style: `background:${p.bg};color:${p.fg}`, title: `${c.i.t(MODE_KEY[mode])} ${line?.ref ?? ''} ${line?.name ?? ''}`.trim() }, icon(modeIcon(mode), big ? 24 : 16), h('b', { dir: 'ltr' }, ref));
+}
+
+// --- kinds of sights ----------------------------------------------------------------------
+export const GROUPS: { key: TextKey; icon: IconName; cats: PlaceCat[] }[] = [
+  { key: 'gHistory', icon: 'castle', cats: ['palace', 'castle', 'ruins', 'monument', 'building'] },
+  { key: 'gWorship', icon: 'temple', cats: ['mosque', 'church', 'temple'] },
+  { key: 'gMuseum', icon: 'museum', cats: ['museum', 'theatre'] },
+  { key: 'gViews', icon: 'viewpoint', cats: ['tower', 'viewpoint', 'bridge'] },
+  { key: 'gCity', icon: 'market', cats: ['market', 'square', 'street', 'stadium', 'hotel'] },
+  { key: 'gNature', icon: 'park', cats: ['park', 'beach', 'nature', 'zoo'] },
+  { key: 'gTravel', icon: 'station', cats: ['station', 'airport', 'pier'] },
+  { key: 'gOther', icon: 'other', cats: ['other'] },
+];
+/** flat colour field behind the pictogram: one per group, all from the app palette */
+export const GROUP_COLOR: Record<string, string> = { gHistory: '#12315f', gWorship: '#157673', gMuseum: '#1f4e9e', gViews: '#a93322', gCity: '#7a5138', gNature: '#3b6b3f', gTravel: '#4a5563', gOther: '#4a5563' };
+export const groupOf = (cat: PlaceCat) => GROUPS.find((g) => g.cats.includes(cat)) ?? GROUPS[7];
+export const catTile = (cat: PlaceCat, size = 40) => h('span', { class: 'tile', style: `background:${GROUP_COLOR[groupOf(cat).key]};width:${size}px;height:${size}px` }, icon(cat, Math.round(size * 0.6)));
+
+/** start of the trip in area metres, to show distances in the list */
+export function position(c: Ctx, e: Endpoint | null): { x: number; z: number } | null {
+  if (!e) return null; if (e.kind === 'place') return e.place; if (e.kind === 'point') return e; const s = c.act.transit().stops[e.stop]; return s ? { x: s.x, z: s.z } : null;
+}

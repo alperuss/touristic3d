@@ -1,0 +1,723 @@
+/**
+ * Regional building, street and people profiles. Colours are sRGB, chosen from what the ordinary (not the monumental) fabric of
+ * the region looks like in daylight; numbers are shares 0..1. Country and district specifics sit on top, see countries.ts.
+ */
+import { Tree } from '../../contracts';
+import type { StyleProfile, Weighted } from '../style';
+
+/** everything of a StyleProfile that is not text */
+export type Look = Omit<StyleProfile, 'id' | 'shopWords' | 'stopWord' | 'taxiWord' | 'metroWord' | 'lang' | 'script'>;
+
+/** "ead9bf:3 d9a679" -> weighted colours */
+export const cols = (s: string): Weighted[] => s.trim().split(/\s+/).map((p) => { const [h, k] = p.split(':'); return { hex: parseInt(h, 16), w: k ? +k : 1 }; });
+const TREES = { broad: Tree.Broad, plane: Tree.Plane, pine: Tree.Pine, cypress: Tree.Cypress, linden: Tree.Linden, palm: Tree.Palm, blossom: Tree.Blossom, shrub: Tree.Shrub, conifer: Tree.Conifer, birch: Tree.Birch, acacia: Tree.Acacia, olive: Tree.Olive };
+export const trees = (s: string): { kind: Tree; w: number }[] => s.trim().split(/\s+/).map((p) => { const [k, v] = p.split(':'); return { kind: TREES[k as keyof typeof TREES], w: v ? +v : 1 }; });
+const mat = (m: Partial<StyleProfile['material']>): StyleProfile['material'] => ({ plaster: 0, brick: 0, stone: 0, concrete: 0, glass: 0, timber: 0, tile: 0, ...m });
+const fl = (house: number, street: number, centre: number) => ({ house, street, centre });
+const liv = (body: number, accent: number) => ({ body, accent });
+
+// --- people: skin tones and hair of a street crowd (visitors included), each list drawn from evenly -------------------
+const SKIN = { rose: 0xf3d3bd, fair: 0xecc0a0, sand: 0xe2b28c, warm: 0xd6a078, olive: 0xc68e66, tan: 0xb17a52, brown: 0x94623f, deep: 0x744830, dark: 0x573524, ebony: 0x3f261b, ivory: 0xf0cfb0, honey: 0xdcae82, bronze: 0xb98058 };
+const HAIR = { black: 0x15110f, soot: 0x231a15, dark: 0x35241a, brown: 0x4e3524, chestnut: 0x6b4428, sandy: 0x93714a, blond: 0xb99a66, ash: 0x9c8c74, red: 0x8f4c2a, grey: 0x8f8c88, silver: 0xc4c1bb };
+const sk = (s: string) => s.split(' ').map((k) => SKIN[k as keyof typeof SKIN]), hr = (s: string) => s.split(' ').map((k) => HAIR[k as keyof typeof HAIR]);
+const P = (skin: string, hair: string, headscarf: number, sunhat: number, bright: number): StyleProfile['people'] => ({ skin: sk(skin), hair: hr(hair), headscarf, sunhat, bright });
+const northEurope = P('rose fair fair sand warm brown deep', 'brown chestnut sandy blond ash dark red grey silver', 0.04, 0.04, 0.3);
+const eastEurope = P('rose fair fair sand sand warm', 'brown chestnut sandy ash dark blond grey', 0.02, 0.04, 0.3);
+const mediterranean = P('fair sand sand warm olive brown', 'dark soot brown chestnut sandy grey', 0.02, 0.14, 0.4);
+const eastAsia = P('ivory ivory honey sand honey', 'black black soot dark brown grey', 0, 0.1, 0.25);
+const southEastAsia = P('honey bronze warm tan olive ivory', 'black black soot dark grey', 0.03, 0.14, 0.5);
+const southAsia = P('olive tan tan brown brown deep warm', 'black black soot dark grey', 0.12, 0.03, 0.75);
+const arab = P('sand warm olive olive tan brown', 'black soot dark brown grey', 0.45, 0.02, 0.25);
+const africa = P('brown deep deep dark dark ebony', 'black black black soot grey', 0.12, 0.05, 0.75);
+const americas = P('rose fair sand warm olive tan brown deep dark', 'dark brown chestnut soot black sandy blond grey', 0.02, 0.1, 0.4);
+const latin = P('sand warm olive tan bronze brown deep', 'black soot dark brown chestnut grey', 0, 0.12, 0.5);
+
+const define = <K extends string>(t: Record<K, Look>): Record<K, Look> => t;
+
+export const LOOKS = define({
+  // =============================================================================== Mediterranean and Europe
+  turkey: {
+    walls: cols('eee3cd:4 e6cfa6:3 e2b98c:2 d99a72:1.5 efece2:3 c9d3cf:1 b9c6ce:1 d8a6a0:1 cbbf9f:1.5'), material: mat({ plaster: 0.8, concrete: 0.06, tile: 0.05, stone: 0.05, glass: 0.03, timber: 0.01 }),
+    roofs: cols('b5573a:4 a44a32:2 c26a47:2 8d4534'), flatRoofs: cols('b4aca0:3 9f9a92:2 c1b8a8'), pitched: 0.62, roofKind: 'tile',
+    floors: fl(2, 5, 6), floorHeight: 2.9, shutters: 0.06, balconies: 0.75, awnings: 0.6, acUnits: 0.45, roofTanks: 0.4, laundry: 0.2, window: 'square',
+    crossing: 'zebra', pavement: 0xa59f97, asphalt: 0x4a4b4e, cobbles: 0.4, taxi: liv(0xf2b51d, 0x1b1b1b), bus: [liv(0x2b6cb0, 0xf2f2ee), liv(0x1f9e9a, 0xf2f2ee), liv(0xe8e6df, 0x9b2d30)], plate: 'eu',
+    trees: trees('plane:4 linden:2 broad:3 pine:2 cypress:1 blossom:0.7'), people: P('fair sand sand warm olive tan', 'dark soot brown chestnut black grey', 0.28, 0.06, 0.35), scooters: 0.25, satDishes: 0.45,
+  },
+  greece: {
+    walls: cols('f1ede2:5 ece0c6:3 e8d2a4:2 e3bf95:1 dcd9cf:2 d6a184:0.7'), material: mat({ plaster: 0.82, concrete: 0.08, stone: 0.06, glass: 0.02, tile: 0.02 }),
+    roofs: cols('b9603f:4 c47350:2 a5513a:2'), flatRoofs: cols('cfcac0:3 b8b2a8:2 d8cbb4'), pitched: 0.4, roofKind: 'tile',
+    floors: fl(2, 4, 6), floorHeight: 3, shutters: 0.5, balconies: 0.95, awnings: 0.85, acUnits: 0.6, roofTanks: 0.6, laundry: 0.15, window: 'tall',
+    crossing: 'zebra', pavement: 0xb3aca0, asphalt: 0x515154, cobbles: 0.35, taxi: liv(0xf4c21c, 0x1b1b1b), bus: [liv(0x2f6fb5, 0xf4f4f0), liv(0xe9e7df, 0x3a8f5c)], plate: 'eu',
+    trees: trees('olive:3 pine:3 cypress:2 plane:2 palm:1 broad:2 blossom:1'), people: P('fair sand sand warm olive', 'dark soot brown chestnut grey silver', 0.01, 0.18, 0.4), scooters: 0.7, satDishes: 0.15,
+  },
+  cyclades: {
+    walls: cols('fbfaf5:10 f6f3ea:4 f3ead4:0.7 efd9c2:0.4 d9e4ea:0.4'), material: mat({ plaster: 0.94, stone: 0.06 }),
+    roofs: cols('f4f1e8:4 ebe5d6:2'), flatRoofs: cols('f4f1e8:5 e6dfcf:2'), pitched: 0.02, roofKind: 'membrane',
+    floors: fl(1, 2, 2), floorHeight: 2.8, shutters: 0.75, balconies: 0.35, awnings: 0.5, acUnits: 0.25, roofTanks: 0.4, laundry: 0.12, window: 'square',
+    trim: cols('2a5fa8:6 3f7fb8:2 7a5138:1 4d8a72:1 b8423a:0.4'), crossing: 'zebra', pavement: 0xc9c2b4, asphalt: 0x56565a, cobbles: 0.9, taxi: liv(0xd9dcdf, 0x1c3f77), bus: [liv(0xf2f0e8, 0x2a5fa8)], plate: 'eu',
+    trees: trees('olive:3 palm:2 cypress:1 shrub:4 pine:0.6'), people: P('fair rose sand sand warm olive', 'dark brown chestnut sandy blond grey', 0.01, 0.4, 0.55), scooters: 0.8, satDishes: 0.05,
+  },
+  italy: {
+    walls: cols('e3b87e:4 dba36c:2.5 d08a60:1.5 ead6ae:4 cd7a5e:1.2 efe3cc:3 dcbb95:2.5 bfae92:1 e2b8a0:1'), material: mat({ plaster: 0.8, stone: 0.1, brick: 0.07, concrete: 0.02, glass: 0.01 }),
+    roofs: cols('b8664a:4 c47a58:3 a4553d:2 9b6a52'), flatRoofs: cols('b79f86:2 a99a88:2 c7b69d'), pitched: 0.88, roofKind: 'tile',
+    floors: fl(2, 4, 5), floorHeight: 3.5, shutters: 0.9, balconies: 0.35, awnings: 0.55, acUnits: 0.25, roofTanks: 0.04, laundry: 0.2, window: 'tall',
+    trim: cols('3f5a47:5 5e4632:3 6f7d78:2 8a6a48:1'), crossing: 'zebra', pavement: 0x9d978f, asphalt: 0x48484b, cobbles: 0.8, taxi: liv(0xf4f4f1, 0x1b1b1b), bus: [liv(0xe8e6df, 0x9c2f2f), liv(0xd9762b, 0xf2f0ea), liv(0x2c6e55, 0xf2f0ea)], plate: 'eu',
+    trees: trees('pine:3 plane:3 cypress:2 linden:2 broad:2 olive:0.7'), people: mediterranean, scooters: 0.85, satDishes: 0.15,
+  },
+  malta: {
+    walls: cols('e3cd9c:6 dcc08a:4 ead9b2:3 d2b57f:2'), material: mat({ stone: 0.86, plaster: 0.12, concrete: 0.02 }),
+    roofs: cols('d8c394:2 c9b283'), flatRoofs: cols('d9c597:3 c8b88f:2'), pitched: 0.03, roofKind: 'membrane',
+    floors: fl(2, 3, 5), floorHeight: 3.6, shutters: 0.6, balconies: 0.9, awnings: 0.2, acUnits: 0.4, roofTanks: 0.6, laundry: 0.15, window: 'tall', enclosedBalconies: 0.65,
+    trim: cols('2f6b4a:3 9c2f2c:2 2a5a93:2 7a5138:1'), crossing: 'zebra', pavement: 0xc4b48f, asphalt: 0x59585a, cobbles: 0.3, taxi: liv(0xf3f3ef, 0x1b1b1b), bus: [liv(0xe9e7df, 0x2f8f74)], plate: 'eu',
+    trees: trees('olive:2 palm:2 pine:1 cypress:1 shrub:2 broad:1'), people: mediterranean, scooters: 0.4, satDishes: 0.2,
+  },
+  iberia: {
+    walls: cols('e8cf9f:3 ecdcb8:3 dcae76:2 f2eee3:2.5 d8947a:1.5 c98a5c:1.5 cfc9b8:1 dfb9a2:1'), material: mat({ plaster: 0.58, brick: 0.26, stone: 0.11, concrete: 0.03, glass: 0.02 }),
+    roofs: cols('bb6a48:4 c67d59:2 a55a40:2'), flatRoofs: cols('b98a6a:3 b3aca2:2'), pitched: 0.68, roofKind: 'tile',
+    floors: fl(2, 5, 6), floorHeight: 3.2, shutters: 0.7, balconies: 0.8, awnings: 0.65, acUnits: 0.45, roofTanks: 0.05, laundry: 0.12, window: 'tall', ironBalconies: 0.8,
+    trim: cols('4b5a4a:2 6b4c36:3 e8e4da:2 3f3f42:2'), crossing: 'zebra', pavement: 0xaea79b, asphalt: 0x4c4c4f, cobbles: 0.5, taxi: liv(0xf5f5f2, 0xb8322c), bus: [liv(0x2d6db3, 0xf3f3ef), liv(0xc23a35, 0xf3f3ef)], plate: 'eu',
+    trees: trees('plane:4 olive:1 pine:2 palm:1 acacia:2 broad:2 cypress:1'), people: P('fair sand sand warm olive tan', 'dark soot brown chestnut sandy grey', 0.02, 0.12, 0.42), scooters: 0.6, satDishes: 0.1,
+  },
+  andalusia: {
+    walls: cols('faf7ee:8 f3e7c4:1.5 e9c070:1 f0ddd0:1'), material: mat({ plaster: 0.94, stone: 0.03, brick: 0.03 }),
+    roofs: cols('b9724e:4 c98a63:3 a9634a:1'), flatRoofs: cols('c08c6a:2 e9e2d2:2'), pitched: 0.75, roofKind: 'tile',
+    floors: fl(2, 3, 4), floorHeight: 3.3, shutters: 0.35, balconies: 0.7, awnings: 0.55, acUnits: 0.6, roofTanks: 0.05, laundry: 0.12, window: 'tall', ironBalconies: 0.95,
+    trim: cols('3a3a3c:3 e3b04b:2 5e4632:2 3d6a4f:1'), crossing: 'zebra', pavement: 0xb8ac98, asphalt: 0x525153, cobbles: 0.65, taxi: liv(0xf5f5f2, 0x2f7a4a), bus: [liv(0xc23a35, 0xf3f3ef)], plate: 'eu',
+    trees: trees('broad:3 palm:2 olive:2 cypress:2 pine:1 plane:1'), people: mediterranean, scooters: 0.7, satDishes: 0.1,
+  },
+  portugal: {
+    walls: cols('f1ead9:3 ead6a4:2 e6b9a2:2 a9c4cf:1.5 b7cdb4:1 e8e4da:2 d98f73:1 e4c94f:0.5'), material: mat({ plaster: 0.6, tile: 0.3, stone: 0.07, concrete: 0.03 }),
+    roofs: cols('c0603c:5 cc7450:2 a9523a:2'), flatRoofs: cols('b5aea4'), pitched: 0.92, roofKind: 'tile',
+    floors: fl(2, 4, 5), floorHeight: 3.2, shutters: 0.25, balconies: 0.75, awnings: 0.4, acUnits: 0.15, roofTanks: 0.02, laundry: 0.45, window: 'tall', ironBalconies: 0.85,
+    tilePattern: cols('2f5f9e:4 4f86b3:2 3f7d62:1 c9a23c:1'), trim: cols('3f6b52:2 8c2f2c:2 f0ece0:2 45413c:1'), crossing: 'zebra', pavement: 0xcfcabd, asphalt: 0x4f4f52, cobbles: 0.85, taxi: liv(0x1b1c1e, 0x4f9e7c), bus: [liv(0xe4b52b, 0xf4f2ea), liv(0xf0eee6, 0x2c6fae)], plate: 'eu',
+    trees: trees('plane:3 broad:3 palm:1 pine:2 blossom:1.5 olive:1'), people: P('fair sand sand warm olive tan brown', 'dark soot brown chestnut grey', 0.01, 0.14, 0.4), scooters: 0.3, satDishes: 0.1,
+  },
+  france: {
+    walls: cols('e9dcc0:4 e2cfa8:3 ddc9a5:2 d9b790:1.5 efe9da:2 cfc3ad:2 d6a98c:1'), material: mat({ plaster: 0.62, stone: 0.24, brick: 0.09, timber: 0.02, concrete: 0.02, glass: 0.01 }),
+    roofs: cols('5a5f66:3 a85f45:3 b8745a:2 7a5a4a:1.5'), flatRoofs: cols('a7a29a'), pitched: 0.92, roofKind: 'slate', mansard: 0.15,
+    floors: fl(2, 3, 4), floorHeight: 3.1, shutters: 0.85, balconies: 0.3, awnings: 0.55, acUnits: 0.05, roofTanks: 0, laundry: 0.03, window: 'tall', ironBalconies: 0.8, chimneys: 0.8,
+    trim: cols('8fa6ad:3 f1ede2:3 6f8a7a:2 8a6a50:1 a4473a:0.6'), crossing: 'zebra', pavement: 0x9c9992, asphalt: 0x48494c, cobbles: 0.5, taxi: liv(0x25272b, 0xf2f2ee), bus: [liv(0x3f9e86, 0xf2f2ee), liv(0xe9e7df, 0x2d6db3)], plate: 'eu',
+    trees: trees('plane:5 linden:3 broad:3 blossom:0.7'), people: P('rose fair fair sand warm olive brown dark', 'brown dark chestnut sandy soot blond black grey', 0.05, 0.06, 0.3), scooters: 0.35, satDishes: 0.03,
+  },
+  paris: {
+    walls: cols('e3d5b6:6 d9c9a6:5 cfc0a0:3 ebe0c8:3 c4b594:1'), material: mat({ stone: 0.82, plaster: 0.13, brick: 0.04, glass: 0.01 }),
+    roofs: cols('6b747d:6 7d868e:3 59616a:2'), flatRoofs: cols('8b9298'), pitched: 0.96, roofKind: 'zinc', mansard: 0.8,
+    floors: fl(3, 6, 7), floorHeight: 3.2, shutters: 0.35, balconies: 0.75, awnings: 0.7, acUnits: 0.02, roofTanks: 0, laundry: 0.01, window: 'tall', ironBalconies: 1, chimneys: 1,
+    trim: cols('f1ede2:4 c9c3b4:2 3b3d40:2'), shopfront: cols('1f3b2d:2 6b1f23:2 1c2f4f:2 2a2a2c:2 7a5a2c:1 0f5a57:1'), crossing: 'zebra', pavement: 0x8f8d88, asphalt: 0x46474a, cobbles: 0.45, taxi: liv(0x1f2124, 0xf2f2ee), bus: [liv(0x6fbfa5, 0xf2f2ee)], plate: 'eu',
+    trees: trees('plane:6 linden:3 broad:3 blossom:0.5'), people: P('rose fair fair sand warm olive brown dark ebony', 'brown dark chestnut sandy soot blond black grey', 0.05, 0.05, 0.22), scooters: 0.4, satDishes: 0.02,
+  },
+  provence: {
+    walls: cols('e8c48a:4 e0a86c:3 d98f62:2.5 ecdcb4:3 cf7f5c:1.5 f1e6c9:2'), material: mat({ plaster: 0.86, stone: 0.12, concrete: 0.02 }),
+    roofs: cols('c07a56:4 cf9068:3 ab6448:2'), flatRoofs: cols('c2b196'), pitched: 0.88, roofKind: 'tile',
+    floors: fl(2, 4, 5), floorHeight: 3.2, shutters: 0.98, balconies: 0.35, awnings: 0.6, acUnits: 0.2, roofTanks: 0, laundry: 0.1, window: 'tall', ironBalconies: 0.85,
+    trim: cols('7f9fae:3 6d8f7a:3 a9b8b2:2 5f7fa0:1'), crossing: 'zebra', pavement: 0xb0a899, asphalt: 0x4f4f52, cobbles: 0.45, taxi: liv(0xe9e9e6, 0x1b1b1b), bus: [liv(0xe9e7df, 0x2d6db3)], plate: 'eu',
+    trees: trees('plane:5 pine:3 cypress:2 olive:2 palm:1.5'), people: mediterranean, scooters: 0.6, satDishes: 0.06,
+  },
+  benelux: {
+    walls: cols('8c4a37:5 a35a42:4 73392c:3 b5765a:2 e6dfcf:2 5a3a30:1.5 cfc6b4:1 34373a:0.6'), material: mat({ brick: 0.84, plaster: 0.09, stone: 0.02, glass: 0.03, concrete: 0.02 }),
+    roofs: cols('4a4d52:3 a5543c:3 5d4038:2 8a4a38:1'), flatRoofs: cols('6f6e6c:2 8b8a86:1'), pitched: 0.85, roofKind: 'tile',
+    floors: fl(2, 3, 4), floorHeight: 2.9, shutters: 0.12, balconies: 0.2, awnings: 0.45, acUnits: 0.02, roofTanks: 0, laundry: 0.02, window: 'wide', stepGables: 0.35, chimneys: 0.7,
+    trim: cols('f4f1e8:7 1f3d2f:2 22262b:1.5'), shopfront: cols('1f3d2f:2 f1ede2:2 22262b:2 6b1f23:1'), crossing: 'zebra', pavement: 0x97928c, asphalt: 0x47484a, cobbles: 0.6, brickPaving: 0.75, taxi: liv(0x1c1d20, 0xf2f2ee), bus: [liv(0xd8d6cf, 0x2f7fb8), liv(0x3d7f4f, 0xf2f2ee)], plate: 'eu',
+    trees: trees('linden:4 broad:4 plane:2 birch:1 blossom:0.7'), people: northEurope, scooters: 0.2, bikes: 0.95, satDishes: 0.02,
+  },
+  amsterdam: {
+    walls: cols('6b382b:5 7d4534:4 4f2e26:3 93553f:3 2f2b2a:2 b07a5c:1 e4dccb:1 3c4a45:0.7'), material: mat({ brick: 0.93, plaster: 0.05, glass: 0.02 }),
+    roofs: cols('45484d:3 9d4f3a:4 5a3c34:2'), flatRoofs: cols('6f6e6c'), pitched: 0.92, roofKind: 'tile',
+    floors: fl(3, 4, 4), floorHeight: 3.1, shutters: 0.08, balconies: 0.05, awnings: 0.4, acUnits: 0.01, roofTanks: 0, laundry: 0.01, window: 'tall', stepGables: 0.75, chimneys: 0.6,
+    trim: cols('f6f3ea:8 1d3a2c:2 1e2226:1'), shopfront: cols('1d3a2c:3 1e2226:2 f1ede2:2 6b1f23:1'), crossing: 'zebra', pavement: 0x8d6f62, asphalt: 0x47484a, cobbles: 0.9, brickPaving: 0.95, taxi: liv(0x1c1d20, 0xf2f2ee), bus: [liv(0xe6e4dc, 0x2f7fb8)], plate: 'eu',
+    trees: trees('broad:6 linden:3 plane:1'), people: northEurope, scooters: 0.3, bikes: 1, satDishes: 0.01,
+  },
+  britain: {
+    walls: cols('b0683f:3 9a5238:4 c49a62:2 8a4632:2 ece6d8:2.5 d6cbb2:1.5 7d6a58:1'), material: mat({ brick: 0.68, plaster: 0.17, stone: 0.11, glass: 0.02, concrete: 0.02 }),
+    roofs: cols('4f545b:5 5d6066:3 8a4a36:2.5 6b5a50:1'), flatRoofs: cols('7b7a77'), pitched: 0.93, roofKind: 'slate',
+    floors: fl(2, 3, 4), floorHeight: 2.9, shutters: 0.02, balconies: 0.06, awnings: 0.35, acUnits: 0.02, roofTanks: 0, laundry: 0.01, window: 'tall', chimneys: 1, bayWindows: 0.55,
+    trim: cols('f5f3ec:8 1f2a36:1 27392f:1'), doors: cols('1f2f4a:2 7c1f24:2 1f3f30:2 1b1b1d:2 d9b53b:0.5 6f93a6:1'), shopfront: cols('1f3b2d:2 1f2f4a:2 2a2a2c:2 7c1f24:1 8b8f8a:1'), crossing: 'zebra', pavement: 0x9e9b95, asphalt: 0x46474a, cobbles: 0.25, taxi: liv(0x17181a, 0xf0b429), bus: [liv(0xc32a2a, 0xf4f4f0), liv(0x2f5d50, 0xf0ead6)], plate: 'eu',
+    trees: trees('plane:3 broad:5 linden:2 birch:1 blossom:1'), people: P('rose fair fair sand warm brown tan deep dark', 'brown chestnut sandy dark blond red black grey silver', 0.05, 0.03, 0.3), scooters: 0.1, bikes: 0.3, satDishes: 0.12,
+  },
+  london: {
+    walls: cols('b79a66:4 a68758:4 8f7450:2 f0ebdf:3.5 9a4f38:2.5 7a5a42:1 dcd2bc:1.5'), material: mat({ brick: 0.6, plaster: 0.25, stone: 0.09, glass: 0.05, concrete: 0.01 }),
+    roofs: cols('4c5158:5 5b5f66:3 7a4a3a:1'), flatRoofs: cols('7b7a77:2 6c6b69'), pitched: 0.8, roofKind: 'slate', mansard: 0.25,
+    floors: fl(3, 4, 6), floorHeight: 3.1, shutters: 0.01, balconies: 0.15, awnings: 0.35, acUnits: 0.03, roofTanks: 0, laundry: 0.01, window: 'tall', chimneys: 1, bayWindows: 0.4, ironBalconies: 0.7,
+    trim: cols('f6f4ee:9 1b1b1d:1'), doors: cols('1b1b1d:4 1f2f4a:2 7c1f24:2 1f3f30:2 6f93a6:0.7'), shopfront: cols('1f3b2d:2 1f2f4a:2 1b1b1d:3 7c1f24:1 8b8f8a:1'), crossing: 'zebra', pavement: 0xa39f97, asphalt: 0x46474a, cobbles: 0.3, taxi: liv(0x141517, 0xf0b429), bus: [liv(0xc62828, 0xf4f4f0)], plate: 'eu',
+    trees: trees('plane:7 broad:3 linden:2 blossom:1'), people: P('rose fair fair sand warm brown tan deep dark ebony', 'brown chestnut sandy dark blond black soot red grey', 0.08, 0.03, 0.28), scooters: 0.2, bikes: 0.4, satDishes: 0.05,
+  },
+  scotland: {
+    walls: cols('b5a78c:4 a3967e:4 8f8470:3 b87f66:2 cbbfa5:2 7b7466:2'), material: mat({ stone: 0.8, plaster: 0.14, brick: 0.05, glass: 0.01 }),
+    roofs: cols('474c54:6 565b62:3'), flatRoofs: cols('7b7a77'), pitched: 0.96, roofKind: 'slate',
+    floors: fl(2, 4, 5), floorHeight: 3.2, shutters: 0.01, balconies: 0.03, awnings: 0.2, acUnits: 0.01, roofTanks: 0, laundry: 0.01, window: 'tall', chimneys: 1, bayWindows: 0.4,
+    trim: cols('f5f3ec:8 2a3038:1'), doors: cols('1f2f4a:2 7c1f24:2 1f3f30:2 1b1b1d:2'), shopfront: cols('1f3b2d:2 1f2f4a:2 2a2a2c:2 7c1f24:2'), crossing: 'zebra', pavement: 0x8f8d88, asphalt: 0x454649, cobbles: 0.55, taxi: liv(0x17181a, 0xf0b429), bus: [liv(0x7a2333, 0xf0ead6)], plate: 'eu',
+    trees: trees('broad:5 linden:2 conifer:2 birch:2 blossom:1'), people: P('rose rose fair fair sand warm brown', 'brown chestnut sandy red blond dark grey', 0.03, 0.03, 0.3), scooters: 0.05, bikes: 0.3, satDishes: 0.08,
+  },
+  ireland: {
+    walls: cols('9b5540:3 efe9da:3 d9c9a4:1.5 6f8fa3:0.8 c96b52:0.8 e3bf5f:0.8 7fa08a:0.8 a9a08f:2 b8a88c:1'), material: mat({ plaster: 0.52, brick: 0.33, stone: 0.13, glass: 0.02 }),
+    roofs: cols('4a4f57:7 5b5f66:2 7a5648:0.7'), flatRoofs: cols('7b7a77'), pitched: 0.95, roofKind: 'slate',
+    floors: fl(2, 3, 4), floorHeight: 3, shutters: 0.02, balconies: 0.04, awnings: 0.3, acUnits: 0.01, roofTanks: 0, laundry: 0.02, window: 'tall', chimneys: 1, bayWindows: 0.3,
+    trim: cols('f5f3ec:7 1f2a36:1'), doors: cols('7c1f24:3 1f3f6a:2 1f5a3f:3 d9b53b:2 1b1b1d:1'), shopfront: cols('1f5a3f:2 7c1f24:2 1f2f4a:2 c98a2b:1 1b1b1d:1'), crossing: 'zebra', pavement: 0x9b9892, asphalt: 0x46474a, cobbles: 0.35, taxi: liv(0xd4d7da, 0xe8c33a), bus: [liv(0xe0b233, 0x1f3f6a), liv(0x2f7a5c, 0xf0ead6)], plate: 'eu',
+    trees: trees('broad:5 linden:2 birch:2 conifer:1 blossom:1'), people: P('rose rose fair fair sand warm brown deep', 'brown chestnut sandy red blond dark grey', 0.02, 0.02, 0.32), scooters: 0.05, bikes: 0.35, satDishes: 0.1,
+  },
+  germany: {
+    walls: cols('efe6cf:4 e8d3a0:3 dfe0d8:3 e2b48c:1.5 c9d2cc:1.5 d8a291:1 f3efe4:3 b9695a:0.7'), material: mat({ plaster: 0.78, brick: 0.09, stone: 0.05, timber: 0.03, glass: 0.03, concrete: 0.02 }),
+    roofs: cols('a3492f:4 8f3f2c:3 b55e42:2 55585d:2'), flatRoofs: cols('8c8a86'), pitched: 0.93, roofKind: 'tile',
+    floors: fl(2, 4, 5), floorHeight: 3, shutters: 0.3, balconies: 0.35, awnings: 0.4, acUnits: 0.01, roofTanks: 0, laundry: 0.01, window: 'square', halfTimber: 0.12, chimneys: 0.7,
+    trim: cols('f5f3ec:6 5e4632:2 35573f:1.5'), crossing: 'zebra', pavement: 0xa19d96, asphalt: 0x47484b, cobbles: 0.65, taxi: liv(0xe9dcbc, 0x1b1b1b), bus: [liv(0xe0b12f, 0x2b2b2d), liv(0xe9e7df, 0xb8322c), liv(0x2f6fae, 0xf2f2ee)], plate: 'eu',
+    trees: trees('linden:5 broad:4 plane:2 birch:1 conifer:0.8 blossom:0.6'), people: P('rose fair fair sand warm olive brown', 'brown chestnut sandy blond ash dark soot grey', 0.06, 0.05, 0.3), scooters: 0.1, bikes: 0.7, satDishes: 0.08,
+  },
+  halftimber: {
+    walls: cols('f0e6cc:5 ecd6a4:3 e3b58a:1.5 d9927a:1 efe9dc:3 b9c4b2:1 c9d5da:0.7'), material: mat({ plaster: 0.55, timber: 0.32, stone: 0.12, brick: 0.01 }),
+    roofs: cols('9c4530:5 8a3b2b:3 ad5a40:2'), flatRoofs: cols('8c8a86'), pitched: 1, roofKind: 'tile',
+    floors: fl(2, 3, 4), floorHeight: 2.7, shutters: 0.55, balconies: 0.05, awnings: 0.2, acUnits: 0, roofTanks: 0, laundry: 0, window: 'square', halfTimber: 0.6, chimneys: 0.7,
+    trim: cols('4a3022:5 6b2f24:2 35573f:2 f3efe4:2'), crossing: 'zebra', pavement: 0x8f8a82, asphalt: 0x4a4a4c, cobbles: 0.97, taxi: liv(0xe9dcbc, 0x1b1b1b), bus: [liv(0xe9e7df, 0xb8322c)], plate: 'eu',
+    trees: trees('linden:5 broad:4 conifer:1 birch:1 blossom:1'), people: P('rose fair fair sand sand warm honey', 'brown chestnut sandy blond ash dark black grey', 0.03, 0.1, 0.35), scooters: 0.03, bikes: 0.5, satDishes: 0.02,
+  },
+  hanse: {
+    walls: cols('8f4634:6 a3553e:4 7a3a2c:3 e9e1cf:2 5f342a:1 d9cdb4:1'), material: mat({ brick: 0.72, plaster: 0.23, glass: 0.03, stone: 0.02 }),
+    roofs: cols('9a4631:4 55585d:3 7d3a2b:2'), flatRoofs: cols('7b7a77'), pitched: 0.9, roofKind: 'tile',
+    floors: fl(2, 4, 5), floorHeight: 3, shutters: 0.05, balconies: 0.25, awnings: 0.35, acUnits: 0.01, roofTanks: 0, laundry: 0.01, window: 'square', stepGables: 0.3, chimneys: 0.7,
+    trim: cols('f5f3ec:8 1f3d2f:1'), crossing: 'zebra', pavement: 0x9a9690, asphalt: 0x46474a, cobbles: 0.65, taxi: liv(0xe9dcbc, 0x1b1b1b), bus: [liv(0xb8322c, 0xf2f2ee)], plate: 'eu',
+    trees: trees('linden:5 broad:4 birch:2 plane:1'), people: northEurope, scooters: 0.05, bikes: 0.7, satDishes: 0.05,
+  },
+  alpine: {
+    walls: cols('f2ecdc:5 ead9ae:3 e0c08a:2 dcd8cb:3 d3a98c:1 c5cfc6:1 b8c4cc:0.7'), material: mat({ plaster: 0.78, stone: 0.08, timber: 0.1, glass: 0.03, concrete: 0.01 }),
+    roofs: cols('8d4a36:3 6b5548:3 585b60:3 a45a42:2'), flatRoofs: cols('96938c'), pitched: 0.95, roofKind: 'tile', mansard: 0.12,
+    floors: fl(2, 4, 5), floorHeight: 3, shutters: 0.55, balconies: 0.45, awnings: 0.4, acUnits: 0.01, roofTanks: 0, laundry: 0, window: 'square', chimneys: 0.8, flowerBoxes: 0.6,
+    trim: cols('35573f:4 6b3a2a:3 f3f0e6:3 4a3022:1'), crossing: 'zebra', pavement: 0x9f9c96, asphalt: 0x46474a, cobbles: 0.6, taxi: liv(0xe8e8e6, 0x1b1b1b), bus: [liv(0xc9302c, 0xf4f4f0), liv(0x2f6fae, 0xf4f4f0)], plate: 'eu',
+    trees: trees('linden:4 broad:4 conifer:4 birch:1 plane:1'), people: P('rose fair fair sand warm brown', 'brown chestnut sandy blond ash dark grey', 0.03, 0.08, 0.32), scooters: 0.15, bikes: 0.5, satDishes: 0.05,
+  },
+  nordic: {
+    walls: cols('d9a441:2.5 c4683f:2 9a2f26:2 ede4cd:3 dcb98a:2 b9c4c2:1.5 8aa0a8:1 e9e9e4:2 c98f6b:1.5'), material: mat({ plaster: 0.46, timber: 0.27, brick: 0.2, glass: 0.04, stone: 0.02, concrete: 0.01 }),
+    roofs: cols('3f4247:4 5a4038:2 8f4a36:3 5f7f76:1'), flatRoofs: cols('6f6f70'), pitched: 0.9, roofKind: 'metal',
+    floors: fl(2, 5, 5), floorHeight: 3, shutters: 0.01, balconies: 0.3, awnings: 0.3, acUnits: 0.01, roofTanks: 0, laundry: 0, window: 'square', chimneys: 0.8,
+    trim: cols('f6f5f0:9 2f3a40:1'), crossing: 'zebra', pavement: 0x9a9995, asphalt: 0x454649, cobbles: 0.45, taxi: liv(0x24272b, 0xf0d24a), bus: [liv(0xc23a2f, 0xf4f4f0), liv(0x2f6fae, 0xf4f4f0)], plate: 'eu',
+    trees: trees('birch:4 linden:3 conifer:3 broad:3'), people: P('rose rose fair fair sand warm brown dark', 'blond sandy ash brown chestnut dark silver grey', 0.04, 0.02, 0.28), scooters: 0.15, bikes: 0.65, satDishes: 0.02,
+  },
+  copenhagen: {
+    walls: cols('9d4a35:4 b8663f:3 d9a03f:2 c9553a:1.5 e9dfc8:2 7f9aa8:1 8a4030:2 e6e3da:1'), material: mat({ brick: 0.6, plaster: 0.35, glass: 0.04, stone: 0.01 }),
+    roofs: cols('a34d35:4 43464b:3 6f9a8c:1'), flatRoofs: cols('77767a'), pitched: 0.93, roofKind: 'tile', mansard: 0.25,
+    floors: fl(2, 5, 5), floorHeight: 3, shutters: 0.01, balconies: 0.2, awnings: 0.35, acUnits: 0, roofTanks: 0, laundry: 0, window: 'square', chimneys: 0.8,
+    trim: cols('f6f5f0:7 1f3d2f:2'), crossing: 'zebra', pavement: 0x9b9893, asphalt: 0x46474a, cobbles: 0.5, taxi: liv(0x24272b, 0xf0d24a), bus: [liv(0xe0b12f, 0xb8322c)], plate: 'eu',
+    trees: trees('linden:5 broad:4 birch:1 blossom:0.6'), people: P('rose rose fair fair sand warm brown', 'blond sandy ash brown chestnut dark grey', 0.04, 0.03, 0.26), scooters: 0.05, bikes: 1, satDishes: 0.02,
+  },
+  northatlantic: {
+    walls: cols('f1efe8:4 b83a30:2 2f5f8f:1.5 d9b23c:1 3f6f52:1.5 d5d9da:2 6b7f8c:1 2b2e31:1'), material: mat({ timber: 0.5, plaster: 0.2, concrete: 0.27, glass: 0.03 }),
+    roofs: cols('b03a30:3 4a4f55:3 2f5f6f:1 6b6f72:2 3f6a4a:1'), flatRoofs: cols('8a8a88'), pitched: 0.95, roofKind: 'metal',
+    floors: fl(2, 2, 4), floorHeight: 2.8, shutters: 0, balconies: 0.15, awnings: 0.08, acUnits: 0, roofTanks: 0, laundry: 0, window: 'square', corrugated: 0.6,
+    trim: cols('f6f5f0:9 2b2e31:1'), crossing: 'zebra', pavement: 0xa09f9b, asphalt: 0x434447, cobbles: 0.1, taxi: liv(0xd4d7da, 0xe8c33a), bus: [liv(0xe0b233, 0x2b2b2d)], plate: 'eu',
+    trees: trees('birch:4 conifer:3 shrub:3'), people: P('rose rose fair fair sand', 'blond sandy ash brown red dark grey', 0.01, 0.03, 0.4), scooters: 0.02, bikes: 0.2, satDishes: 0.03,
+  },
+  central: {
+    walls: cols('eed9a6:4 e8c48b:3 f0e8d4:3 e3aa8c:2 cfd6c4:1.5 d8c2b4:1.5 c5d0d6:1 d9937a:1 dcd7ca:2'), material: mat({ plaster: 0.84, concrete: 0.07, stone: 0.04, brick: 0.03, glass: 0.02 }),
+    roofs: cols('a8492f:5 b85c40:3 8d3f2c:2 5d5f63:1'), flatRoofs: cols('8c8a86'), pitched: 0.87, roofKind: 'tile', mansard: 0.12,
+    floors: fl(2, 4, 5), floorHeight: 3.2, shutters: 0.04, balconies: 0.3, awnings: 0.3, acUnits: 0.05, roofTanks: 0, laundry: 0.02, window: 'square', chimneys: 0.8, ornament: 0.6,
+    trim: cols('f3efe4:6 6b4c36:2 3f5a47:1'), crossing: 'zebra', pavement: 0x9a9690, asphalt: 0x48494b, cobbles: 0.8, taxi: liv(0xf0f0ed, 0x1b1b1b), bus: [liv(0xc23030, 0xf0ead6), liv(0x2f6fae, 0xf0ead6)], plate: 'eu',
+    trees: trees('linden:5 broad:4 birch:1.5 conifer:1 blossom:0.6'), people: eastEurope, scooters: 0.08, bikes: 0.3, satDishes: 0.12,
+  },
+  baltic: {
+    walls: cols('ecdba8:3 e6c08a:2 f0e9d8:3 d9a08a:1.5 b8c7b8:1.5 c3cfd6:1.5 b9b0a0:1.5 a35a42:1 d8b06a:1'), material: mat({ plaster: 0.6, timber: 0.2, brick: 0.1, concrete: 0.07, glass: 0.03 }),
+    roofs: cols('a5482f:4 b65c42:2 4d5055:3 6a7a76:1'), flatRoofs: cols('8c8a86'), pitched: 0.85, roofKind: 'tile',
+    floors: fl(2, 4, 5), floorHeight: 3, shutters: 0.05, balconies: 0.25, awnings: 0.3, acUnits: 0.04, roofTanks: 0, laundry: 0.01, window: 'square', chimneys: 0.8, ornament: 0.4,
+    trim: cols('f4f1e8:7 4a5a4f:1'), crossing: 'zebra', pavement: 0x9a9791, asphalt: 0x48494b, cobbles: 0.75, taxi: liv(0xeceae4, 0xe0b12f), bus: [liv(0x2f5f9e, 0xf4f4f0), liv(0x3f8f5c, 0xf4f4f0)], plate: 'eu',
+    trees: trees('birch:3 linden:4 broad:3 conifer:2'), people: P('rose rose fair fair sand', 'blond sandy ash brown chestnut dark grey', 0.01, 0.03, 0.3), scooters: 0.15, bikes: 0.35, satDishes: 0.08,
+  },
+  balkan: {
+    walls: cols('efe6d0:4 e8cf9e:3 e2b083:2 d8d3c6:2 d58f6d:1.5 c6cfc4:1 b9b3a8:1.5 ddb7a4:1'), material: mat({ plaster: 0.74, brick: 0.08, concrete: 0.08, stone: 0.08, glass: 0.02 }),
+    roofs: cols('b4573a:5 c26b4a:3 9d4a33:2'), flatRoofs: cols('a39d94:2 b3aa9c'), pitched: 0.82, roofKind: 'tile',
+    floors: fl(2, 4, 5), floorHeight: 2.9, shutters: 0.3, balconies: 0.65, awnings: 0.55, acUnits: 0.4, roofTanks: 0.05, laundry: 0.15, window: 'square', chimneys: 0.6,
+    trim: cols('f3efe4:4 6b4c36:3 3f5a47:1.5'), crossing: 'zebra', pavement: 0xa39d95, asphalt: 0x4a4b4d, cobbles: 0.5, taxi: liv(0xf0c22c, 0x1b1b1b), bus: [liv(0x2f6fae, 0xf4f4f0), liv(0xc9402f, 0xf4f4f0)], plate: 'eu',
+    trees: trees('linden:4 broad:4 plane:2 conifer:1 birch:1 blossom:0.7'), people: P('fair fair sand sand warm olive', 'dark soot brown chestnut sandy grey', 0.03, 0.07, 0.36), scooters: 0.2, bikes: 0.15, satDishes: 0.35,
+  },
+  dalmatia: {
+    walls: cols('dccfb2:5 e8dcc0:4 cfc0a0:3 efe7d4:3 e3b98f:1 d39a7c:0.7'), material: mat({ stone: 0.62, plaster: 0.35, concrete: 0.03 }),
+    roofs: cols('c0643f:6 cf7a52:3 a9553a:2'), flatRoofs: cols('b9b0a0'), pitched: 0.94, roofKind: 'tile',
+    floors: fl(2, 3, 4), floorHeight: 2.9, shutters: 0.92, balconies: 0.3, awnings: 0.5, acUnits: 0.35, roofTanks: 0.02, laundry: 0.25, window: 'tall',
+    trim: cols('3f6a4f:6 6b4c36:2 8fa6ad:1'), crossing: 'zebra', pavement: 0xcfc7b6, asphalt: 0x525254, cobbles: 0.9, taxi: liv(0xf0f0ed, 0x1b1b1b), bus: [liv(0xe9e7df, 0xd9762b)], plate: 'eu',
+    trees: trees('pine:4 cypress:3 palm:2 olive:2 plane:1'), people: P('fair rose sand sand warm', 'dark brown chestnut sandy blond grey', 0.01, 0.25, 0.45), scooters: 0.55, bikes: 0.1, satDishes: 0.1,
+  },
+  russia: {
+    walls: cols('e6c98f:3 e9d9b0:3 d9b48c:2 d8a08a:2 cdd3c4:1.5 b8c6cf:1.5 dcd8cf:3 b5a896:1.5 9c5a45:1'), material: mat({ plaster: 0.56, concrete: 0.24, brick: 0.14, stone: 0.02, glass: 0.03, timber: 0.01 }),
+    roofs: cols('6b6f72:4 5a5d60:2 7d3f33:2 4f6a5c:2'), flatRoofs: cols('7f7d7a:3 6f6d6a:2'), pitched: 0.5, roofKind: 'metal',
+    floors: fl(2, 5, 7), floorHeight: 3, shutters: 0.02, balconies: 0.55, awnings: 0.25, acUnits: 0.3, roofTanks: 0, laundry: 0.03, window: 'square', ornament: 0.4, enclosedBalconies: 0.5,
+    trim: cols('f3f0e8:7 6b4c36:1'), crossing: 'zebra', pavement: 0x9b9791, asphalt: 0x474749, cobbles: 0.15, taxi: liv(0xf0c02a, 0x1b1b1b), bus: [liv(0x2f6fb5, 0xf4f4f0), liv(0x3f8f5c, 0xf4f4f0)], plate: 'plain',
+    trees: trees('birch:4 linden:4 broad:3 conifer:2'), people: P('rose rose fair fair sand warm honey', 'sandy ash brown chestnut blond dark black grey', 0.03, 0.03, 0.28), scooters: 0.15, bikes: 0.1, satDishes: 0.06,
+  },
+  petersburg: {
+    walls: cols('e6b85a:4 ecca86:3 d98f6a:2 e8dcc0:3 a8c0b0:1.5 9fb7c9:1.5 d6a49a:2 c9b896:1.5'), material: mat({ plaster: 0.92, stone: 0.05, concrete: 0.02, glass: 0.01 }),
+    roofs: cols('5f6468:5 7a4336:2 4c5f57:1'), flatRoofs: cols('7f7d7a'), pitched: 0.85, roofKind: 'metal',
+    floors: fl(3, 5, 5), floorHeight: 3.6, shutters: 0, balconies: 0.2, awnings: 0.25, acUnits: 0.05, roofTanks: 0, laundry: 0, window: 'tall', ornament: 0.95, chimneys: 0.5,
+    trim: cols('f6f3ea:9'), crossing: 'zebra', pavement: 0x949088, asphalt: 0x474749, cobbles: 0.2, taxi: liv(0xf0c02a, 0x1b1b1b), bus: [liv(0x2f6fb5, 0xf4f4f0)], plate: 'plain',
+    trees: trees('linden:5 broad:4 birch:2 conifer:1'), people: P('rose rose fair fair sand warm', 'sandy ash brown chestnut blond dark grey', 0.02, 0.03, 0.27), scooters: 0.15, bikes: 0.15, satDishes: 0.02,
+  },
+  caucasus: {
+    walls: cols('d9b08a:3 c99a7a:2 e6d3ac:3 cfa36b:2 b7a894:2 dcd4c4:2 a9b8bd:1 c98a72:1.5'), material: mat({ plaster: 0.45, stone: 0.28, brick: 0.12, concrete: 0.12, glass: 0.02, timber: 0.01 }),
+    roofs: cols('9f4a38:3 a8543f:2 7a7d7f:3 5f7a6a:1'), flatRoofs: cols('a39b90'), pitched: 0.62, roofKind: 'metal',
+    floors: fl(2, 4, 6), floorHeight: 3.2, shutters: 0.1, balconies: 0.85, awnings: 0.4, acUnits: 0.5, roofTanks: 0.1, laundry: 0.45, window: 'tall', enclosedBalconies: 0.4, ornament: 0.4,
+    trim: cols('7a5138:3 e9e4d6:3 7fa3ad:2 5f7f6a:1.5'), crossing: 'zebra', pavement: 0xa19a90, asphalt: 0x4a4a4c, cobbles: 0.4, taxi: liv(0xf2f2ee, 0x1b1b1b), bus: [liv(0x2f6fb5, 0xf4f4f0), liv(0x3f8f5c, 0xf4f4f0)], plate: 'eu',
+    trees: trees('plane:4 linden:2 cypress:2 broad:3 pine:1'), people: P('fair sand sand warm olive', 'black soot dark brown grey', 0.05, 0.05, 0.28), scooters: 0.1, bikes: 0.03, satDishes: 0.35,
+  },
+  // =============================================================================== North Africa, Middle East, Central Asia
+  maghreb: {
+    walls: cols('f5f1e6:5 ecdcb8:3 e3c79a:2 d9b083:1.5 e8d5cb:1 f1e9d4:3'), material: mat({ plaster: 0.92, stone: 0.04, concrete: 0.03, tile: 0.01 }),
+    roofs: cols('3f7a5a:2 a85a40:1'), flatRoofs: cols('dccfb8:3 c9bda8:2 b89f86'), pitched: 0.04, roofKind: 'membrane',
+    floors: fl(2, 4, 5), floorHeight: 3.1, shutters: 0.55, balconies: 0.45, awnings: 0.55, acUnits: 0.25, roofTanks: 0.25, laundry: 0.5, window: 'tall', arches: 0.4, ironBalconies: 0.6,
+    trim: cols('2f6b9e:3 3f7a5a:3 7a5138:3 e9e4d6:1'), crossing: 'zebra', pavement: 0xb0a898, asphalt: 0x525154, cobbles: 0.3, taxi: liv(0xc9382f, 0xf2f2ee), bus: [liv(0x2f7fb8, 0xf4f4f0), liv(0xc9402f, 0xf4f4f0)], plate: 'plain',
+    trees: trees('palm:4 broad:2 olive:2 cypress:1 acacia:1 pine:1'), people: { ...arab, headscarf: 0.42, bright: 0.45 }, scooters: 0.85, bikes: 0.2, satDishes: 0.9,
+    dress: [{ kind: 'djellaba', w: 0.16 }, { kind: 'abaya', w: 0.06 }],
+  },
+  marrakesh: {
+    walls: cols('cf8a63:6 c97f59:5 d99c74:3 bd7350:3 e0b08a:1'), material: mat({ plaster: 0.97, brick: 0.02, stone: 0.01 }),
+    roofs: cols('3f7a5a'), flatRoofs: cols('c98f6c:4 b88262:2 d8b292:2'), pitched: 0.02, roofKind: 'membrane',
+    floors: fl(2, 2, 4), floorHeight: 3.2, shutters: 0.25, balconies: 0.15, awnings: 0.55, acUnits: 0.2, roofTanks: 0.15, laundry: 0.35, window: 'square', arches: 0.6,
+    trim: cols('7a5138:5 3f7a5a:2 2f5f8e:1'), crossing: 'zebra', pavement: 0xb79a84, asphalt: 0x5a5453, cobbles: 0.25, taxi: liv(0xd8b27a, 0x8a5a34), bus: [liv(0xe9e7df, 0xc26a3a)], plate: 'plain',
+    trees: trees('palm:6 broad:2 olive:2 cypress:1'), people: { ...arab, headscarf: 0.42, sunhat: 0.12, bright: 0.5 }, scooters: 1, bikes: 0.45, satDishes: 0.9,
+    dress: [{ kind: 'djellaba', w: 0.25 }, { kind: 'abaya', w: 0.05 }],
+  },
+  chefchaouen: {
+    walls: cols('6f9fd0:5 8fb6dc:4 5588c0:3 b9d2e8:3 f3f1ea:3'), material: mat({ plaster: 0.98, stone: 0.02 }),
+    roofs: cols('a85a40:3 b86c50:2'), flatRoofs: cols('c9d6de:2 b8b0a4'), pitched: 0.35, roofKind: 'tile',
+    floors: fl(2, 2, 3), floorHeight: 2.9, shutters: 0.3, balconies: 0.15, awnings: 0.3, acUnits: 0.05, roofTanks: 0.1, laundry: 0.4, window: 'square', arches: 0.5,
+    trim: cols('2f5f9e:6 7a5138:2'), crossing: 'zebra', pavement: 0x9fb0bd, asphalt: 0x56565a, cobbles: 0.8, taxi: liv(0x3f7fc0, 0xf2f2ee), bus: [liv(0xe9e7df, 0x3f7fc0)], plate: 'plain',
+    trees: trees('broad:2 olive:2 cypress:1 palm:1'), people: { ...arab, headscarf: 0.45, sunhat: 0.1, bright: 0.5 }, scooters: 0.3, bikes: 0.05, satDishes: 0.7, dress: [{ kind: 'djellaba', w: 0.3 }],
+  },
+  egypt: {
+    walls: cols('cdb48c:5 bf9f78:4 d9c6a2:3 a9826a:2.5 b8a48c:3 e3d6ba:1.5 98694f:1.5'), material: mat({ plaster: 0.5, brick: 0.32, concrete: 0.12, stone: 0.05, glass: 0.01 }),
+    roofs: cols('a99678'), flatRoofs: cols('b8a78a:4 a08f78:3 c9b99c:1'), pitched: 0.01, roofKind: 'membrane',
+    floors: fl(3, 6, 8), floorHeight: 3, shutters: 0.6, balconies: 0.85, awnings: 0.45, acUnits: 0.7, roofTanks: 0.4, laundry: 0.7, window: 'tall', exposedFrame: 0.35,
+    trim: cols('6b4c36:4 3f6a4f:2 8f8a80:2'), crossing: 'zebra', pavement: 0xa99c88, asphalt: 0x55524f, cobbles: 0.1, taxi: liv(0xf4f4f1, 0x1b1b1b), bus: [liv(0x2f7fb8, 0xf4f4f0), liv(0xc9402f, 0xf4f4f0)], plate: 'plain',
+    trees: trees('palm:4 broad:4 acacia:2 cypress:0.4'), people: { ...arab, skin: sk('warm olive olive tan tan brown deep'), headscarf: 0.6, bright: 0.4 }, scooters: 0.6, bikes: 0.15, satDishes: 1,
+    dress: [{ kind: 'galabeya', w: 0.18 }, { kind: 'abaya', w: 0.1 }],
+  },
+  levant: {
+    walls: cols('e6dabd:6 dccdaa:5 efe6d0:3 cfbd98:2 d8c8b0:2'), material: mat({ stone: 0.62, plaster: 0.22, concrete: 0.13, glass: 0.03 }),
+    roofs: cols('b0563b:3 a24a33:1'), flatRoofs: cols('d3c8b2:4 bfb49f:2'), pitched: 0.12, roofKind: 'membrane',
+    floors: fl(2, 4, 6), floorHeight: 3.1, shutters: 0.45, balconies: 0.7, awnings: 0.4, acUnits: 0.6, roofTanks: 0.95, laundry: 0.25, window: 'tall', arches: 0.3,
+    trim: cols('8f8a80:3 5f7f6a:2 7a5138:2 e9e4d6:2'), crossing: 'zebra', pavement: 0xb6ab96, asphalt: 0x535253, cobbles: 0.4, taxi: liv(0xf0c22c, 0x3f8f5c), bus: [liv(0xe9e7df, 0x2f7fb8), liv(0x3f8f5c, 0xf4f4f0)], plate: 'plain',
+    trees: trees('olive:3 pine:3 cypress:3 palm:1.5 broad:2'), people: { ...arab, headscarf: 0.42 }, scooters: 0.2, bikes: 0.03, satDishes: 0.9, dress: [{ kind: 'abaya', w: 0.08 }, { kind: 'thobe', w: 0.04 }],
+  },
+  telaviv: {
+    walls: cols('f6f2e6:6 ece2cc:4 e3d2b0:2 d9d6cc:2 e8c9a4:1'), material: mat({ plaster: 0.78, concrete: 0.1, stone: 0.08, glass: 0.04 }),
+    roofs: cols('b0563b'), flatRoofs: cols('dcd8cc:4 c4bfb2:2'), pitched: 0.06, roofKind: 'membrane',
+    floors: fl(2, 4, 5), floorHeight: 3, shutters: 0.5, balconies: 0.85, awnings: 0.5, acUnits: 0.85, roofTanks: 0.9, laundry: 0.2, window: 'wide', enclosedBalconies: 0.3,
+    trim: cols('8f8f8c:3 e9e4d6:3 5f7f6a:1'), crossing: 'zebra', pavement: 0xb0a898, asphalt: 0x505052, cobbles: 0.1, taxi: liv(0xf5f5f2, 0xe8c33a), bus: [liv(0x3f8f5c, 0xf4f4f0)], plate: 'eu',
+    trees: trees('broad:5 palm:3 acacia:1 cypress:1 pine:1'), people: P('fair sand warm olive tan brown deep', 'dark soot brown chestnut black sandy grey', 0.1, 0.12, 0.42), scooters: 0.7, bikes: 0.7, satDishes: 0.2,
+  },
+  gulf: {
+    walls: cols('eadfc6:5 e0cfac:4 f3eee1:3 d3bf9a:2 cbb79a:1.5 c4cdd2:1'), material: mat({ plaster: 0.62, glass: 0.2, concrete: 0.08, stone: 0.08, tile: 0.02 }),
+    roofs: cols('b8694a'), flatRoofs: cols('dcd2bd:4 c9bfaa:2'), pitched: 0.04, roofKind: 'membrane',
+    floors: fl(2, 5, 9), floorHeight: 3.3, shutters: 0.05, balconies: 0.45, awnings: 0.25, acUnits: 0.75, roofTanks: 0.6, laundry: 0.1, window: 'square', arches: 0.35, windTowers: 0.12,
+    trim: cols('7a5138:3 8f8a80:3 5f8f93:1'), crossing: 'zebra', pavement: 0xbcae98, asphalt: 0x4f4e50, cobbles: 0.15, taxi: liv(0xe8dcc2, 0xc0392f), bus: [liv(0xb8322c, 0xf4f4f0), liv(0x2f7f9e, 0xf4f4f0)], plate: 'eu',
+    trees: trees('palm:8 acacia:3 shrub:2 broad:1'), people: P('warm olive tan brown brown deep sand honey fair', 'black black soot dark grey', 0.38, 0.05, 0.3), scooters: 0.15, bikes: 0.1, satDishes: 0.5,
+    dress: [{ kind: 'thobe', w: 0.18 }, { kind: 'abaya', w: 0.15 }, { kind: 'kurta', w: 0.05 }],
+  },
+  sanaa: {
+    walls: cols('b58a62:6 a87850:4 c79c72:3 94694a:2'), material: mat({ brick: 0.72, plaster: 0.16, stone: 0.12 }),
+    roofs: cols('b79a78'), flatRoofs: cols('c2a582:3 ab8c6b:2'), pitched: 0, roofKind: 'membrane',
+    floors: fl(3, 5, 6), floorHeight: 2.8, shutters: 0.2, balconies: 0.05, awnings: 0.3, acUnits: 0.05, roofTanks: 0.6, laundry: 0.2, window: 'tall', arches: 0.9, ornament: 0.9,
+    trim: cols('f6f3ea:9 5f7f6a:1'), crossing: 'zebra', pavement: 0xab9a82, asphalt: 0x5a5653, cobbles: 0.6, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0xe9e7df, 0x2f7fb8)], plate: 'plain',
+    trees: trees('acacia:3 palm:2 shrub:3'), people: { ...arab, skin: sk('warm olive tan tan brown deep'), headscarf: 0.75 }, scooters: 0.7, bikes: 0.1, satDishes: 0.8, dress: [{ kind: 'thobe', w: 0.35 }, { kind: 'abaya', w: 0.3 }],
+  },
+  iran: {
+    walls: cols('d3bf98:5 c4ab80:4 e3d6ba:3 b8936a:3 d9d4c6:2 a8826a:1.5'), material: mat({ brick: 0.5, stone: 0.22, plaster: 0.16, concrete: 0.07, glass: 0.03, tile: 0.02 }),
+    roofs: cols('a36a4a'), flatRoofs: cols('8f8a82:3 b0a690:3'), pitched: 0.08, roofKind: 'membrane',
+    floors: fl(2, 4, 6), floorHeight: 3.1, shutters: 0.05, balconies: 0.5, awnings: 0.35, acUnits: 0.55, roofTanks: 0.35, laundry: 0.08, window: 'square', arches: 0.35, windTowers: 0.06, ornament: 0.3,
+    trim: cols('8f8a80:3 e9e4d6:2 2f8f93:2 7a5138:2'), crossing: 'zebra', pavement: 0xaca291, asphalt: 0x4d4c4e, cobbles: 0.1, taxi: liv(0xf0c22c, 0x3f8f5c), bus: [liv(0xc9402f, 0xf4f4f0), liv(0x2f7fb8, 0xf4f4f0)], plate: 'eu',
+    trees: trees('plane:6 cypress:2 pine:2 broad:2 acacia:1'), people: P('fair sand sand warm olive tan', 'black soot dark brown chestnut grey', 0.5, 0.02, 0.2), scooters: 0.6, bikes: 0.08, satDishes: 0.3, dress: [{ kind: 'abaya', w: 0.12 }],
+  },
+  centralasia: {
+    walls: cols('e6d8b8:4 dcc79c:3 d3b385:2 efe9d9:3 c9a27a:2 b9c4c6:1 cfa88f:1'), material: mat({ plaster: 0.52, brick: 0.2, concrete: 0.24, glass: 0.03, tile: 0.01 }),
+    roofs: cols('8c8f90:4 5f7f93:2 9a4b3a:2'), flatRoofs: cols('9f978a:3 b5aa96:2'), pitched: 0.48, roofKind: 'metal',
+    floors: fl(1, 4, 5), floorHeight: 3, shutters: 0.05, balconies: 0.5, awnings: 0.35, acUnits: 0.5, roofTanks: 0.02, laundry: 0.12, window: 'square', arches: 0.25, ornament: 0.35, enclosedBalconies: 0.4,
+    trim: cols('f1ede2:4 2f8f93:2 2f6fae:2 7a5138:2'), crossing: 'zebra', pavement: 0xaaa394, asphalt: 0x4e4d4e, cobbles: 0.1, taxi: liv(0xf2f2ee, 0xe0b12f), bus: [liv(0x3f8f5c, 0xf4f4f0), liv(0x2f7fb8, 0xf4f4f0)], plate: 'plain',
+    trees: trees('plane:4 broad:4 birch:1 conifer:1 shrub:1'), people: P('ivory honey sand warm olive bronze', 'black black soot dark brown grey', 0.18, 0.06, 0.5), scooters: 0.05, bikes: 0.1, satDishes: 0.45,
+  },
+  mudbrick: {
+    walls: cols('b99a74:5 a88862:4 cbb08a:3 d9cbb0:2 e4dcc8:1.5'), material: mat({ plaster: 0.68, brick: 0.22, concrete: 0.08, stone: 0.02 }),
+    roofs: cols('a88f70'), flatRoofs: cols('b39a78:4 9d8669:2'), pitched: 0.05, roofKind: 'membrane',
+    floors: fl(1, 2, 4), floorHeight: 3, shutters: 0.1, balconies: 0.2, awnings: 0.45, acUnits: 0.25, roofTanks: 0.35, laundry: 0.35, window: 'square', arches: 0.2,
+    trim: cols('2f6fae:3 3f7a5a:2 7a5138:3'), crossing: 'zebra', pavement: 0xa89a84, asphalt: 0x575350, cobbles: 0.05, taxi: liv(0xf0c22c, 0xf4f4f0), bus: [liv(0x2f7fb8, 0xf4f4f0)], plate: 'plain',
+    trees: trees('plane:2 pine:3 broad:3 acacia:2 shrub:2'), people: { ...arab, skin: sk('sand warm olive tan honey bronze'), headscarf: 0.7 }, scooters: 0.4, bikes: 0.35, satDishes: 0.5, dress: [{ kind: 'kurta', w: 0.5 }, { kind: 'abaya', w: 0.1 }],
+  },
+  // =============================================================================== South Asia
+  india: {
+    walls: cols('efe2c0:3 e8b27a:2 d98f6a:2 e6cf5f:1 a9c6a0:1.5 9fc0d6:1.5 e3a9a9:1.5 f3efe2:3 c9b79a:2 b86f52:1.5'), material: mat({ plaster: 0.78, brick: 0.1, concrete: 0.08, stone: 0.02, glass: 0.02 }),
+    roofs: cols('a55a40:2 8c8f90:2 7a6a5a'), flatRoofs: cols('b3a890:4 9a9184:3 c4a98a:1'), pitched: 0.08, roofKind: 'membrane',
+    floors: fl(2, 3, 4), floorHeight: 3, shutters: 0.2, balconies: 0.7, awnings: 0.65, acUnits: 0.4, roofTanks: 0.8, laundry: 0.65, window: 'square', overheadWires: 0.85, ornament: 0.3,
+    trim: cols('7a5138:3 3f7a5a:2 2f6fae:2 b8453a:1'), crossing: 'zebra', pavement: 0xa79d8f, asphalt: 0x545250, cobbles: 0.05, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0xc9402f, 0xf0ead6), liv(0x3f8f5c, 0xf0ead6), liv(0xe08a2e, 0xf4f4f0)], plate: 'eu',
+    trees: trees('broad:6 acacia:2 palm:1.5 shrub:1'), people: southAsia, scooters: 0.95, bikes: 0.4, satDishes: 0.5, dress: [{ kind: 'sari', w: 0.18 }, { kind: 'kurta', w: 0.22 }],
+  },
+  rajasthan: {
+    walls: cols('d99a72:5 cf8560:4 e3b98f:3 c97a5a:2 ecd8b4:2 dfae7c:3'), material: mat({ stone: 0.42, plaster: 0.54, brick: 0.02, concrete: 0.02 }),
+    roofs: cols('c08a66'), flatRoofs: cols('cfa684:4 b8977a:2'), pitched: 0.02, roofKind: 'membrane',
+    floors: fl(2, 3, 4), floorHeight: 3.2, shutters: 0.3, balconies: 0.65, awnings: 0.6, acUnits: 0.3, roofTanks: 0.7, laundry: 0.6, window: 'square', overheadWires: 0.8, arches: 0.7, ornament: 0.8,
+    trim: cols('f3efe2:5 7a5138:3 2f6fae:1'), crossing: 'zebra', pavement: 0xb39a82, asphalt: 0x575350, cobbles: 0.1, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0xe08a2e, 0xf4f4f0), liv(0xe9e7df, 0xc2577a)], plate: 'eu',
+    trees: trees('broad:4 acacia:4 palm:1 shrub:2'), people: { ...southAsia, bright: 0.85 }, scooters: 0.95, bikes: 0.4, satDishes: 0.45, dress: [{ kind: 'sari', w: 0.22 }, { kind: 'kurta', w: 0.25 }],
+  },
+  southindia: {
+    walls: cols('f3ead0:3 a9d0b0:2 e6a87f:2 8fc0d8:1.5 e8d36f:1.5 dd9a9e:1.5 c8a9cf:1 efe9dc:3 d98f55:1.5'), material: mat({ plaster: 0.86, concrete: 0.08, stone: 0.03, glass: 0.02, brick: 0.01 }),
+    roofs: cols('a8553b:4 b86a4a:2'), flatRoofs: cols('b3a890:4 9a9184:2'), pitched: 0.25, roofKind: 'tile',
+    floors: fl(2, 3, 4), floorHeight: 3, shutters: 0.2, balconies: 0.7, awnings: 0.6, acUnits: 0.4, roofTanks: 0.85, laundry: 0.55, window: 'square', overheadWires: 0.8, ornament: 0.25,
+    trim: cols('7a5138:3 3f7a5a:2 f3efe2:2 b8453a:1'), crossing: 'zebra', pavement: 0xa79d8f, asphalt: 0x545250, cobbles: 0.03, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0xc9402f, 0xf0ead6), liv(0x3f8f5c, 0xf0ead6), liv(0x2f6fae, 0xf0ead6)], plate: 'eu',
+    trees: trees('palm:6 broad:6 acacia:1'), people: { ...southAsia, skin: sk('tan brown brown deep deep dark olive') }, scooters: 0.95, bikes: 0.3, satDishes: 0.5, dress: [{ kind: 'sari', w: 0.24 }, { kind: 'lungi', w: 0.08 }, { kind: 'kurta', w: 0.12 }],
+  },
+  bengal: {
+    walls: cols('e6cf9f:3 d99a6f:2 f0e8d4:3 b5574a:2 c9c0ae:2.5 a9c0a0:1 dcb48a:2'), material: mat({ plaster: 0.68, brick: 0.18, concrete: 0.12, glass: 0.02 }),
+    roofs: cols('8c8f90:3 a5583f:1'), flatRoofs: cols('a39a8a:4 8f877a:2'), pitched: 0.15, roofKind: 'metal',
+    floors: fl(2, 4, 6), floorHeight: 3, shutters: 0.55, balconies: 0.8, awnings: 0.55, acUnits: 0.4, roofTanks: 0.6, laundry: 0.75, window: 'tall', overheadWires: 0.95, ornament: 0.35,
+    trim: cols('3f7a5a:5 7a5138:2 b8453a:1'), crossing: 'zebra', pavement: 0xa09788, asphalt: 0x535150, cobbles: 0.03, taxi: liv(0xf0c22c, 0x2f6fae), bus: [liv(0xc9402f, 0xf0c22c), liv(0x2f7fb8, 0xf0ead6)], plate: 'plain',
+    trees: trees('broad:6 palm:4'), people: { ...southAsia, headscarf: 0.25 }, scooters: 0.5, bikes: 0.6, satDishes: 0.4, dress: [{ kind: 'sari', w: 0.2 }, { kind: 'lungi', w: 0.12 }, { kind: 'kurta', w: 0.18 }],
+  },
+  pakistan: {
+    walls: cols('d9c4a0:4 c79f7a:3 b8765a:3 efe6d0:3 c9b99c:2 e3b98f:1.5'), material: mat({ plaster: 0.6, brick: 0.3, concrete: 0.08, stone: 0.02 }),
+    roofs: cols('9f7a5f'), flatRoofs: cols('b8a488:4 a08e76:2'), pitched: 0.02, roofKind: 'membrane',
+    floors: fl(2, 3, 4), floorHeight: 3.2, shutters: 0.15, balconies: 0.6, awnings: 0.55, acUnits: 0.5, roofTanks: 0.8, laundry: 0.45, window: 'square', overheadWires: 0.9, arches: 0.35, ornament: 0.35,
+    trim: cols('7a5138:4 3f7a5a:3 8f8a80:2'), crossing: 'zebra', pavement: 0xa59a88, asphalt: 0x545150, cobbles: 0.05, taxi: liv(0xf0c22c, 0x1b1b1b), bus: [liv(0xc9402f, 0xf0c22c), liv(0x3f8f5c, 0xf4f4f0)], plate: 'plain',
+    trees: trees('broad:5 acacia:3 palm:1.5 plane:0.7 pine:0.7'), people: { ...southAsia, skin: sk('sand warm olive tan tan brown'), headscarf: 0.42, bright: 0.45 }, scooters: 0.95, bikes: 0.3, satDishes: 0.5, dress: [{ kind: 'kurta', w: 0.6 }, { kind: 'abaya', w: 0.05 }],
+  },
+  himalaya: {
+    walls: cols('a8573f:4 b86b4c:3 e3b98f:2 f0e6cf:2.5 d98f6a:1.5 a9c0c6:1.5 e6cf7f:1 cfc6b4:1.5'), material: mat({ plaster: 0.5, brick: 0.38, concrete: 0.1, stone: 0.02 }),
+    roofs: cols('8f4f3a:2 5f7f93:1 8c8f90:2'), flatRoofs: cols('a39788:4 b8886a:2'), pitched: 0.18, roofKind: 'tile',
+    floors: fl(3, 4, 5), floorHeight: 2.7, shutters: 0.25, balconies: 0.65, awnings: 0.5, acUnits: 0.05, roofTanks: 0.9, laundry: 0.6, window: 'square', overheadWires: 1, carvedWood: 0.3,
+    trim: cols('4a2f20:6 7a5138:3 2f6fae:1'), crossing: 'zebra', pavement: 0x9f9588, asphalt: 0x565350, cobbles: 0.35, taxi: liv(0xf4f4f1, 0x1b1b1b), bus: [liv(0x3f8f5c, 0xf4f4f0), liv(0x2f7fb8, 0xf4f4f0)], plate: 'plain',
+    trees: trees('broad:4 pine:3 conifer:2 blossom:0.8'), people: P('honey bronze warm olive tan brown', 'black black soot dark grey', 0.08, 0.05, 0.65), scooters: 0.9, bikes: 0.15, satDishes: 0.4, dress: [{ kind: 'sari', w: 0.1 }, { kind: 'kurta', w: 0.12 }],
+  },
+  bhutan: {
+    walls: cols('f5f0e2:7 ecdcb8:2 e3cfa8:1.5'), material: mat({ plaster: 0.72, timber: 0.2, stone: 0.08 }),
+    roofs: cols('5f7f6a:2 a34a38:3 8c8f90:3'), flatRoofs: cols('b0a898'), pitched: 0.98, roofKind: 'metal',
+    floors: fl(2, 3, 5), floorHeight: 3, shutters: 0.05, balconies: 0.35, awnings: 0.05, acUnits: 0, roofTanks: 0, laundry: 0.15, window: 'square', carvedWood: 1, ornament: 0.8,
+    trim: cols('7a3a28:5 c98a2b:3 3f6a5a:1.5'), crossing: 'zebra', pavement: 0xa09a8e, asphalt: 0x535253, cobbles: 0.1, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0xe0b12f, 0xf4f4f0)], plate: 'plain',
+    trees: trees('conifer:4 pine:3 broad:2 blossom:1.5'), people: P('honey bronze warm ivory tan', 'black black soot dark grey', 0.02, 0.05, 0.6), scooters: 0.05, bikes: 0.05, satDishes: 0.2, dress: [{ kind: 'gho', w: 0.45 }],
+  },
+  lanka: {
+    walls: cols('f3ecd9:4 ead3a2:2.5 d9e0d2:1.5 e3b08a:1.5 a9c6cf:1 e8e6dc:3 c98f72:1'), material: mat({ plaster: 0.88, concrete: 0.07, brick: 0.02, stone: 0.02, glass: 0.01 }),
+    roofs: cols('a3553c:5 b5694c:3 7c4636:2'), flatRoofs: cols('a8a294'), pitched: 0.72, roofKind: 'tile',
+    floors: fl(1, 2, 4), floorHeight: 3.1, shutters: 0.25, balconies: 0.4, awnings: 0.5, acUnits: 0.4, roofTanks: 0.45, laundry: 0.35, window: 'square', overheadWires: 0.8, arcades: 0.15,
+    trim: cols('7a5138:4 f1ede2:3 3f7a5a:1'), crossing: 'zebra', pavement: 0xa59c8c, asphalt: 0x4e4d4e, cobbles: 0.05, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0xc9302c, 0xf4f4f0), liv(0x2f6fae, 0xf4f4f0)], plate: 'plain',
+    trees: trees('palm:7 broad:5 blossom:0.7'), people: { ...southAsia, skin: sk('tan brown brown deep deep dark'), bright: 0.65 }, scooters: 0.75, bikes: 0.3, satDishes: 0.35, dress: [{ kind: 'sari', w: 0.14 }, { kind: 'sarong', w: 0.12 }],
+  },
+  // =============================================================================== Southeast and East Asia
+  indochina: {
+    walls: cols('eee6d3:4 dcd3c0:3 e6cfa0:2 c9c4b8:3 d9b18f:1.5 a9c4bd:1 e3b0a0:1 b8b4aa:2'), material: mat({ plaster: 0.66, concrete: 0.24, tile: 0.03, glass: 0.05, timber: 0.02 }),
+    roofs: cols('a5452f:3 7a7d80:3 4f7a5c:1.5 b5653f:2'), flatRoofs: cols('a7a093:4 8f8a80:3'), pitched: 0.3, roofKind: 'tile',
+    floors: fl(2, 4, 5), floorHeight: 3.2, shutters: 0.15, balconies: 0.65, awnings: 0.9, acUnits: 0.9, roofTanks: 0.35, laundry: 0.5, window: 'wide', overheadWires: 1, arcades: 0.25, verticalSigns: 0.35,
+    trim: cols('7a5138:3 f1ede2:3 3f7a5a:1.5 8f8f8c:1.5'), crossing: 'zebra', pavement: 0xa39b8e, asphalt: 0x4c4b4c, cobbles: 0.05, taxi: liv(0xd94f8a, 0xf4f4f0), bus: [liv(0xc9402f, 0xf0ead6), liv(0x2f7fb8, 0xf4f4f0), liv(0xe08a2e, 0xf4f4f0)], plate: 'plain',
+    trees: trees('palm:4 broad:6 blossom:0.6 shrub:1'), people: southEastAsia, scooters: 1, bikes: 0.1, satDishes: 0.35, umbrellas: 0.1,
+  },
+  laokhmer: {
+    walls: cols('f0dfae:4 ecc878:2.5 f3efe4:3 d9c9a8:2.5 c79a72:1.5 a9c4bd:1'), material: mat({ plaster: 0.76, timber: 0.14, concrete: 0.08, glass: 0.01, brick: 0.01 }),
+    roofs: cols('a5472f:5 b85e3f:3 7a7d80:2'), flatRoofs: cols('b0a898'), pitched: 0.7, roofKind: 'tile',
+    floors: fl(2, 2, 4), floorHeight: 3.2, shutters: 0.55, balconies: 0.6, awnings: 0.6, acUnits: 0.4, roofTanks: 0.3, laundry: 0.4, window: 'tall', overheadWires: 0.9, arcades: 0.3,
+    trim: cols('7a4a2f:4 f3efe4:3 3f7a6a:2'), crossing: 'zebra', pavement: 0xaca08c, asphalt: 0x524f4c, cobbles: 0.1, taxi: liv(0xf4f4f1, 0x3f8f5c), bus: [liv(0xe9e7df, 0x3f8f5c)], plate: 'plain',
+    trees: trees('palm:6 broad:5 blossom:1'), people: southEastAsia, scooters: 1, bikes: 0.4, satDishes: 0.35, umbrellas: 0.1, dress: [{ kind: 'sarong', w: 0.1 }],
+  },
+  myanmar: {
+    walls: cols('dcd0b2:3 b8c9b0:2 e3bf7f:2 a5584a:2 cfc6b4:3 8fb0b8:1.5 efe8d6:2'), material: mat({ plaster: 0.68, brick: 0.14, concrete: 0.12, timber: 0.05, glass: 0.01 }),
+    roofs: cols('8c5a45:3 7a7d80:4 9a4a38:2'), flatRoofs: cols('9f978a'), pitched: 0.45, roofKind: 'metal',
+    floors: fl(2, 5, 6), floorHeight: 3, shutters: 0.35, balconies: 0.75, awnings: 0.6, acUnits: 0.55, roofTanks: 0.3, laundry: 0.65, window: 'tall', overheadWires: 0.95, ornament: 0.25,
+    trim: cols('3f7a5a:3 7a5138:3 f1ede2:2'), crossing: 'zebra', pavement: 0xa0978a, asphalt: 0x514e4c, cobbles: 0.03, taxi: liv(0xf4f4f1, 0x1b1b1b), bus: [liv(0xe0b12f, 0xc9402f), liv(0x2f7fb8, 0xf4f4f0)], plate: 'plain',
+    trees: trees('palm:5 broad:6'), people: { ...southEastAsia, skin: sk('honey bronze tan tan brown olive') }, scooters: 0.35, bikes: 0.3, satDishes: 0.7, umbrellas: 0.12, dress: [{ kind: 'sarong', w: 0.5 }],
+  },
+  vietnam: {
+    walls: cols('ecd27f:4 e8c25f:3 f2ead6:3 a9cfc0:1.5 b8d0dc:1.5 e3b59a:1.5 d9d2c2:2.5 f3f1ea:2'), material: mat({ plaster: 0.84, concrete: 0.08, tile: 0.05, glass: 0.03 }),
+    roofs: cols('a5472f:4 b85e3f:2 6b8f7a:1 5f7f93:1'), flatRoofs: cols('a7a093:3 b8886a:1.5'), pitched: 0.35, roofKind: 'tile',
+    floors: fl(3, 4, 5), floorHeight: 3.3, shutters: 0.5, balconies: 0.95, awnings: 0.85, acUnits: 0.75, roofTanks: 0.75, laundry: 0.4, window: 'tall', overheadWires: 1, narrowHouses: 0.95, verticalSigns: 0.5, ornament: 0.3,
+    trim: cols('2f6b55:4 7a5138:3 f3efe4:3'), crossing: 'zebra', pavement: 0xa39b90, asphalt: 0x4c4b4c, cobbles: 0.05, taxi: liv(0xf4f4f1, 0x2f8f5c), bus: [liv(0xe0b12f, 0xc9402f), liv(0x3f8f5c, 0xf4f4f0)], plate: 'plain',
+    trees: trees('broad:7 palm:2 blossom:0.8'), people: { ...southEastAsia, skin: sk('ivory honey honey bronze warm'), sunhat: 0.25 }, scooters: 1, bikes: 0.2, satDishes: 0.05, umbrellas: 0.05,
+  },
+  malay: {
+    walls: cols('f2efe4:4 e6dcc4:3 d9e4dc:1.5 9fc4d0:1.5 ecc49a:1.5 e3a3a0:1.2 a9cfae:1.2 d3cdc0:2'), material: mat({ plaster: 0.72, concrete: 0.12, glass: 0.1, tile: 0.03, brick: 0.02, timber: 0.01 }),
+    roofs: cols('a5503a:5 b86a4c:3 7d4a3c:2'), flatRoofs: cols('a5a097:3 8f8a82:2'), pitched: 0.62, roofKind: 'tile',
+    floors: fl(2, 3, 6), floorHeight: 3.3, shutters: 0.6, balconies: 0.35, awnings: 0.5, acUnits: 0.9, roofTanks: 0.1, laundry: 0.35, window: 'tall', arcades: 0.8, ornament: 0.45, overheadWires: 0.25, verticalSigns: 0.3,
+    trim: cols('3f7a6a:3 2f6fae:2 f3efe4:3 7a5138:2'), crossing: 'zebra', pavement: 0xa89f93, asphalt: 0x4a4a4c, cobbles: 0.05, taxi: liv(0xc9302c, 0xf4f4f0), bus: [liv(0xc9302c, 0xf4f4f0), liv(0x2f8f6a, 0xf4f4f0)], plate: 'plain',
+    trees: trees('palm:5 broad:8 shrub:1'), people: { ...southEastAsia, skin: sk('ivory honey honey bronze tan brown deep'), headscarf: 0.3 }, scooters: 0.7, bikes: 0.08, satDishes: 0.35,
+  },
+  indonesia: {
+    walls: cols('f1ecdf:4 e3d6b8:3 c9d3c4:1.5 e6b68c:1.5 a9c4d0:1 d8d0c2:3 c98a6a:1.5'), material: mat({ plaster: 0.8, concrete: 0.1, brick: 0.04, timber: 0.02, glass: 0.03, tile: 0.01 }),
+    roofs: cols('a4492f:6 b85c3c:4 7d3f30:2 5f6a6d:1'), flatRoofs: cols('a7a093'), pitched: 0.9, roofKind: 'tile',
+    floors: fl(1, 2, 4), floorHeight: 3.2, shutters: 0.3, balconies: 0.3, awnings: 0.65, acUnits: 0.6, roofTanks: 0.5, laundry: 0.4, window: 'square', overheadWires: 0.9, arcades: 0.15,
+    trim: cols('7a4a2f:4 f3efe4:3 3f7a5a:2'), crossing: 'zebra', pavement: 0xa39a8c, asphalt: 0x4c4b4b, cobbles: 0.05, taxi: liv(0xf4f4f1, 0x2f6fae), bus: [liv(0x2f6fae, 0xf4f4f0), liv(0xc9402f, 0xf4f4f0)], plate: 'plain',
+    trees: trees('palm:6 broad:6 blossom:1'), people: { ...southEastAsia, skin: sk('honey bronze bronze tan brown warm'), headscarf: 0.35 }, scooters: 1, bikes: 0.1, satDishes: 0.4, dress: [{ kind: 'sarong', w: 0.04 }],
+  },
+  bali: {
+    walls: cols('c0603f:4 cf7a55:3 e6dcc4:2 b8a68c:3 8f8378:1.5'), material: mat({ brick: 0.45, plaster: 0.3, stone: 0.2, timber: 0.05 }),
+    roofs: cols('a4492f:5 b85c3c:3 6b5a42:2'), flatRoofs: cols('a7a093'), pitched: 0.97, roofKind: 'tile',
+    floors: fl(1, 2, 3), floorHeight: 3, shutters: 0.2, balconies: 0.2, awnings: 0.5, acUnits: 0.3, roofTanks: 0.2, laundry: 0.2, window: 'square', overheadWires: 0.8, carvedWood: 0.7, ornament: 0.7,
+    trim: cols('7a4a2f:5 c98a2b:2 8f8378:2'), crossing: 'zebra', pavement: 0x9a9184, asphalt: 0x4c4b4b, cobbles: 0.1, taxi: liv(0xf4f4f1, 0x2f6fae), bus: [liv(0x2f6fae, 0xf4f4f0)], plate: 'plain',
+    trees: trees('palm:7 broad:5 blossom:2'), people: { ...southEastAsia, skin: sk('honey bronze bronze tan brown fair'), headscarf: 0.05, sunhat: 0.25, bright: 0.65 }, scooters: 1, bikes: 0.1, satDishes: 0.1, dress: [{ kind: 'sarong', w: 0.2 }],
+  },
+  philippines: {
+    walls: cols('eee6d2:4 dccfb2:3 c9c4b8:3 b8cfc0:1.5 e8bd8c:1.5 dba59a:1.5 a9c0d0:1'), material: mat({ plaster: 0.58, concrete: 0.3, glass: 0.06, timber: 0.04, stone: 0.02 }),
+    roofs: cols('8c4a3c:3 5f7f6a:2 7a7d80:4 9a8f82:2'), flatRoofs: cols('a7a093:3 8f8a80:2'), pitched: 0.68, roofKind: 'metal',
+    floors: fl(2, 3, 5), floorHeight: 3, shutters: 0.05, balconies: 0.4, awnings: 0.6, acUnits: 0.8, roofTanks: 0.3, laundry: 0.65, window: 'wide', overheadWires: 1, corrugated: 0.35, arcades: 0.15, verticalSigns: 0.3,
+    trim: cols('7a5138:3 f1ede2:3 3f7a5a:1.5 b8453a:1'), crossing: 'zebra', pavement: 0xa59d92, asphalt: 0x545354, cobbles: 0.03, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0xc9402f, 0xf0c22c), liv(0x2f6fae, 0xf4f4f0)], plate: 'us',
+    trees: trees('palm:6 broad:6 acacia:1'), people: { ...southEastAsia, skin: sk('honey honey bronze tan brown warm'), headscarf: 0.02 }, scooters: 0.85, bikes: 0.12, satDishes: 0.3, umbrellas: 0.15,
+  },
+  china: {
+    walls: cols('dcd3c2:4 c9bda8:3 e6dfd0:3 b8b2a6:2.5 a9604a:1.5 d3b48f:2 c4cbcf:2 9aa0a0:1'), material: mat({ concrete: 0.24, plaster: 0.34, tile: 0.2, glass: 0.12, brick: 0.09, stone: 0.01 }),
+    roofs: cols('5f6266:5 4d5054:3 7d4a3c:1.5 3f6a7a:0.7'), flatRoofs: cols('9f9b94:4 b0aca4:2'), pitched: 0.3, roofKind: 'tile',
+    floors: fl(2, 6, 12), floorHeight: 3, shutters: 0.01, balconies: 0.65, awnings: 0.3, acUnits: 0.95, roofTanks: 0.15, laundry: 0.5, window: 'wide', enclosedBalconies: 0.75, verticalSigns: 0.4,
+    trim: cols('8a2f25:2 5e4632:2 8f9498:4 f1ede2:2'), crossing: 'zebra', pavement: 0xa7a199, asphalt: 0x4a4a4c, cobbles: 0.12, taxi: liv(0xd8a62a, 0x2f5f8f), bus: [liv(0x2f7fb8, 0xf4f4f0), liv(0x3f8f5c, 0xf4f4f0), liv(0xc9402f, 0xf4f4f0)], plate: 'plain',
+    trees: trees('broad:6 plane:3 pine:2 cypress:1 blossom:1 shrub:1'), people: eastAsia, scooters: 0.85, bikes: 0.7, satDishes: 0, umbrellas: 0.12,
+  },
+  hutong: {
+    walls: cols('8c8f90:6 7d8082:4 9d9f9e:3 a3483a:1.5 b8b4aa:1.5'), material: mat({ brick: 0.74, plaster: 0.16, timber: 0.06, concrete: 0.04 }),
+    roofs: cols('5b5f63:6 4a4d51:3'), flatRoofs: cols('9f9b94'), pitched: 0.78, roofKind: 'tile',
+    floors: fl(1, 2, 6), floorHeight: 3.1, shutters: 0, balconies: 0.15, awnings: 0.3, acUnits: 0.85, roofTanks: 0, laundry: 0.3, window: 'wide', overheadWires: 0.5, carvedWood: 0.4,
+    trim: cols('8a2f25:7 3f6a5a:2 5e4632:1'), crossing: 'zebra', pavement: 0x9c9892, asphalt: 0x4a4a4c, cobbles: 0.05, taxi: liv(0xd8a62a, 0x2f5f8f), bus: [liv(0xc9402f, 0xf0c22c), liv(0x3f8f5c, 0xf4f4f0)], plate: 'plain',
+    trees: trees('broad:7 plane:1 pine:2 cypress:2 blossom:1'), people: eastAsia, scooters: 0.9, bikes: 1, satDishes: 0, umbrellas: 0.1,
+  },
+  jiangnan: {
+    walls: cols('f2f0e9:7 e3e0d6:3 c9c5ba:2 b8b2a6:1'), material: mat({ plaster: 0.7, tile: 0.08, concrete: 0.1, glass: 0.08, timber: 0.04 }),
+    roofs: cols('3f4246:7 55585c:3'), flatRoofs: cols('9f9b94'), pitched: 0.7, roofKind: 'tile',
+    floors: fl(2, 4, 10), floorHeight: 3, shutters: 0.05, balconies: 0.45, awnings: 0.25, acUnits: 0.9, roofTanks: 0.05, laundry: 0.45, window: 'wide', carvedWood: 0.4, enclosedBalconies: 0.5,
+    trim: cols('5e3a28:6 2f2d2b:3'), crossing: 'zebra', pavement: 0x9d9a94, asphalt: 0x4a4a4c, cobbles: 0.3, taxi: liv(0x2f8f8a, 0xf4f4f0), bus: [liv(0x3f8f5c, 0xf4f4f0)], plate: 'plain',
+    trees: trees('broad:6 plane:4 blossom:1.5 pine:1'), people: eastAsia, scooters: 0.95, bikes: 0.6, satDishes: 0, umbrellas: 0.14,
+  },
+  japan: {
+    walls: cols('e6e1d6:5 cfc9be:4 b8b2a6:3 a59a8c:2 d9cbb2:2.5 8f8a84:2 6b6460:1.5 c4b8a8:2 7d6a58:1'), material: mat({ tile: 0.32, concrete: 0.24, plaster: 0.28, timber: 0.08, glass: 0.07, brick: 0.01 }),
+    roofs: cols('4a4e54:5 5d6066:3 5a4a42:2 3f5a6b:1.5 6f7478:2'), flatRoofs: cols('a5a49f:3 8f918f:2 7f9a8c:1'), pitched: 0.6, roofKind: 'tile',
+    floors: fl(2, 5, 8), floorHeight: 3, shutters: 0.05, balconies: 0.75, awnings: 0.45, acUnits: 0.98, roofTanks: 0.3, laundry: 0.45, window: 'wide', overheadWires: 1, verticalSigns: 0.85, vending: 0.6, noren: 0.4,
+    trim: cols('8f9498:4 4a4a4c:3 5e4632:1.5'), crossing: 'zebra', pavement: 0xa9a49c, asphalt: 0x46474a, cobbles: 0.03, taxi: liv(0x1c2438, 0xf4f4f0), bus: [liv(0xe9e7df, 0xc9402f), liv(0x3f8f5c, 0xf0ead6), liv(0x2f6fae, 0xf4f4f0)], plate: 'jp',
+    trees: trees('broad:5 blossom:3 pine:2 conifer:1 plane:1 shrub:2'), people: { ...eastAsia, sunhat: 0.12, bright: 0.18 }, scooters: 0.3, bikes: 0.9, satDishes: 0.1, umbrellas: 0.12, dress: [{ kind: 'kimono', w: 0.02 }],
+  },
+  kyoto: {
+    walls: cols('8a6a4c:4 5e4632:4 d9cba8:3 c2b08c:3 e3ddcf:2 a08a70:2 6b6460:1'), material: mat({ timber: 0.45, plaster: 0.32, tile: 0.1, concrete: 0.11, glass: 0.02 }),
+    roofs: cols('4a4e54:8 5b5f65:3'), flatRoofs: cols('a5a49f'), pitched: 0.86, roofKind: 'tile',
+    floors: fl(2, 2, 5), floorHeight: 2.9, shutters: 0.05, balconies: 0.2, awnings: 0.25, acUnits: 0.85, roofTanks: 0.05, laundry: 0.2, window: 'wide', overheadWires: 0.9, verticalSigns: 0.25, narrowHouses: 0.7, vending: 0.35, noren: 0.9, carvedWood: 0.5,
+    trim: cols('4a3022:7 2f2622:2'), crossing: 'zebra', pavement: 0xa39c90, asphalt: 0x46474a, cobbles: 0.25, taxi: liv(0x16181c, 0xf4f4f0), bus: [liv(0xdcd9c4, 0x3f8f5c)], plate: 'jp',
+    trees: trees('blossom:4 pine:4 broad:4 conifer:2 shrub:2'), people: { ...eastAsia, sunhat: 0.12, bright: 0.22 }, scooters: 0.35, bikes: 1, satDishes: 0.03, umbrellas: 0.14, dress: [{ kind: 'kimono', w: 0.08 }],
+  },
+  korea: {
+    walls: cols('dcd3c4:4 b5705a:3 a35a45:2.5 e8e4da:3 c4bfb4:3 cbb79a:2 8f9498:1'), material: mat({ concrete: 0.24, brick: 0.3, plaster: 0.2, tile: 0.1, glass: 0.13, stone: 0.03 }),
+    roofs: cols('4a4d51:4 7a4a3c:1.5 5f7f93:1'), flatRoofs: cols('4f8f6b:5 9f9b94:3 6b9a80:2'), pitched: 0.16, roofKind: 'tile',
+    floors: fl(2, 4, 8), floorHeight: 3, shutters: 0.01, balconies: 0.4, awnings: 0.3, acUnits: 0.8, roofTanks: 0.3, laundry: 0.12, window: 'wide', overheadWires: 0.75, verticalSigns: 0.95, enclosedBalconies: 0.6,
+    trim: cols('8f9498:4 5e4632:2 4a4a4c:2'), crossing: 'zebra', pavement: 0xa49f98, asphalt: 0x464749, cobbles: 0.05, taxi: liv(0xe5812e, 0xf4f4f0), bus: [liv(0x2f63b0, 0xf4f4f0), liv(0x4f9a4a, 0xf4f4f0)], plate: 'eu',
+    trees: trees('broad:5 plane:3 pine:3 blossom:3'), people: { ...eastAsia, bright: 0.22 }, scooters: 0.4, bikes: 0.25, satDishes: 0.12, umbrellas: 0.08, dress: [{ kind: 'hanbok', w: 0.02 }],
+  },
+  taiwan: {
+    walls: cols('d9d2c4:4 c9b8a4:3 e8e2d4:2.5 b8a898:3 a5685a:1.5 a9b8b4:1.5 cfcac0:2'), material: mat({ tile: 0.52, concrete: 0.24, plaster: 0.12, glass: 0.06, brick: 0.06 }),
+    roofs: cols('4f8f9e:2 a5503a:2 7a7d80:3 4f7a5c:1'), flatRoofs: cols('a09b92:4 8a8680:2'), pitched: 0.25, roofKind: 'metal',
+    floors: fl(3, 5, 9), floorHeight: 3.1, shutters: 0.02, balconies: 0.8, awnings: 0.65, acUnits: 0.98, roofTanks: 0.9, laundry: 0.35, window: 'wide', arcades: 0.95, verticalSigns: 0.9, enclosedBalconies: 0.65, overheadWires: 0.35, corrugated: 0.25,
+    trim: cols('8f9498:5 b8322c:1.5 5e4632:1'), crossing: 'zebra', pavement: 0xa39d95, asphalt: 0x48484a, cobbles: 0.03, taxi: liv(0xf2b81f, 0x1b1b1b), bus: [liv(0xe9e7df, 0x3f8f5c), liv(0x2f7fb8, 0xf4f4f0)], plate: 'jp',
+    trees: trees('broad:7 palm:3 blossom:1'), people: { ...eastAsia, skin: sk('ivory honey honey sand bronze'), bright: 0.35 }, scooters: 1, bikes: 0.35, satDishes: 0.02, umbrellas: 0.18,
+  },
+  hongkong: {
+    walls: cols('dcd6c9:4 c9c0b0:3 b8c4c0:2 d8b0a4:2 a9bcc4:1.5 e8e2d0:2.5 bfa890:2 8f9490:1.5'), material: mat({ tile: 0.45, concrete: 0.26, plaster: 0.12, glass: 0.16, brick: 0.01 }),
+    roofs: cols('5f6266'), flatRoofs: cols('9f9a90:4 8a867e:2'), pitched: 0.02, roofKind: 'membrane',
+    floors: fl(3, 10, 22), floorHeight: 2.9, shutters: 0, balconies: 0.35, awnings: 0.5, acUnits: 1, roofTanks: 0.55, laundry: 0.55, window: 'wide', arcades: 0.5, verticalSigns: 1, enclosedBalconies: 0.4,
+    trim: cols('8f9498:5 3f7a6a:1.5 b8322c:1'), crossing: 'ladder', pavement: 0xa19b93, asphalt: 0x47474a, cobbles: 0.03, taxi: liv(0xc9252b, 0xdcdcd8), bus: [liv(0xc9302c, 0xf0d9a0), liv(0xe9e7df, 0x2f7f6a)], plate: 'eu',
+    trees: trees('broad:7 palm:2 blossom:1'), people: { ...eastAsia, skin: sk('ivory honey honey sand bronze fair'), bright: 0.28 }, scooters: 0.2, bikes: 0.05, satDishes: 0, umbrellas: 0.18,
+  },
+  mongolia: {
+    walls: cols('dcd3c0:4 e3c79a:2 c9927a:2 b8c0c2:2 efe9dc:2.5 a5604a:1.5'), material: mat({ concrete: 0.42, plaster: 0.34, brick: 0.12, glass: 0.09, timber: 0.03 }),
+    roofs: cols('3f7a5a:2 a34a38:3 2f6fae:2 7a7d80:2'), flatRoofs: cols('9f978a'), pitched: 0.45, roofKind: 'metal',
+    floors: fl(1, 5, 9), floorHeight: 3, shutters: 0, balconies: 0.4, awnings: 0.1, acUnits: 0.15, roofTanks: 0, laundry: 0.05, window: 'square', enclosedBalconies: 0.6,
+    trim: cols('f1ede2:6 7a5138:1'), crossing: 'zebra', pavement: 0xa09a90, asphalt: 0x4d4c4c, cobbles: 0.03, taxi: liv(0xd4d7da, 0xe0b12f), bus: [liv(0x2f7fb8, 0xf4f4f0)], plate: 'eu',
+    trees: trees('birch:3 conifer:3 broad:2 shrub:2'), people: { ...eastAsia, skin: sk('ivory honey bronze warm') }, scooters: 0.1, bikes: 0.1, satDishes: 0.3,
+  },
+  // =============================================================================== Oceania
+  australia: {
+    walls: cols('b0654a:4 c98a68:3 e9e2d2:4 d3c4a8:3 9a5442:2 cfd3d0:2 7d8488:1 e6cfa8:1.5'), material: mat({ brick: 0.5, plaster: 0.26, timber: 0.12, concrete: 0.03, glass: 0.07, stone: 0.02 }),
+    roofs: cols('9a4f3c:4 6b7075:3 a9b0b3:3 5a4a44:2 4f6a5a:1'), flatRoofs: cols('a09c95'), pitched: 0.88, roofKind: 'metal',
+    floors: fl(1, 2, 4), floorHeight: 3, shutters: 0.02, balconies: 0.35, awnings: 0.85, acUnits: 0.4, roofTanks: 0.02, laundry: 0.03, window: 'wide', verandas: 0.5, corrugated: 0.45, overheadWires: 0.8, ironBalconies: 0.5,
+    trim: cols('f5f3ec:7 3f5a4a:2 6b2f2a:1'), crossing: 'lines', pavement: 0xa9a59d, asphalt: 0x47484a, cobbles: 0.03, taxi: liv(0xf4f4f1, 0xe0a52a), bus: [liv(0x2f7fb8, 0xf4f4f0), liv(0xe9e7df, 0xe0a52a)], plate: 'eu',
+    trees: trees('broad:6 plane:3 palm:2 acacia:2 blossom:1'), people: P('rose fair fair sand warm honey olive brown', 'brown chestnut sandy blond dark black red grey', 0.03, 0.18, 0.45), scooters: 0.1, bikes: 0.25, satDishes: 0.05,
+  },
+  newzealand: {
+    walls: cols('f1eee4:5 dcd6c6:3 b8c0be:2 c9b08c:1.5 a35f48:2 7d8a8c:1.5 e3cfa4:1.5 5f6668:1'), material: mat({ timber: 0.5, brick: 0.2, plaster: 0.2, glass: 0.06, concrete: 0.04 }),
+    roofs: cols('5f6468:4 7d8285:3 8f3f34:3 3f5f52:1.5'), flatRoofs: cols('9a9791'), pitched: 0.92, roofKind: 'metal',
+    floors: fl(1, 2, 4), floorHeight: 2.9, shutters: 0, balconies: 0.25, awnings: 0.8, acUnits: 0.15, roofTanks: 0, laundry: 0.03, window: 'wide', verandas: 0.45, corrugated: 0.7, overheadWires: 0.75, bayWindows: 0.35,
+    trim: cols('f6f4ee:8 2f3a40:1'), crossing: 'zebra', pavement: 0xa19f99, asphalt: 0x454649, cobbles: 0.02, taxi: liv(0xf4f4f1, 0x2f6fae), bus: [liv(0xe0b12f, 0x2b2b2d), liv(0x2f6fae, 0xf4f4f0)], plate: 'eu',
+    trees: trees('broad:6 conifer:2 palm:1 blossom:1.5 birch:0.7'), people: P('rose fair fair sand warm bronze tan brown', 'brown chestnut sandy blond dark black grey', 0.02, 0.12, 0.42), scooters: 0.08, bikes: 0.2, satDishes: 0.05,
+  },
+  pacific: {
+    walls: cols('f3efe2:4 b8d8dc:2 ecd59a:2 a9d0b4:2 e8a98f:1.5 d9d2c2:2'), material: mat({ timber: 0.42, plaster: 0.34, concrete: 0.22, glass: 0.02 }),
+    roofs: cols('a9b0b3:4 a34a38:3 3f7a6a:2 2f6fae:1'), flatRoofs: cols('b0a99c'), pitched: 0.88, roofKind: 'metal',
+    floors: fl(1, 2, 3), floorHeight: 2.9, shutters: 0.35, balconies: 0.3, awnings: 0.5, acUnits: 0.35, roofTanks: 0.4, laundry: 0.35, window: 'wide', verandas: 0.7, corrugated: 0.85, overheadWires: 0.8,
+    trim: cols('f6f4ee:6 3f7a6a:1 2f6fae:1'), crossing: 'zebra', pavement: 0xb5ab98, asphalt: 0x535253, cobbles: 0, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0xe9e7df, 0x2f8f8a)], plate: 'plain',
+    trees: trees('palm:9 broad:4 blossom:1.5'), people: P('bronze tan brown brown deep warm fair', 'black black soot dark grey', 0.02, 0.25, 0.75), scooters: 0.3, bikes: 0.1, satDishes: 0.2,
+  },
+  // =============================================================================== North America
+  usa: {
+    walls: cols('a05a42:4 8a4635:3 c9a27c:2.5 e9e3d5:4 cfc8b8:3 b8866a:2 7d8488:1.5 d9cba8:2'), material: mat({ brick: 0.42, timber: 0.2, plaster: 0.08, concrete: 0.1, glass: 0.14, stone: 0.06 }),
+    roofs: cols('55565a:5 6b625a:4 4a4644:3 7d4a3c:1'), flatRoofs: cols('8f8d8a:4 a5a29c:3 d3d1cb:2'), pitched: 0.55, roofKind: 'shingle',
+    floors: fl(2, 3, 8), floorHeight: 3.5, shutters: 0.12, balconies: 0.12, awnings: 0.55, acUnits: 0.4, roofTanks: 0.02, laundry: 0.01, window: 'square', overheadWires: 0.7, chimneys: 0.4,
+    trim: cols('f5f3ec:6 2f3a40:2 3f5a4a:1'), crossing: 'ladder', pavement: 0xaca8a1, asphalt: 0x48484b, cobbles: 0.02, taxi: liv(0xf2b61c, 0x1b1b1b), bus: [liv(0xe9e7df, 0x2f63b0), liv(0xc9402f, 0xf4f4f0)], plate: 'us',
+    trees: trees('broad:7 plane:3 linden:1 conifer:1 blossom:1'), people: americas, scooters: 0.05, bikes: 0.2, satDishes: 0.06,
+  },
+  newyork: {
+    walls: cols('8c4a38:4 a5614a:4 6b3a2c:3 c4a07c:2.5 d9cbb0:3 b8b0a2:2 7a5a48:2 4f3a32:1.5 9fa8ac:1'), material: mat({ brick: 0.6, stone: 0.14, glass: 0.16, concrete: 0.05, plaster: 0.05 }),
+    roofs: cols('5a5b5e:3 4f7a6a:1'), flatRoofs: cols('8a8886:4 6f6e6d:3 c9c7c1:1.5'), pitched: 0.05, roofKind: 'membrane',
+    floors: fl(3, 6, 14), floorHeight: 3.5, shutters: 0, balconies: 0.05, awnings: 0.65, acUnits: 0.6, roofTanks: 0.02, laundry: 0.01, window: 'tall', fireEscapes: 0.75, waterTowers: 0.45, ornament: 0.55, chimneys: 0.3,
+    trim: cols('2f3a40:3 e9e4d6:3 3f5a4a:2 4a2f28:1'), doors: cols('1b1b1d:4 5a2f22:2 1f3f30:2'), crossing: 'ladder', pavement: 0xa7a4a0, asphalt: 0x47474a, cobbles: 0.05, taxi: liv(0xf5b81a, 0x1b1b1b), bus: [liv(0xdfe3e6, 0x2f63b0)], plate: 'us',
+    trees: trees('broad:6 plane:5 linden:2 blossom:1'), people: { ...americas, bright: 0.28 }, scooters: 0.12, bikes: 0.35, satDishes: 0.04,
+  },
+  sanfrancisco: {
+    walls: cols('ecdcc0:3 a9c4cc:2 e3b89a:2 d9c4d0:1.5 b8ccb0:2 f1ece0:3 d3a06a:1.5 8fa3b8:1.5 c98a86:1'), material: mat({ timber: 0.62, plaster: 0.2, brick: 0.07, glass: 0.06, stone: 0.04, concrete: 0.01 }),
+    roofs: cols('5a5b5e:4 6b625a:2'), flatRoofs: cols('a5a29c:3 8f8d8a:2'), pitched: 0.4, roofKind: 'shingle',
+    floors: fl(2, 3, 8), floorHeight: 3.2, shutters: 0.01, balconies: 0.1, awnings: 0.45, acUnits: 0.05, roofTanks: 0, laundry: 0.01, window: 'tall', bayWindows: 0.9, ornament: 0.75, overheadWires: 0.8, fireEscapes: 0.3,
+    trim: cols('f6f4ee:8 2f3a5a:1 7a5a2c:1'), doors: cols('5a2f22:2 1f2f4a:2 7c1f24:1.5 1f3f30:1'), crossing: 'ladder', pavement: 0xaeaba5, asphalt: 0x49494b, cobbles: 0.01, taxi: liv(0xf2b61c, 0x1b1b1b), bus: [liv(0xd8d6cf, 0xb8322c)], plate: 'us',
+    trees: trees('broad:5 palm:2 cypress:2 plane:2 blossom:1 conifer:1'), people: { ...americas, skin: sk('rose fair sand honey ivory warm olive tan brown dark') }, scooters: 0.1, bikes: 0.35, satDishes: 0.02,
+  },
+  sunbelt: {
+    walls: cols('f0e6d2:5 e6cfa8:3 f3c9b0:1.5 a9d3cf:1.2 f1dc9a:1.2 dfe6e4:2 c9b08c:2 d9a98a:1.5'), material: mat({ plaster: 0.68, concrete: 0.12, glass: 0.12, timber: 0.05, brick: 0.03 }),
+    roofs: cols('b8694a:4 a8a49c:3 6b625a:2'), flatRoofs: cols('d9d6ce:4 b8b4ac:2'), pitched: 0.45, roofKind: 'tile',
+    floors: fl(1, 2, 6), floorHeight: 3.3, shutters: 0.15, balconies: 0.35, awnings: 0.55, acUnits: 0.6, roofTanks: 0, laundry: 0.01, window: 'wide', overheadWires: 0.6, arches: 0.25,
+    trim: cols('f6f4ee:7 3f8f93:1 7a5138:1'), crossing: 'ladder', pavement: 0xbab3a7, asphalt: 0x504f51, cobbles: 0.01, taxi: liv(0xf2b61c, 0x1b1b1b), bus: [liv(0xe9e7df, 0x2f8f8a), liv(0xe9e7df, 0xd9762b)], plate: 'us',
+    trees: trees('palm:8 broad:4 acacia:1 shrub:2 pine:1'), people: { ...americas, sunhat: 0.22, bright: 0.55 }, scooters: 0.12, bikes: 0.2, satDishes: 0.08,
+  },
+  adobe: {
+    walls: cols('c99a74:5 b8845f:4 d9b48f:3 a5714f:2 e6d2b2:1.5'), material: mat({ plaster: 0.92, brick: 0.03, timber: 0.02, glass: 0.03 }),
+    roofs: cols('a5613f'), flatRoofs: cols('c9ab8c:3 b0a08c:2'), pitched: 0.12, roofKind: 'membrane',
+    floors: fl(1, 2, 4), floorHeight: 3.2, shutters: 0.1, balconies: 0.15, awnings: 0.3, acUnits: 0.4, roofTanks: 0, laundry: 0.01, window: 'square', arcades: 0.4, exposedBeams: 0.8,
+    trim: cols('2f8f93:4 7a5138:4 f1ede2:1'), crossing: 'ladder', pavement: 0xb39c86, asphalt: 0x545153, cobbles: 0.05, taxi: liv(0xf2b61c, 0x1b1b1b), bus: [liv(0xe9e7df, 0x2f8f93)], plate: 'us',
+    trees: trees('shrub:4 acacia:4 pine:2 broad:2'), people: { ...americas, sunhat: 0.28 }, scooters: 0.05, bikes: 0.15, satDishes: 0.06,
+  },
+  creole: {
+    walls: cols('d98f6a:2.5 e9c98f:2.5 a9c4b0:2 e3a79a:2 b8604a:2.5 f0e6d2:3 8fb0c4:1.5 7a9a7f:1'), material: mat({ plaster: 0.46, brick: 0.26, timber: 0.26, glass: 0.02 }),
+    roofs: cols('5a5b5e:4 8f4a3a:1.5 6b625a:2'), flatRoofs: cols('a5a29c'), pitched: 0.85, roofKind: 'slate',
+    floors: fl(1, 2, 3), floorHeight: 3.7, shutters: 0.95, balconies: 0.85, awnings: 0.35, acUnits: 0.35, roofTanks: 0, laundry: 0.01, window: 'tall', ironBalconies: 1, verandas: 0.8, chimneys: 0.6, overheadWires: 0.6,
+    trim: cols('2f5f4a:5 1f2f4a:1.5 f6f4ee:3'), crossing: 'ladder', pavement: 0xa39c92, asphalt: 0x4c4b4c, cobbles: 0.1, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0xe9e7df, 0x6b4a8a)], plate: 'us',
+    trees: trees('broad:7 palm:3 blossom:1.5 cypress:1'), people: { ...americas, bright: 0.5 }, scooters: 0.05, bikes: 0.25, satDishes: 0.05,
+  },
+  canada: {
+    walls: cols('9d5642:4 b8785c:3 8a4838:2 e6e0d2:4 b0aca2:3 cfc4ae:2 6f7a80:2 a89a84:1.5'), material: mat({ brick: 0.46, timber: 0.16, glass: 0.2, concrete: 0.09, stone: 0.06, plaster: 0.03 }),
+    roofs: cols('4f5155:5 5f5850:3 3f4a45:1.5'), flatRoofs: cols('8f8d8a:3 a5a29c:2'), pitched: 0.62, roofKind: 'shingle',
+    floors: fl(2, 3, 8), floorHeight: 3.2, shutters: 0.05, balconies: 0.25, awnings: 0.45, acUnits: 0.15, roofTanks: 0, laundry: 0, window: 'square', overheadWires: 0.75, chimneys: 0.5, bayWindows: 0.4,
+    trim: cols('f5f3ec:6 2f3a40:2 1f3f30:1'), crossing: 'ladder', pavement: 0xa8a5a0, asphalt: 0x47474a, cobbles: 0.02, taxi: liv(0xf0b429, 0x1b1b1b), bus: [liv(0xc9302c, 0xf4f4f0), liv(0x2f63b0, 0xf4f4f0)], plate: 'us',
+    trees: trees('broad:6 conifer:4 birch:2 linden:1 blossom:1'), people: P('rose fair fair sand ivory honey warm tan brown dark', 'brown chestnut sandy blond dark black soot grey', 0.05, 0.05, 0.3), scooters: 0.03, bikes: 0.3, satDishes: 0.04,
+  },
+  quebec: {
+    walls: cols('b0a690:4 9a9080:4 a35a44:3 8a4a3a:2 d9cfba:2.5 7f7a70:2'), material: mat({ stone: 0.5, brick: 0.36, plaster: 0.06, timber: 0.06, glass: 0.02 }),
+    roofs: cols('8f9498:3 5f8f7a:2 a34438:2 4f5155:3'), flatRoofs: cols('8f8d8a:3'), pitched: 0.6, roofKind: 'metal', mansard: 0.4,
+    floors: fl(2, 3, 5), floorHeight: 3.2, shutters: 0.25, balconies: 0.55, awnings: 0.5, acUnits: 0.15, roofTanks: 0, laundry: 0.05, window: 'tall', outsideStairs: 0.5, chimneys: 0.9, ornament: 0.4,
+    trim: cols('f5f3ec:5 2f4f3f:2 7c1f24:1.5 2f3a40:1'), crossing: 'ladder', pavement: 0xa19e98, asphalt: 0x47474a, cobbles: 0.35, taxi: liv(0x2b2d30, 0xf0b429), bus: [liv(0x2f7fb8, 0xf4f4f0)], plate: 'us',
+    trees: trees('broad:7 conifer:2 birch:2 linden:1'), people: P('rose fair fair sand warm olive brown dark', 'brown chestnut sandy dark blond black grey', 0.05, 0.06, 0.32), scooters: 0.1, bikes: 0.5, satDishes: 0.03,
+  },
+  // =============================================================================== Latin America and Caribbean
+  mexico: {
+    walls: cols('e0a53f:3 c9553f:2.5 e3c48f:3 b8433a:1.5 f1e8d2:3 6f9fbf:1.5 d98a6a:2 8fb08a:1.5 c96f94:1 9a7a62:1.5'), material: mat({ plaster: 0.82, stone: 0.08, concrete: 0.07, glass: 0.02, tile: 0.01 }),
+    roofs: cols('b0603f:3 a5533a:2'), flatRoofs: cols('b86a50:3 b3a898:3 9f978a:2'), pitched: 0.08, roofKind: 'membrane',
+    floors: fl(2, 3, 5), floorHeight: 3.2, shutters: 0.1, balconies: 0.45, awnings: 0.55, acUnits: 0.12, roofTanks: 0.95, laundry: 0.4, window: 'tall', overheadWires: 0.95, ironBalconies: 0.75, arcades: 0.12, ornament: 0.35, satDishes: 0.4,
+    trim: cols('f1e8d2:4 4a3022:3 2f5f8e:1.5 8f7a5f:2'), crossing: 'zebra', pavement: 0xa79d92, asphalt: 0x4e4d4e, cobbles: 0.25, taxi: liv(0xc8285f, 0xf4f4f0), bus: [liv(0xc9402f, 0xf4f4f0), liv(0x3f8f5c, 0xf4f4f0)], plate: 'us',
+    trees: trees('broad:6 palm:2 blossom:1.5 cypress:1 acacia:1.5'), people: P('sand warm olive tan bronze bronze brown', 'black black soot dark brown grey', 0.01, 0.16, 0.5), scooters: 0.45, bikes: 0.3,
+  },
+  centralamerica: {
+    walls: cols('e9c25f:3 d98f5f:2.5 f1ead6:3.5 a9cbb8:2 c9604a:2 8fb8cf:2 e3b8a4:1.5'), material: mat({ plaster: 0.76, concrete: 0.14, timber: 0.07, glass: 0.02, stone: 0.01 }),
+    roofs: cols('a5553a:4 a34a38:2.5 8c8f90:4'), flatRoofs: cols('a7a093'), pitched: 0.78, roofKind: 'tile',
+    floors: fl(1, 2, 3), floorHeight: 3.2, shutters: 0.2, balconies: 0.3, awnings: 0.45, acUnits: 0.2, roofTanks: 0.45, laundry: 0.45, window: 'tall', overheadWires: 0.95, corrugated: 0.5, arcades: 0.12, satDishes: 0.35,
+    trim: cols('4a3022:4 f1ead6:3 2f6f5f:2'), crossing: 'zebra', pavement: 0xa79d8f, asphalt: 0x514f4e, cobbles: 0.35, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0xc9402f, 0xf0c22c), liv(0x2f7fb8, 0xf4f4f0)], plate: 'us',
+    trees: trees('palm:5 broad:6 blossom:1'), people: { ...latin, bright: 0.55 }, scooters: 0.65, bikes: 0.3,
+  },
+  caribbean: {
+    walls: cols('f3d98a:3 9fd3cf:2.5 f2a98f:2.5 f6f2e6:4 a9d8a8:2 8fb8e0:2 e98f8f:1.5 d9b8dc:1'), material: mat({ timber: 0.4, plaster: 0.46, concrete: 0.13, glass: 0.01 }),
+    roofs: cols('a9b0b3:4 b8433a:3 3f8f7a:1.5 f1efe8:1.5'), flatRoofs: cols('c9c2b4'), pitched: 0.88, roofKind: 'metal',
+    floors: fl(1, 2, 3), floorHeight: 3, shutters: 0.8, balconies: 0.5, awnings: 0.35, acUnits: 0.4, roofTanks: 0.35, laundry: 0.3, window: 'tall', verandas: 0.7, corrugated: 0.75, overheadWires: 0.9, satDishes: 0.35,
+    trim: cols('f8f6f0:8 2f7f8a:1.5 b8433a:1'), crossing: 'zebra', pavement: 0xb5ab9a, asphalt: 0x525153, cobbles: 0.08, taxi: liv(0xf4f4f1, 0xc9302c), bus: [liv(0xe0b12f, 0x3f8f5c), liv(0x2f7fb8, 0xf4f4f0)], plate: 'us',
+    trees: trees('palm:8 broad:5 blossom:1.5'), people: P('brown deep deep dark ebony tan fair warm', 'black black soot dark brown grey', 0.02, 0.2, 0.7), scooters: 0.3, bikes: 0.1,
+  },
+  cuba: {
+    walls: cols('d9c48f:3 8fb8c4:2.5 e3a48c:2.5 e6d25f:1.5 b8c9a4:2 cfc6b2:3.5 c98a9a:1.5 a09684:2'), material: mat({ plaster: 0.88, stone: 0.08, concrete: 0.04 }),
+    roofs: cols('a8573c:3 b86e4f:2'), flatRoofs: cols('b3a898:4 9a9184:2'), pitched: 0.2, roofKind: 'tile',
+    floors: fl(2, 3, 4), floorHeight: 4, shutters: 0.9, balconies: 0.85, awnings: 0.2, acUnits: 0.3, roofTanks: 0.6, laundry: 0.75, window: 'tall', ironBalconies: 0.95, arcades: 0.55, ornament: 0.75, weathered: 0.8, overheadWires: 0.6,
+    trim: cols('2f6f8f:4 3f7a5a:3 7a5138:2 f1ead6:2'), crossing: 'zebra', pavement: 0xa39a8c, asphalt: 0x545251, cobbles: 0.4, taxi: liv(0xf0c22c, 0x1b1b1b), bus: [liv(0xc9402f, 0xf4f4f0), liv(0x2f7fb8, 0xf4f4f0)], plate: 'eu',
+    trees: trees('palm:7 broad:6 blossom:1'), people: P('fair warm olive tan brown deep dark ebony', 'black soot dark brown grey', 0.01, 0.12, 0.65), scooters: 0.25, bikes: 0.3, satDishes: 0.02,
+  },
+  brazil: {
+    walls: cols('f0ebdd:4 ddcfb2:3 c4b8a4:3 e3b98f:2 b8866a:1.5 a9bcb4:1.5 e8cf8a:1.5 d3d6d2:2'), material: mat({ plaster: 0.46, concrete: 0.18, tile: 0.2, brick: 0.09, glass: 0.06, stone: 0.01 }),
+    roofs: cols('b5603f:5 c47550:3 9a5038:2'), flatRoofs: cols('a5a098:3 b8b2a6:2'), pitched: 0.58, roofKind: 'tile',
+    floors: fl(2, 5, 10), floorHeight: 3, shutters: 0.25, balconies: 0.75, awnings: 0.45, acUnits: 0.75, roofTanks: 0.6, laundry: 0.25, window: 'wide', overheadWires: 0.85, satDishes: 0.35,
+    trim: cols('8f8a80:3 f1ead6:3 5e4632:2 2f5f8e:1'), mosaicPavement: 0.5, crossing: 'zebra', pavement: 0xb0aaa0, asphalt: 0x4a4a4c, cobbles: 0.15, taxi: liv(0xf0c22c, 0x2f4f9e), bus: [liv(0x2f6fae, 0xf4f4f0), liv(0xe08a2e, 0xf4f4f0), liv(0x3f8f5c, 0xf4f4f0)], plate: 'eu',
+    trees: trees('palm:5 broad:7 blossom:1.5'), people: P('fair sand warm olive tan brown deep dark ebony', 'black soot dark brown chestnut sandy grey', 0.01, 0.14, 0.6), scooters: 0.45, bikes: 0.25,
+  },
+  brazilcolonial: {
+    walls: cols('f6f1e2:4 ecc65f:2.5 e58f6f:2.5 8fbccf:2.5 a9cfa0:2 e6a9b8:1.5 d9713f:1.5 b89fd0:0.7'), material: mat({ plaster: 0.92, tile: 0.04, stone: 0.04 }),
+    roofs: cols('b0593a:6 c26f4a:3'), flatRoofs: cols('a5a098'), pitched: 0.95, roofKind: 'tile',
+    floors: fl(2, 2, 3), floorHeight: 3.7, shutters: 0.5, balconies: 0.6, awnings: 0.2, acUnits: 0.2, roofTanks: 0.2, laundry: 0.2, window: 'tall', ironBalconies: 0.8, ornament: 0.7, overheadWires: 0.5,
+    trim: cols('f8f5ec:7 2f5f8e:2 3f7a5a:2'), crossing: 'zebra', pavement: 0xa49c90, asphalt: 0x4d4c4d, cobbles: 0.95, taxi: liv(0xf4f4f1, 0x2f5f9e), bus: [liv(0x2f6fae, 0xf4f4f0)], plate: 'eu',
+    trees: trees('palm:6 broad:6 blossom:1'), people: P('warm olive tan brown deep dark ebony fair', 'black soot dark brown grey', 0.02, 0.14, 0.65), scooters: 0.4, bikes: 0.1, satDishes: 0.2,
+  },
+  andes: {
+    walls: cols('b5694c:5 a35a40:3 f2ecdc:4 e3b05f:2 d9c3a0:2.5 8fb0c4:1.5 c98468:2 a9c09a:1'), material: mat({ brick: 0.38, plaster: 0.48, concrete: 0.09, stone: 0.03, glass: 0.02 }),
+    roofs: cols('a8583c:5 b86c4c:3 8c8f90:2'), flatRoofs: cols('a39b8e:4 b0846a:2'), pitched: 0.42, roofKind: 'tile',
+    floors: fl(2, 3, 5), floorHeight: 2.9, shutters: 0.15, balconies: 0.5, awnings: 0.35, acUnits: 0.05, roofTanks: 0.6, laundry: 0.45, window: 'square', overheadWires: 0.95, exposedFrame: 0.3, satDishes: 0.3,
+    trim: cols('4a3022:4 3f7a6a:2 f1ead6:3 2f5f8e:1.5'), crossing: 'zebra', pavement: 0xa39b90, asphalt: 0x4e4d4d, cobbles: 0.45, taxi: liv(0xf0c22c, 0x1b1b1b), bus: [liv(0xc9402f, 0xf4f4f0), liv(0x2f6fae, 0xf4f4f0), liv(0x3f8f5c, 0xf4f4f0)], plate: 'us',
+    trees: trees('broad:5 pine:2 palm:1 acacia:2 shrub:2'), people: P('warm olive tan bronze bronze brown', 'black black black soot dark grey', 0.01, 0.2, 0.6), scooters: 0.45, bikes: 0.2, dress: [{ kind: 'pollera', w: 0.05 }],
+  },
+  cusco: {
+    walls: cols('f3ecda:6 e6d2a8:3 d9a878:1.5 b8a48a:3'), material: mat({ plaster: 0.62, stone: 0.3, brick: 0.08 }),
+    roofs: cols('a5573b:6 b56b4a:4 8f4c36:2'), flatRoofs: cols('a39b8e'), pitched: 0.96, roofKind: 'tile',
+    floors: fl(2, 2, 3), floorHeight: 3, shutters: 0.2, balconies: 0.6, awnings: 0.1, acUnits: 0, roofTanks: 0.2, laundry: 0.15, window: 'square', carvedWood: 0.6, arcades: 0.25, overheadWires: 0.4,
+    trim: cols('2f5f8e:4 3f6a4f:3 4a3022:4'), crossing: 'zebra', pavement: 0x9a9286, asphalt: 0x524f4d, cobbles: 0.95, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0xe9e7df, 0x3f8f5c)], plate: 'us',
+    trees: trees('broad:3 pine:2 shrub:3 conifer:1'), people: P('olive tan bronze bronze brown fair', 'black black soot dark grey', 0.01, 0.32, 0.65), scooters: 0.15, bikes: 0.03, satDishes: 0.2, dress: [{ kind: 'pollera', w: 0.12 }],
+  },
+  cartagena: {
+    walls: cols('e6b23f:3.5 d9713f:2.5 f3ead2:3 c9553f:2 6fa3c0:2 e08f7a:2 8fb08a:1'), material: mat({ plaster: 0.94, stone: 0.05, glass: 0.01 }),
+    roofs: cols('b0603f:5 c0754f:3'), flatRoofs: cols('b8aa94'), pitched: 0.9, roofKind: 'tile',
+    floors: fl(2, 2, 3), floorHeight: 3.8, shutters: 0.5, balconies: 0.9, awnings: 0.2, acUnits: 0.3, roofTanks: 0.1, laundry: 0.05, window: 'tall', carvedWood: 0.7, arcades: 0.25, flowerBoxes: 0.7,
+    trim: cols('f6f1e2:5 5a3626:4 2f5f8e:1'), crossing: 'zebra', pavement: 0xb0a490, asphalt: 0x504e4e, cobbles: 0.3, taxi: liv(0xf0c22c, 0x1b1b1b), bus: [liv(0xe9e7df, 0xe08a2e)], plate: 'us',
+    trees: trees('palm:7 broad:5 blossom:2'), people: { ...latin, skin: sk('warm olive tan brown deep dark fair'), sunhat: 0.25, bright: 0.65 }, scooters: 0.35, bikes: 0.2, satDishes: 0.05,
+  },
+  southerncone: {
+    walls: cols('e6dcc4:4 d3c4a8:4 c4b8a4:3 efe9da:3 b0755c:2 dcb48a:1.5 a9a398:2'), material: mat({ plaster: 0.62, brick: 0.16, concrete: 0.1, stone: 0.07, glass: 0.05 }),
+    roofs: cols('a5553c:3 7d8285:3 5a5e62:2'), flatRoofs: cols('a8745c:3 a39b8e:3'), pitched: 0.25, roofKind: 'tile', mansard: 0.12,
+    floors: fl(1, 4, 8), floorHeight: 3.1, shutters: 0.55, balconies: 0.8, awnings: 0.5, acUnits: 0.5, roofTanks: 0.55, laundry: 0.12, window: 'tall', ironBalconies: 0.8, ornament: 0.55, overheadWires: 0.65, satDishes: 0.15,
+    trim: cols('5e4632:3 3f5a4a:2 f1ead6:3 2f3a40:2'), crossing: 'zebra', pavement: 0xaaa296, asphalt: 0x4a4a4b, cobbles: 0.3, taxi: liv(0x1b1c1e, 0xf0b81f), bus: [liv(0xc9402f, 0x2f4f8e), liv(0x3f8f5c, 0xf0ead6), liv(0x2f6fae, 0xf0ead6)], plate: 'eu',
+    trees: trees('plane:4 broad:5 blossom:3 palm:1 conifer:1'), people: P('fair sand sand warm olive tan', 'dark brown chestnut soot black sandy grey', 0, 0.08, 0.34), scooters: 0.35, bikes: 0.3,
+  },
+  valparaiso: {
+    walls: cols('e6a83f:2.5 6fa3b8:2.5 c9553f:2.5 8fb08a:2 e3c48f:2 d98fa0:1.5 4f7fa0:1.5 f1e8d2:2 b87fb0:0.8'), material: mat({ timber: 0.2, plaster: 0.4, concrete: 0.2, brick: 0.2 }),
+    roofs: cols('8c9194:4 a34a38:3 5f7f6a:1.5'), flatRoofs: cols('a39b8e'), pitched: 0.72, roofKind: 'metal',
+    floors: fl(2, 3, 4), floorHeight: 3.2, shutters: 0.05, balconies: 0.4, awnings: 0.2, acUnits: 0.02, roofTanks: 0, laundry: 0.3, window: 'tall', corrugated: 0.95, bayWindows: 0.4, overheadWires: 0.95,
+    trim: cols('f6f1e2:6 2f5f8e:1.5 7c1f24:1'), crossing: 'zebra', pavement: 0xa1998d, asphalt: 0x4c4b4c, cobbles: 0.6, taxi: liv(0x1b1c1e, 0xf0b81f), bus: [liv(0x3f8f5c, 0xf0ead6)], plate: 'eu',
+    trees: trees('palm:2 broad:4 cypress:2 pine:2 acacia:1'), people: P('sand warm olive tan bronze fair', 'black soot dark brown grey', 0, 0.1, 0.42), scooters: 0.1, bikes: 0.1, satDishes: 0.2,
+  },
+  // =============================================================================== Africa south of the Sahara
+  westafrica: {
+    walls: cols('e6cfa0:4 d9a870:3 f1e8d2:3 c97f5a:2 e8c25f:1.5 a9c4b0:1.5 9fbccf:1.2 b8a68c:3'), material: mat({ plaster: 0.68, concrete: 0.26, brick: 0.02, glass: 0.03, tile: 0.01 }),
+    roofs: cols('8c8f90:5 9a5a42:3 3f7a5a:1 2f6fae:1'), flatRoofs: cols('b3a68f:4 9f9380:2'), pitched: 0.5, roofKind: 'metal',
+    floors: fl(1, 2, 4), floorHeight: 3.1, shutters: 0.35, balconies: 0.5, awnings: 0.5, acUnits: 0.55, roofTanks: 0.3, laundry: 0.45, window: 'square', corrugated: 0.75, overheadWires: 0.85, satDishes: 0.5,
+    trim: cols('7a5138:3 3f7a5a:2 2f6fae:2 b8453a:1'), crossing: 'zebra', pavement: 0xb09f88, asphalt: 0x565250, cobbles: 0.02, taxi: liv(0xf0c22c, 0x1b1b1b), bus: [liv(0x2f7fb8, 0xf4f4f0), liv(0xe0b12f, 0x3f8f5c)], plate: 'plain',
+    trees: trees('palm:4 broad:5 acacia:3'), people: { ...africa, headscarf: 0.22 }, scooters: 0.65, bikes: 0.15, umbrellas: 0.04, dress: [{ kind: 'boubou', w: 0.16 }, { kind: 'wax', w: 0.25 }],
+  },
+  sahel: {
+    walls: cols('b98a62:5 a87850:4 cba27a:3 dcc09a:2'), material: mat({ plaster: 0.86, concrete: 0.12, brick: 0.02 }),
+    roofs: cols('a5805c'), flatRoofs: cols('b8906a:4 a07f60:2'), pitched: 0.12, roofKind: 'membrane',
+    floors: fl(1, 1, 3), floorHeight: 3.1, shutters: 0.3, balconies: 0.1, awnings: 0.45, acUnits: 0.25, roofTanks: 0.25, laundry: 0.35, window: 'square', corrugated: 0.3, exposedBeams: 0.5, overheadWires: 0.6, satDishes: 0.4,
+    trim: cols('7a5138:4 2f6fae:2 3f7a5a:1.5'), crossing: 'zebra', pavement: 0xb79a7c, asphalt: 0x5c5650, cobbles: 0, taxi: liv(0xf0c22c, 0x1b1b1b), bus: [liv(0x3f8f5c, 0xf4f4f0)], plate: 'plain',
+    trees: trees('acacia:6 broad:3 palm:2 shrub:2'), people: { ...africa, headscarf: 0.35 }, scooters: 0.9, bikes: 0.4, dress: [{ kind: 'boubou', w: 0.35 }, { kind: 'wax', w: 0.2 }],
+  },
+  eastafrica: {
+    walls: cols('eadfc4:4 d3bd98:3 c98f6a:2 efe9da:3 b8b0a0:3 a9c4b4:1.5 b86a4c:1.5'), material: mat({ plaster: 0.54, concrete: 0.24, stone: 0.1, brick: 0.06, glass: 0.06 }),
+    roofs: cols('a34a38:3 8c8f90:4 3f7a5a:2 b0603f:2'), flatRoofs: cols('a59c8c:3 8f887a:2'), pitched: 0.68, roofKind: 'metal',
+    floors: fl(1, 3, 6), floorHeight: 3, shutters: 0.05, balconies: 0.5, awnings: 0.35, acUnits: 0.25, roofTanks: 0.7, laundry: 0.45, window: 'wide', corrugated: 0.8, overheadWires: 0.75, satDishes: 0.35,
+    trim: cols('7a5138:3 f1ede2:3 2f6fae:1.5'), crossing: 'zebra', pavement: 0xab9c88, asphalt: 0x514e4d, cobbles: 0.02, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0x3f8f5c, 0xf0c22c), liv(0x2f6fae, 0xf4f4f0)], plate: 'plain',
+    trees: trees('acacia:5 broad:6 palm:1.5 blossom:2'), people: { ...africa, headscarf: 0.14, bright: 0.6 }, scooters: 0.7, bikes: 0.2, umbrellas: 0.05, dress: [{ kind: 'wax', w: 0.12 }],
+  },
+  swahili: {
+    walls: cols('ede5d2:5 dcd0b6:4 cbbd9f:3 b8a88c:2 e3c89a:1.5'), material: mat({ plaster: 0.7, stone: 0.28, concrete: 0.02 }),
+    roofs: cols('9a5a45:4 8c6a58:3 8c8f90:2'), flatRoofs: cols('b8aa92'), pitched: 0.8, roofKind: 'metal',
+    floors: fl(2, 3, 3), floorHeight: 3.3, shutters: 0.75, balconies: 0.6, awnings: 0.3, acUnits: 0.3, roofTanks: 0.2, laundry: 0.45, window: 'tall', carvedWood: 1, weathered: 0.6, corrugated: 0.7, overheadWires: 0.7, satDishes: 0.3,
+    trim: cols('5a3626:7 3f7a6a:2'), crossing: 'zebra', pavement: 0xb0a48e, asphalt: 0x545150, cobbles: 0.1, taxi: liv(0xf4f4f1, 0xc9302c), bus: [liv(0xe9e7df, 0x2f7fb8)], plate: 'plain',
+    trees: trees('palm:8 broad:5'), people: { ...africa, skin: sk('tan brown deep deep dark dark'), headscarf: 0.45, bright: 0.7 }, scooters: 0.8, bikes: 0.4, dress: [{ kind: 'kanzu', w: 0.15 }, { kind: 'wax', w: 0.25 }],
+  },
+  southernafrica: {
+    walls: cols('b87a5c:3.5 e9e2cf:4 d3bf98:3 a5654c:2.5 c9c2b4:2.5 e3c48f:1.5 f3f0e6:2'), material: mat({ brick: 0.36, plaster: 0.44, concrete: 0.1, glass: 0.07, stone: 0.03 }),
+    roofs: cols('9a4f3a:4 7d8285:3 3f5f4f:1.5 a34a38:2'), flatRoofs: cols('a39c90'), pitched: 0.78, roofKind: 'metal',
+    floors: fl(1, 2, 5), floorHeight: 3, shutters: 0.08, balconies: 0.3, awnings: 0.55, acUnits: 0.4, roofTanks: 0.12, laundry: 0.15, window: 'wide', verandas: 0.4, corrugated: 0.55, overheadWires: 0.5, satDishes: 0.45,
+    trim: cols('f5f1e6:6 3f5a4a:2 5a3626:2'), crossing: 'zebra', pavement: 0xa9a096, asphalt: 0x4a494b, cobbles: 0.03, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0x2f6fae, 0xf4f4f0), liv(0xc9402f, 0xf4f4f0)], plate: 'eu',
+    trees: trees('acacia:4 broad:5 palm:2 blossom:3 pine:1'), people: P('brown deep dark dark ebony tan fair sand', 'black black soot brown sandy dark grey', 0.05, 0.12, 0.55), scooters: 0.06, bikes: 0.08, dress: [{ kind: 'wax', w: 0.06 }],
+  },
+  capetown: {
+    walls: cols('f3f0e6:4 3fa3b8:1.5 e8679a:1.2 e9b83f:1.5 7fbf6a:1.2 e2733f:1.2 dcd0b6:3 b0a08a:2'), material: mat({ plaster: 0.76, brick: 0.12, stone: 0.05, glass: 0.06, concrete: 0.01 }),
+    roofs: cols('5f6468:4 7d8285:3 9a4f3a:1.5'), flatRoofs: cols('b0a99c:3'), pitched: 0.6, roofKind: 'metal',
+    floors: fl(1, 3, 6), floorHeight: 3.1, shutters: 0.25, balconies: 0.4, awnings: 0.5, acUnits: 0.25, roofTanks: 0.05, laundry: 0.05, window: 'tall', verandas: 0.6, ironBalconies: 0.6, ornament: 0.35,
+    trim: cols('f8f6f0:8 2f3a40:1.5'), crossing: 'zebra', pavement: 0xa8a197, asphalt: 0x49494b, cobbles: 0.2, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0xe9e7df, 0x2f63b0)], plate: 'eu',
+    trees: trees('pine:3 broad:5 palm:3 acacia:1 plane:1'), people: P('brown deep dark tan warm fair sand rose', 'black soot brown sandy dark blond grey', 0.08, 0.14, 0.5), scooters: 0.1, bikes: 0.12, satDishes: 0.15,
+  },
+  indianocean: {
+    walls: cols('f3efe2:4 e8c98f:2.5 a9cfd0:2 dba08a:2 c98f6a:2 b8c9a4:1.5 d9d2c2:2.5'), material: mat({ plaster: 0.6, concrete: 0.24, timber: 0.12, brick: 0.03, glass: 0.01 }),
+    roofs: cols('a9b0b3:4 a34a38:4 5f7f93:1.5'), flatRoofs: cols('b3aa9a:4 9f978a:2'), pitched: 0.62, roofKind: 'metal',
+    floors: fl(1, 2, 4), floorHeight: 3, shutters: 0.55, balconies: 0.45, awnings: 0.45, acUnits: 0.35, roofTanks: 0.5, laundry: 0.35, window: 'tall', verandas: 0.5, corrugated: 0.6, overheadWires: 0.8, satDishes: 0.3,
+    trim: cols('f8f5ec:5 2f7f8a:2 5a3626:2'), crossing: 'zebra', pavement: 0xb0a594, asphalt: 0x4e4d4e, cobbles: 0.05, taxi: liv(0xf4f4f1, 0xe0b12f), bus: [liv(0x2f6fae, 0xf4f4f0), liv(0xe0b12f, 0xf4f4f0)], plate: 'eu',
+    trees: trees('palm:8 broad:5 blossom:1.5'), people: P('tan brown brown deep dark olive fair', 'black black soot dark grey', 0.12, 0.18, 0.65), scooters: 0.4, bikes: 0.12, dress: [{ kind: 'wax', w: 0.08 }],
+  },
+});
+export type LookId = keyof typeof LOOKS;

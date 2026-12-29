@@ -1,0 +1,72 @@
+import type { Dict } from './types';
+export const zh: Dict = {
+  close: '关闭', back: '返回', cancel: '取消', retry: '重试', settings: '设置', about: '关于与许可', skip: '跳到搜索',
+  north: '北', south: '南', east: '东', west: '西',
+
+  landTitle: '你要去哪里？',
+  landSub: '选一座城市，选一个景点，出发前先用 3D 走完全程：人行道、车站、车程，直到最后一个街角。',
+  cityLabel: '城市或城镇', cityPh: '搜索世界各地的城市', cityNone: '没有找到名为“{q}”的地方。', cityErr: '城市搜索暂时无法连接。',
+  useLocation: '使用我的位置', locating: '正在确定位置…', popular: '热门城市', backTo: '返回{city}',
+  settingUp: '正在搭建{city}', buildingHere: '正在搭建你的周边',
+  stData: '地图数据', stWorld: '街道和建筑', stTransit: '车站和线路', stFinish: '最后修饰', stReady: '就绪',
+  buildNote: '城市由开放地图数据在你的设备上实时搭建。大城市需要稍长时间。',
+  problemTitle: '没能到达那里', problemOffline: '似乎没有网络连接。地图数据是实时加载的，因此需要联网。',
+  problemWebgl: '此浏览器无法显示 3D 图形（WebGL 2）。请使用最新版的 Chrome、Edge、Firefox 或 Safari。',
+  problemLoad: '无法加载世界的这一部分，请稍后重试。', otherCity: '选择其他城市',
+
+  changeCity: '更换城市', openCountry: '郊野', fromLabel: '你在哪里？', toLabel: '你想去哪里？',
+  swap: '交换起点和终点', clear: '清除', pickMap: '在地图上选择', pickHint: '点一下地图上的位置', myLocation: '我的位置', mapPoint: '地图上的点',
+  noMatch: '附近没有名为“{q}”的地方。', searchErr: '搜索没有响应。', grpSights: '景点', grpStops: '车站', grpStreets: '街道', suggestions: '建议',
+  sightsIn: '{city}必看', sightsHere: '附近必看', noSights: '这里没有收录知名景点。你仍可搜索街道，或在地图上选点。',
+  noSightsCat: '这里没有这类地点。', showWays: '查看路线', panelMore: '展开面板', panelLess: '收起面板',
+  takeMe: '带我去', startHere: '从这里出发', lookAt: '近看', localSigns: '当地标牌写法', rankIn: '{city}第 {n} 名', heightM: '高 {n}', distFrom: '距起点 {d}',
+  descLoading: '正在加载介绍', descNone: '暂无此语言的介绍。', source: '来源', linesHere: '本站线路',
+
+  cAll: '全部', gWorship: '宗教场所', gHistory: '历史', gMuseum: '博物馆', gViews: '观景', gNature: '自然', gCity: '城市生活', gTravel: '车站', gOther: '其他',
+  mosque: '清真寺', church: '教堂', temple: '寺庙', palace: '宫殿', castle: '城堡', museum: '博物馆', tower: '塔', monument: '纪念碑', market: '市场', square: '广场',
+  bridge: '桥', park: '公园', viewpoint: '观景点', beach: '海滩', street: '街道', stadium: '体育场', theatre: '剧院', zoo: '动物园', ruins: '古迹', station: '车站',
+  airport: '机场', pier: '码头', hotel: '酒店', building: '建筑', nature: '自然', other: '景点',
+
+  waysTitle: '怎么去', searching: '正在寻找最佳路线…', noRoutes: '两点之间没有找到路线。请选择离街道更近的起点。',
+  noTransit: '这一地区暂无开放的公共交通数据，因此只显示步行和出租车。',
+  fastest: '最快', lessWalking: '少走路', fewestTransfers: '换乘最少', scenic: '风景好', walkOnly: '步行', rail: '轨道交通', busTag: '公交', ferryTag: '轮渡', taxiTag: '出租车',
+  onFoot: '步行 {d}', uphill: '上坡 {n}', transfersN: { other: '换乘 {n} 次' }, direct: '直达',
+  playTrip: '播放行程', details: '详情', wait: '等待 {t}', approx: '大约', circa: '约', towards: '开往{h}', walkTo: '步行至{n}', getOn: '在{n}上车', getOff: '在{n}下车', stopsN: { other: '{n} 站' },
+  via: '经{s}', estimate: '时间和班次间隔均为估计值，并非实时时刻表。', start: '起点', destination: '终点',
+  mWalk: '步行', mBus: '公交车', mTrolleybus: '无轨电车', mTram: '有轨电车', mMetro: '地铁', mRail: '火车', mFunicular: '缆索铁路', mMonorail: '单轨列车', mFerry: '渡轮', mTaxi: '出租车',
+
+  goStart: '出发', goStraight: '直行', goLeft: '左转', goRight: '右转', goSlightLeft: '靠左走', goSlightRight: '靠右走', goCross: '过马路',
+  goStairsUp: '上台阶', goStairsDown: '下台阶', goBridge: '过桥', goUnderpass: '走地下通道', goArrive: '到了', goStop: '走到车站',
+  inD: '{d}后', onStreet: '{s}', waitFor: '在这里等', arrivesIn: '{t}后到达', arrivesAbout: '约 {t}后到达', boardNow: '上车', alightNow: '在这里下车', rideUntil: '在{n}下车', nextIsYours: '下一站下车',
+  gate: '在闸机刷卡', descend: '下到站台', ascend: '上到街面', taxiWait: '出租车正在赶来', nextStop: '下一站', yourStop: '你的站', stopsLeft: { other: '站后下车' },
+
+  play: '播放', pause: '暂停', prevLeg: '上一段', nextLeg: '下一段', speed: '速度', timeline: '行程时间轴', camera: '视角', camTps: '跟随', camFps: '第一人称', camBird: '俯瞰', camCinema: '电影', camFree: '自由',
+  dayTime: '一天中的时间', soundOn: '声音已开', soundOff: '声音已关', exit: '结束行程', recenter: '回到旅行者', ofTotal: '{a} / {b}', legN: '第 {n} 段，共 {m} 段', tip: '小贴士',
+
+  tipPayRide: '车站快到了，请准备好交通卡或零钱。', tipPayRail: '进闸前先买票或充值，售票机一般有英文界面。',
+  tipSideRight: '这里靠右行驶，{m}从左边来。', tipSideLeft: '这里靠左行驶，{m}从右边来。', tipWave: '公交车来时请招手，司机才会停车。',
+  tipLookLeft: '先看左边，再看右边。', tipLookRight: '先看右边：这里靠左行驶。', tipSignal: '等绿灯亮，并注意两边来车。',
+  tipFrontDoor: '从前门上车，在那里刷卡。', tipLetOut: '先下后上。', tipGateKeep: '请保留车票，出站时可能还要用。',
+  tipEscRight: '乘扶梯请靠右站，左侧留给行走的人。', tipEscLeft: '这里乘扶梯靠左站，右侧留给行走的人。',
+  tipHold: '请扶稳，起步时会晃动。', tipPress: '下一站就是你的站，请现在按下车铃。', tipRearDoor: '请从中门或后门下车。', tipDoorSide: '下一站下车，请往车门移动。',
+  tipFerry: '外侧甲板视野最好。风大，记得带外套。', tipFunicular: '车厢端头视野最开阔。', tipWindow: '看看窗外，这是风景最好的一段。', tipExitSigns: '跟随写有你要去的街道名的出口指示牌。',
+  tipTaxiMeter: '出发时确认计价器已打开。', tipTaxiShow: '给司机看这个：{n}', tipWorship: '这里是宗教场所：请遮住肩膀和膝盖，保持安静。', tipMosque: '参观清真寺：脱鞋，遮住肩膀和膝盖，女士请戴头巾。',
+
+  arrived: '你到了', stamp: '抵达', recapTime: '全程用时', recapWalk: '步行', recapClimb: '上坡', recapStops: '经过站数', wayBack: '返程', anotherPlace: '其他地方', playAgain: '再看一次',
+
+  language: '语言', quality: '画质', qAuto: '自动', qLow: '低', qMedium: '中', qHigh: '高', qUltra: '极高', qNote: '自动模式会适应设备速度。',
+  labels: '3D 视图中的名称', labelsNote: '景点、车站和街道', sound: '声音', soundNote: '街道、车辆、报站', keys: '键盘',
+  kPlay: '播放或暂停', kSeek: '后退或前进 10 秒', kLeg: '上一段或下一段', kCamera: '切换视角', kSound: '声音', kEsc: '关闭或返回', space: '空格',
+
+  abIntro: 'Touristic3D 让你在真实城市的 3D 模型中预演行程，世界各地都可以。模型由开放地图数据在你的设备上实时生成。',
+  abOwn: '所有形状、车辆、人物、材质、图标和声音都是为本应用制作的。不使用照片、卫星图像、企业涂装或标志。',
+  abEst: '行程时间、等待时间和班次间隔都是估计值，并非实时信息。重要出行前请向运营方确认。',
+  abAff: 'Touristic3D 是独立应用，与任何交通运营方、城市或景点均无关联。名称和线路编号仅用于帮助你认路。',
+  abPrivacy: '只有当你点按“使用我的位置”时，才会询问你的位置。',
+  abMap: '地图', abHeights: '高程', abSights: '景点与介绍', abSoftware: '软件', abFonts: '字体', abLicence: '许可', abDates: '数据日期：{d}', abExtra: '此地区的其他来源',
+  srcOsm: '街道、建筑、土地利用、公交线路和车站', srcOverture: '整合的世界地图：建筑、街道、水域、地点', srcFootprints: 'Overture Maps 中包含的补充建筑轮廓', srcTerrain: '由多项公共测绘汇编的高程数据',
+  srcWikidata: '景点名称与知名度', srcWikipedia: '介绍文字，打开景点时加载', srcFonts: '本应用的文字', srcLib: '开源软件库',
+
+  hintDrag: '拖动可环顾四周', hintFree: '拖动旋转，双指或滚轮移动', hintLocation: '无法获取你的位置，请在地图上选择起点。', hintFar: '这两个点相距太远，请选择同一城市内的起点。',
+  hintSlow: '为保持画面流畅，已降低画质。', hintBuilding: '这条街还在搭建中…', hintPicked: '已选点',
+};

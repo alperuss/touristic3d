@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>icons and poster</title><body style="margin:0;background:#1f4e9e;color:#12315f;font:11px sans-serif"><script type="module">
+import { ICONS, icon, sprite, logoMark } from '../src/ui/icons.ts';
+import { poster } from '../src/ui/poster.ts';
+if (location.search === '?poster') { const p = poster(); document.body.append(p);
+  const [f, n] = p.querySelectorAll('.rib'); for (const e of [f, n]) { e.lastElementChild.remove(); const s = e.firstElementChild; const w = +s.getAttribute('viewBox').split(' ')[2]; s.style.cssText = `display:block;width:${w * .5}px;height:210px`; }
+  document.body.append(n.cloneNode(true)); document.body.lastChild.style.cssText = 'margin-inline-start:-1780px;margin-top:10px;width:1780px';
+  p.querySelector('.psky').style.cssText='width:600px;height:200px;overflow:hidden'; p.querySelector('.via').style.cssText += 'height:90px;background-size:120px 90px'; p.querySelector('.train').style.cssText='width:372px';
+} else {
+document.body.style.cssText += 'margin:16px;background:#fbf8f1'; document.body.append(sprite());
+const d = document.createElement('div'); d.style.cssText = 'display:grid;grid-template-columns:repeat(14,1fr);gap:10px'; document.body.append(d);
+for (const n of ICONS) { const c = document.createElement('div'); c.append(icon(n, 48), icon(n, 20), document.createElement('br'), n); d.append(c); }
+for (const s of [160, 48, 24]) { const l = logoMark(); l.setAttribute('width', s); l.setAttribute('height', s); d.append(l); }
+}
+window.__ready = true;
+</script>

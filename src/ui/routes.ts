@@ -1,0 +1,46 @@
+/** The ways to get there: options as line diagrams, details of the chosen one, and the big play button. */
+import type { RouteOption, RouteTag } from '../contracts';
+import { endName, type Ctx } from './ctx';
+import { fillEl, h } from './dom';
+import type { TextKey } from './i18n';
+import { icon } from './icons';
+import { isPhone, type Panel } from './panel';
+import { details, strip } from './strip';
+
+const TAG_KEY: Record<RouteTag, TextKey> = { fastest: 'fastest', lessWalking: 'lessWalking', fewestTransfers: 'fewestTransfers', scenic: 'scenic', walkOnly: 'walkOnly', rail: 'rail', bus: 'busTag', ferry: 'ferryTag', taxi: 'taxiTag' };
+
+export class Routes {
+  private status: 'busy' | 'error' | 'done' = 'busy'; private seq = 0; private open = false;
+  constructor(private readonly c: Ctx, private readonly p: Panel) {
+    c.on.on<RouteOption>('route', (r) => { if (c.s.route === r) { this.open = !this.open; } else { c.s.route = r; this.open = false; c.act.preview(r); } this.draw(); this.p.body.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }); })
+      .on('routesBack', () => c.go('explore')).on('routesRetry', () => c.findRoutes()).on('playTrip', () => { if (c.s.route) c.start(c.s.route); });
+  }
+  async search() {
+    const { c } = this, n = ++this.seq, { from, to } = c.s; if (!from || !to) return; this.status = 'busy'; this.open = false; c.s.routes = []; c.s.route = null; this.render(); c.say(c.i.t('searching'));
+    try { const r = await c.act.search(from, to); if (n !== this.seq || c.s.screen !== 'routes') return; this.status = 'done'; c.s.routes = r; c.s.route = r[0] ?? null; c.act.preview(c.s.route); } catch { if (n !== this.seq || c.s.screen !== 'routes') return; this.status = 'error'; }
+    this.render(); if (c.s.routes.length) c.say(`${c.i.t('waysTitle')}: ${c.s.routes.map((x) => c.i.dur(x.duration)).join(', ')}`);
+  }
+  cancel() { this.seq++; }
+  render() {
+    const { c } = this, { i } = c;
+    fillEl(this.p.head, h('div', 'plate ways', h('button', { class: 'sq', a: 'routesBack', 'aria-label': i.t('back') }, icon('back', 24, 'flip')), h('div', 'ways-t', h('h1', null, i.t('waysTitle')), h('p', null, h('span', { dir: 'auto' }, endName(c, c.s.from)), icon('back', 14, 'fwd'), h('span', { dir: 'auto' }, endName(c, c.s.to))))));
+    this.draw(); if (isPhone()) { this.p.setLow(24 + this.p.head.offsetHeight + this.p.foot.offsetHeight); }
+  }
+  private draw() {
+    const { c } = this, { i } = c, sel = c.s.route, keep = this.p.body.scrollTop;
+    if (this.status === 'busy') { fillEl(this.p.body, h('div', { class: 'wait-line', role: 'status' }, h('div', 'runner', h('i')), h('p', null, i.t('searching')))); fillEl(this.p.foot); return; }
+    if (this.status === 'error' || !c.s.routes.length) { fillEl(this.p.body, h('div', 'empty', h('p', null, i.t(this.status === 'error' ? 'searchErr' : 'noRoutes')), h('div', 'acts', this.status === 'error' && h('button', { class: 'btn go', a: 'routesRetry' }, icon('replay', 20), i.t('retry')), h('button', { class: 'btn', a: 'routesBack' }, i.t('back'))))); fillEl(this.p.foot); return; }
+    fillEl(this.p.body, c.s.area && !c.s.area.hasTransit && h('p', 'note with', icon('info', 22), i.t('noTransit')),
+      h('ul', 'options', c.s.routes.map((r) => {
+        const on = r === sel, wait = r.legs.reduce((s, l) => s + (l.wait ?? 0), 0);
+        return h('li', { class: on ? 'on' : null }, h('button', { class: 'route', a: 'route', p: r, 'aria-current': on ? 'true' : null, 'aria-expanded': on ? String(this.open) : null },
+          h('span', 'r-top', h('b', 'r-time', i.dur(r.duration)), h('span', 'r-tags', r.tags.slice(0, 2).map((t) => h('span', { class: `rt ${t}` }, i.t(TAG_KEY[t]))))),
+          strip(c, r),
+          h('span', 'r-facts', h('span', null, icon('walk', 16), i.t('onFoot', { d: i.dist(r.walk) })), r.modes.length > 0 && !r.modes.includes('taxi') && h('span', null, icon('transfer', 16), r.transfers ? i.n('transfersN', r.transfers) : i.t('direct')), r.climb >= 8 && h('span', null, icon('climb', 16), i.t('uphill', { n: i.metres(r.climb) })), wait > 90 && h('span', null, icon('clock', 16), i.t('wait', { t: i.minutes(wait) }))),
+          on && h('span', { class: `r-more${this.open ? ' open' : ''}` }, i.t('details'), icon('chevron', 16))),
+          on && this.open && details(c, r));
+      })), h('p', 'fine', i.t('estimate')));
+    fillEl(this.p.foot, sel && h('button', { class: 'btn go play', a: 'playTrip' }, icon('play', 24), i.t('playTrip')));
+    this.p.body.scrollTop = keep;
+  }
+}

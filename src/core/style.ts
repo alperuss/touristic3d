@@ -1,10 +1,19 @@
 /**
- * What a place looks like: every country maps to a StyleProfile (walls, roofs, storeys, shops, vehicles, trees, people).
+ * What a place looks like: every country maps to a StyleProfile (walls, roofs, storeys, shops, vehicles, trees, people), and
+ * well-known districts refine it (Paris inside France, the Cyclades inside Greece, Kyoto inside Japan...).
  * Buildings, scenery, vehicles and crowds all read from here, so Lisbon does not look like Osaka.
+ * Data: styles/looks.ts (regional profiles), styles/words.ts (signs per language), styles/countries.ts (who uses what).
  */
-import { Tree } from '../contracts';
+import type { AreaDef, Tree } from '../contracts';
+import { COUNTRY, DISTRICTS } from './styles/countries';
+import { LOOKS } from './styles/looks';
+import { WORDS, type Script } from './styles/words';
 
+export type { Script };
 export interface Weighted { hex: number; w: number }
+export type RoofKind = 'tile' | 'slate' | 'zinc' | 'metal' | 'shingle' | 'membrane' /* flat concrete terraces */;
+/** garments that shape a silhouette; `w` = share of the crowd wearing one, everybody else dresses in everyday clothes */
+export type Dress = 'thobe' | 'abaya' | 'djellaba' | 'galabeya' | 'kurta' | 'sari' | 'lungi' | 'sarong' | 'gho' | 'kimono' | 'hanbok' | 'boubou' | 'wax' /* bright printed cotton */ | 'kanzu' | 'pollera' | 'netela';
 export interface StyleProfile {
   id: string;
   walls: Weighted[];                           // plaster / paint / brick colours of ordinary buildings
@@ -20,21 +29,48 @@ export interface StyleProfile {
   plate: 'eu' | 'us' | 'jp' | 'plain';
   trees: { kind: Tree; w: number }[];
   people: { skin: number[]; hair: number[]; headscarf: number; sunhat: number; bright: number };
+
+  // --- optional refinements, all shares 0..1; missing = 0 / "use the default" ---
+  /** BCP 47 tag and script of the sign words: set it as canvas `lang`/font hint (Han differs between ja, zh-CN and zh-TW) and for right-to-left layout */
+  lang?: string; script?: Script;
+  roofKind?: RoofKind; flatRoofs?: Weighted[]; mansard?: number;
+  trim?: Weighted[];                           // window frames, shutters, cornices
+  doors?: Weighted[]; shopfront?: Weighted[];  // painted joinery
+  tilePattern?: Weighted[];                    // figure colours of glazed facade tiles (azulejos)
+  chimneys?: number; halfTimber?: number; stepGables?: number; bayWindows?: number; narrowHouses?: number; ornament?: number; arches?: number; weathered?: number;
+  ironBalconies?: number; enclosedBalconies?: number; verandas?: number; arcades?: number /* covered walk under the first floor */; outsideStairs?: number; fireEscapes?: number; waterTowers?: number; windTowers?: number;
+  corrugated?: number; carvedWood?: number; exposedFrame?: number /* unfinished top floors */; exposedBeams?: number; flowerBoxes?: number;
+  brickPaving?: number; mosaicPavement?: number; // streets of clinker, pavements of black and white stone
+  overheadWires?: number; verticalSigns?: number; satDishes?: number; vending?: number; noren?: number;
+  scooters?: number; bikes?: number;           // how many stand along the kerb
+  umbrellas?: number;                          // parasols against the sun
+  dress?: { kind: Dress; w: number }[];
 }
 
-export const DEFAULT_STYLE: StyleProfile = {
-  id: 'default',
-  walls: [{ hex: 0xead9bf, w: 3 }, { hex: 0xe6c79c, w: 2 }, { hex: 0xd9a679, w: 1.5 }, { hex: 0xcf8a6b, w: 1 }, { hex: 0xb9c4bd, w: 1 }, { hex: 0xe9e4da, w: 3 }],
+const C = 0xead9bf, neutral: StyleProfile = {
+  ...LOOKS.central, id: 'default',
+  walls: [{ hex: C, w: 3 }, { hex: 0xe6c79c, w: 2 }, { hex: 0xd9a679, w: 1.5 }, { hex: 0xcf8a6b, w: 1 }, { hex: 0xb9c4bd, w: 1 }, { hex: 0xe9e4da, w: 3 }],
   material: { plaster: 0.66, brick: 0.12, stone: 0.1, concrete: 0.08, glass: 0.04, timber: 0, tile: 0 },
-  roofs: [{ hex: 0xb5573a, w: 3 }, { hex: 0xa44a32, w: 2 }, { hex: 0x6d6a66, w: 1 }], pitched: 0.6,
-  floors: { house: 2, street: 4, centre: 5 }, floorHeight: 3.1,
-  shutters: 0.3, balconies: 0.4, awnings: 0.5, acUnits: 0.3, roofTanks: 0.1, laundry: 0.05, window: 'tall',
-  shopWords: ['CAFÉ', 'MARKET', 'BAKERY', 'PHARMACY', 'BOOKS', 'FLOWERS', 'HOTEL', 'SOUVENIRS'], stopWord: 'BUS', taxiWord: 'TAXI', metroWord: 'METRO',
-  crossing: 'zebra', pavement: 0xa7a29a, asphalt: 0x4b4c4f, cobbles: 0.3,
-  taxi: { body: 0xf2b91d, accent: 0x1b1b1b }, bus: [{ body: 0x1f4e9e, accent: 0x1f9e9a }], plate: 'eu',
-  trees: [{ kind: Tree.Broad, w: 4 }, { kind: Tree.Linden, w: 2 }, { kind: Tree.Plane, w: 2 }],
-  people: { skin: [0xf0c8a4, 0xd9a47c, 0xb97f56, 0x8a5a3a], hair: [0x2a1d16, 0x4a3222, 0x7a5533, 0x171310], headscarf: 0.05, sunhat: 0.1, bright: 0.4 },
+  taxi: { body: 0xf2b91d, accent: 0x1b1b1b }, bus: [{ body: 0x1f4e9e, accent: 0x1f9e9a }], people: LOOKS.usa.people, pitched: 0.6, ornament: 0.2,
+  shopWords: ['CAFÉ', 'MARKET', 'BAKERY', 'PHARMACY', 'BOOKS', 'FLOWERS', 'HOTEL', 'SOUVENIRS', 'RESTAURANT', 'ICE CREAM', 'SHOES', 'BARBER'], stopWord: 'BUS', taxiWord: 'TAXI', metroWord: 'METRO', lang: 'en', script: 'latin',
 };
-/** Filled by the regional table; falls back to the default. `lat` lets one country span climates. */
-export function styleFor(country: string, lat = 45): StyleProfile { void country; void lat; return DEFAULT_STYLE; }
+export const DEFAULT_STYLE: StyleProfile = neutral;
+
+const cache = new Map<string, StyleProfile>();
+/**
+ * Profile of a place. `lat`/`lon` let one country span climates and old towns; without `lon` only the country and its
+ * latitude bands apply. The same object is returned for the same style, so it can key material caches.
+ */
+export function styleFor(country: string, lat = NaN, lon = NaN): StyleProfile {
+  const c = COUNTRY[country]; if (!c) return DEFAULT_STYLE;
+  const inside = (r: [number, number] | undefined, v: number) => !r || (v >= r[0] && v <= r[1]);
+  const i = DISTRICTS.findIndex((d) => d.c === country && inside(d.lat, lat) && inside(d.lon, lon)), d = i < 0 ? undefined : DISTRICTS[i];
+  const id = d ? `${country}-${d.id}-${i}` : country, hit = cache.get(id); if (hit) return hit;
+  const look = LOOKS[d?.look ?? c.look], w = WORDS[d?.words ?? c.words];
+  // a district with a look of its own only inherits the plate of its country, not its colours
+  const own = d?.look ? (c.set?.plate ? { plate: c.set.plate } : {}) : c.set, crowd = d?.people && LOOKS[d.people];
+  const s: StyleProfile = { ...look, ...own, ...d?.set, ...(crowd ? { people: crowd.people, dress: crowd.dress } : {}), id, lang: w.lang, script: w.script, shopWords: w.shop, stopWord: w.stop, taxiWord: w.taxi, metroWord: w.metro };
+  cache.set(id, s); return s;
+}
+export const styleOf = (a: Pick<AreaDef, 'country' | 'lat0' | 'lon0'>) => styleFor(a.country, a.lat0, a.lon0);
 export function pick<T extends { w: number }>(list: readonly T[], r: number): T { let s = 0; for (const i of list) s += i.w; let v = r * s; for (const i of list) if ((v -= i.w) <= 0) return i; return list[list.length - 1]; }

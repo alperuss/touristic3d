@@ -1,0 +1,68 @@
+/**
+ * Distance LOD inside cells: cells are 300-600 m wide, but a detailed model is only worth drawing for the few dozen trees and
+ * lamps around the camera. A layer registers the instances of every visible cell here; the pool redistributes them over shared
+ * InstancedMeshes (one per model and level) whenever the camera has moved. Everything beyond `mid` is drawn by the cell itself.
+ */
+import * as THREE from 'three';
+import type { Geo } from './mesh';
+import type { LodCam } from './treemat';
+
+/** instances of one cell. World coordinates. */
+export interface Batch {
+  n: number; key: Uint16Array /* model */; mat: Float32Array /* 16n */; col: Float32Array /* 3n linear tint */; fx: Float32Array /* 4n, x = range factor */;
+  x0: number; z0: number; x1: number; z1: number; kmin: number /* smallest range factor */; owner: THREE.Object3D;
+}
+export interface Model { near: THREE.BufferGeometry; mid: THREE.BufferGeometry | null }
+export interface PoolLevels { near: number; mid: number /* metres at quality "high" */; band: number /* width of the cross-fade as a share of the range */ }
+
+export function toGeometry(g: Geo): THREE.BufferGeometry {
+  const b = new THREE.BufferGeometry(), A = (n: string, a: Float32Array, s: number) => b.setAttribute(n, new THREE.BufferAttribute(a, s));
+  A('position', g.position, 3); A('normal', g.normal, 3); A('color', g.color, 3); A('uv', g.uv, 2); A('aFx', g.fx, 4);
+  b.setIndex(new THREE.BufferAttribute(g.position.length / 3 < 65535 ? new Uint16Array(g.index) : g.index, 1)); b.computeBoundingSphere(); return b;
+}
+
+interface Slot { mesh: THREE.InstancedMesh; fx: THREE.InstancedBufferAttribute; cap: number; n: number }
+
+export class Pool {
+  readonly object = new THREE.Group();
+  readonly batches = new Set<Batch>(); private slots = new Map<number, Slot>(); private last = new THREE.Vector4(1e9, 0, 0, 0); private sig = -1;
+  stats = { near: 0, mid: 0, tris: 0 };
+  constructor(private o: { name: string; cam: LodCam; levels: PoolLevels; model(key: number): Model | null; mat: [THREE.Material, THREE.Material]; depth: [THREE.Material | undefined, THREE.Material | undefined]; cast?(key: number, lod: 0 | 1): boolean }) { this.object.name = o.name; }
+
+  private slot(key: number, lod: 0 | 1, need: number): Slot | null {
+    const id = key * 2 + lod; let s = this.slots.get(id); if (s && s.cap >= need) return s;
+    const m = this.o.model(key), g = m && (lod ? m.mid : m.near); if (!g) return null;
+    const cap = Math.max(16, Math.ceil(need * 1.5)), geo = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) geo.setAttribute(k, a); geo.setIndex(g.index); geo.boundingSphere = g.boundingSphere;
+    const fx = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); fx.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iFx', fx);
+    const mesh = new THREE.InstancedMesh(geo, this.o.mat[lod], cap); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = this.o.cast?.(key, lod) ?? true; if (this.o.depth[lod]) mesh.customDepthMaterial = this.o.depth[lod]; mesh.count = 0; mesh.name = `${this.o.name}:${key}:${lod}`;
+    if (s) this.drop(s); this.object.add(mesh); s = { mesh, fx, cap, n: 0 }; this.slots.set(id, s); return s;
+  }
+  private drop(s: Slot) { this.object.remove(s.mesh); s.mesh.dispose(); s.mesh.geometry.deleteAttribute('iFx'); }
+
+  /** @returns true when the instances were redistributed */
+  update(cam: THREE.Vector3, scale: number, force = false): boolean {
+    let sig = 0; for (const b of this.batches) sig = (sig * 31 + (b.owner.parent && b.owner.visible ? b.owner.id : 0)) | 0;
+    const L = this.last, moved = Math.hypot(cam.x - L.x, cam.y - L.y, cam.z - L.z), step = 1.2 + Math.max(0, cam.y - 40) * 0.05;
+    if (!force && moved < step && L.w === scale && sig === this.sig) return false;
+    this.sig = sig; L.set(cam.x, cam.y, cam.z, scale);
+    const { near, mid, band } = this.o.levels, inn = near * (1 - band), max = mid * scale; for (const s of this.slots.values()) s.n = 0;
+    const count = new Map<number, number>(), hit: [Batch, number, 0 | 1][] = [];
+    for (const b of this.batches) {
+      if (!b.owner.parent || !b.owner.visible) continue; if (!this.object.parent) { let top: THREE.Object3D = b.owner.parent; while (top.parent) top = top.parent; top.add(this.object); } // not into the cell group: that one is hidden when culled
+      const dx = Math.max(b.x0 - cam.x, 0, cam.x - b.x1), dz = Math.max(b.z0 - cam.z, 0, cam.z - b.z1); if (Math.hypot(dx, dz) * b.kmin > max) continue;
+      for (let i = 0; i < b.n; i++) {
+        const j = i * 16, d = (Math.hypot(b.mat[j + 12] - cam.x, b.mat[j + 13] - cam.y, b.mat[j + 14] - cam.z) * b.fx[i * 4]) / scale; if (d > mid) continue;
+        for (const lod of [0, 1] as const) if (lod ? d > inn : d < near) { const id = b.key[i] * 2 + lod; count.set(id, (count.get(id) ?? 0) + 1); hit.push([b, i, lod]); }
+      }
+    }
+    const st = (this.stats = { near: 0, mid: 0, tris: 0 });
+    for (const [b, i, lod] of hit) {
+      const key = b.key[i], s = this.slot(key, lod, count.get(key * 2 + lod)!); if (!s) continue; const q = s.n++;
+      s.mesh.instanceMatrix.array.set(b.mat.subarray(i * 16, i * 16 + 16), q * 16); s.mesh.instanceColor!.array.set(b.col.subarray(i * 3, i * 3 + 3), q * 3); s.fx.array.set(b.fx.subarray(i * 4, i * 4 + 4), q * 4);
+      st[lod ? 'mid' : 'near']++; st.tris += s.mesh.geometry.index!.count / 3;
+    }
+    for (const s of this.slots.values()) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; if (!s.n) continue; for (const [a, k] of [[s.mesh.instanceMatrix, 16], [s.mesh.instanceColor!, 3], [s.fx, 4]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, s.n * k); a.needsUpdate = true; } }
+    this.o.cam.value.set(cam.x, cam.y, cam.z, scale); return true;
+  }
+}

@@ -1,43 +1,134 @@
-/** Contract between the interface (src/ui) and the application (src/app.ts). The UI never touches three.js. */
-import type { CameraMode, JourneyFrame, Lang, Place, Quality, RouteOption, TransitData } from '../contracts';
+/**
+ * Contract between the interface (src/ui) and the application (src/app.ts). The UI never touches three.js,
+ * the app never touches the DOM above the canvas.
+ *
+ * Life cycle
+ *   const ui = createUi({ root, actions, hour, dataDate });       // shows the landing poster
+ *   user picks a city     -> actions.goTo(city); the app reports ui.loading(f, stage) and ends with ui.area(info)
+ *   user picks two ends   -> actions.search(from, to), the UI lists the options and calls actions.preview(route)
+ *   "play the trip"       -> actions.start(route); from then on the app calls ui.playback(p) every frame
+ *   the trip is over      -> ui.finished(route)
+ * The UI switches its own screens at once when it calls an action. `UiHandle.setMode` is only for changes that start
+ * in the app (deep links, demo mode) and does nothing when that screen is already open.
+ */
+import type { CameraMode, City, JourneyFrame, Lang, Mode, Place, Quality, RouteOption, TransitData } from '../contracts';
+import type { TextKey } from './i18n';
 
+export interface LonLat { lon: number; lat: number; name?: string }
+
+/** One end of a trip. Coordinates are metres in the frame of the current area. */
 export type Endpoint =
   | { kind: 'place'; place: Place }
-  | { kind: 'stop'; stop: number; name: string }
-  | { kind: 'point'; x: number; z: number; label?: string };
+  | { kind: 'stop'; stop: number; name: string; mode?: Mode; /** TransitLine ids, shown as badges */ lines?: string[] }
+  | { kind: 'point'; x: number; z: number; label?: string; /** where it came from: decides icon and wording */ from?: 'street' | 'map' | 'gps' };
 
-export type AppMode = 'explore' | 'routes' /* options listed, route drawn on the map */ | 'journey';
+export type AppMode = 'landing' | 'explore' | 'routes' /* options listed, route drawn on the map */ | 'journey';
 
-/** What the UI asks the app to do. */
+/**
+ * Steps while a part of the world is built, in this order. `fraction` in loading() counts over all of them, 0..1; the stations of
+ * the progress line stand at data 0, world 0.35, transit 0.75, finish 0.88, ready 1.
+ */
+export type LoadStage = 'data' /* tiles download */ | 'world' /* workers build streets and houses */ | 'transit' /* lines, stops, walk graph */ | 'finish' /* models, shaders */ | 'ready';
+
+/** Canvas margins in CSS pixels that are covered by panels; frame the camera inside what is left. */
+export interface Insets { top: number; right: number; bottom: number; left: number }
+
+/** A short text about a sight, loaded at run time in the current language (e.g. the first sentences of a Wikipedia article). */
+export interface Description { text: string; source: string /* "Wikipedia" */; url: string; licence: string /* "CC BY-SA 4.0" */; licenceUrl?: string }
+
+/** What the UI asks the app to do. Rejected promises are shown to the user as a friendly message with a retry button. */
 export interface AppActions {
-  search(from: Endpoint, to: Endpoint): Promise<RouteOption[]>;
-  preview(route: RouteOption | null): void;            // draw it on the 3D map and frame it from above
-  start(route: RouteOption, atLeg?: number): void; exit(): void;
-  play(): void; pause(): void; seek(t: number): void; setSpeed(multiplier: number): void; // 1 = automatic pacing
-  setCamera(mode: CameraMode): void; recenter(): void;
+  // --- where in the world
+  /** Cities and towns of the whole planet, best match first. Called with q.trim().length >= 1, debounced; late answers are dropped. */
+  searchCities(q: string): Promise<City[]>;
+  /** Loads that part of the world. Report progress with UiHandle.loading, then call UiHandle.area, then resolve. */
+  goTo(target: City | LonLat): Promise<void>;
+  /**
+   * Browser geolocation; the UI calls it only after an explicit tap. When no area is loaded, or the position lies outside
+   * of it, the app loads that part of the world first (as goTo does). null = refused or not available.
+   */
+  locate(): Promise<Endpoint | null>;
+
+  // --- places of the current area
+  /** All sights of the current area, any order. */
+  sights(): Place[];
+  /** Sights, stops and streets near the area, best match first. The UI filters sights() itself as well and removes duplicates. */
+  searchPlaces(q: string): Promise<Endpoint[]>;
+  /** null = nothing known. */
+  describe(place: Place): Promise<Description | null>;
+  /** Lines and stops of the current area. The UI reads names, colours and stop sequences of ride legs from it. */
+  transit(): TransitData;
   flyTo(place: Place): void;
   pickOnMap(): Promise<Endpoint | null>;               // next tap on the map; null = cancelled
   cancelPick(): void;
+
+  // --- routes
+  search(from: Endpoint, to: Endpoint): Promise<RouteOption[]>;
+  preview(route: RouteOption | null): void;            // draw it on the 3D map and frame it from above
+  start(route: RouteOption, atLeg?: number): void;
+  exit(): void;                                        // leaves the journey, back to the route list
+
+  // --- journey
+  play(): void; pause(): void; seek(t: number): void;
+  setSpeed(multiplier: number): void;                  // 0.5 1 2 4 8 ; 1 = automatic pacing
+  setCamera(mode: CameraMode): void; recenter(): void;
+
+  // --- settings
   setHour(hour: number): void; setQuality(q: Quality | 'auto'): void; setMuted(m: boolean): void; setLang(l: Lang): void;
-  setLabels(on: boolean): void;
+  setLabels(on: boolean): void;                        // names floating in the 3D view
+  /** Panels changed size. Optional; shift the projection centre (camera.setViewOffset) so the subject stays visible. */
+  setInsets?(i: Insets): void;
 }
 
 export interface Playback {
   playing: boolean; speed: number; t: number; duration: number; // journey seconds
-  frame: JourneyFrame; route: RouteOption; camera: CameraMode;
-  /** next stops while riding, soonest first */
+  frame: JourneyFrame; camera: CameraMode;
+  /** legs must carry the final t0 and duration of the timeline (Timeline.legs), the scrubber is drawn from them. Keep the same object between frames. */
+  route: RouteOption;
+  /** seconds until the awaited vehicle stops here (phase 'wait'); the UI falls back to the average wait of the leg */
+  eta?: number;
+  /** next stops while riding, soonest first; `last` = the stop where the traveller gets off */
   upcoming?: { name: string; stop: number; last: boolean }[];
 }
 
+/** The part of the world that is loaded now. */
+export interface AreaInfo {
+  city: Pick<City, 'name' | 'names' | 'region'> | null;  // null = open country, the UI shows the country or the coordinates
+  country: string;                                       // ISO 3166-1 alpha-2, '' unknown. Also decides left/right hand traffic in the tips
+  lon: number; lat: number;
+  sights: Place[];
+  /** false = no public transport data here: the UI explains why only walking and taxi are offered */
+  hasTransit: boolean;
+}
+
+export type Problem = 'offline' | 'webgl' | 'load';
+
 /** What the app tells the UI. */
 export interface UiHandle {
-  loading(fraction: number, stage: 'data' | 'world' | 'ready'): void;
+  loading(fraction: number, stage: LoadStage, name?: string): void; // `name` of the place being built, when the app knows better than the UI
+  area(info: AreaInfo): void;                          // the area is ready (or changed): leaves the landing screen
+  /** more blocks are being fetched while the visitor moves around; a small line, never a blocking screen */
+  streaming(active: boolean): void;
   setMode(mode: AppMode): void;
-  playback(p: Playback): void;                         // every frame during a journey; the UI throttles itself
+  playback(p: Playback): void;                         // every frame during a journey; the UI throttles itself. p may be one reused object
   finished(route: RouteOption): void;
   placeTapped(place: Place): void;                     // a landmark or marker was tapped in the 3D view
-  hint(key: string, params?: Record<string, string | number>): void; // transient message, key from i18n
-  setHour(hour: number): void; setQuality(q: Quality): void;
+  stopTapped(stop: Extract<Endpoint, { kind: 'stop' }>): void;
+  hint(key: TextKey, params?: Record<string, string | number>): void; // transient message
+  problem(kind: Problem, retry?: () => void): void;    // blocking message on the poster
+  setHour(hour: number): void; setQuality(q: Quality | 'auto'): void;
+  insets(): Insets;
+  readonly lang: Lang;
+  dispose(): void;
 }
-export interface UiInit { root: HTMLElement; places: Place[]; transit: TransitData; actions: AppActions; lang?: Lang; hour: number; attribution: string[]; dataDate: { overture: string; osm: string } }
+
+export interface UiInit {
+  root: HTMLElement;                                   // positioned element that covers the canvas
+  actions: AppActions;
+  lang?: Lang;                                         // default: last choice, then navigator.languages, then English
+  hour: number;
+  dataDate: { overture: string; osm: string };         // ISO dates or release names, shown in "about and licences"
+  attribution?: string[];                              // extra credit lines collected at run time (regional footprints, terrain)
+}
+/** The UI restores language, quality, labels and sound from the last visit and reports them through the actions during this call. */
 export type CreateUi = (init: UiInit) => UiHandle;

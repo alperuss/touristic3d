@@ -1,0 +1,48 @@
+/* Reads OSM PBF blobs (whole BlobHeader+Blob sequence) from stdin, prints the ways/relations that carry one of the wanted keys.
+ * Output, one per line: <w|r><id> \t key=value \t key=value ...   (tabs and newlines inside values become blanks)
+ * Only the tags are read, no node references, so a 31 GB planet section takes a few CPU minutes.
+ * Build: cc -O2 -o osmtags osmtags.c -lz */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <zlib.h>
+typedef const unsigned char *P;
+static uint64_t vi(P *p) { uint64_t r = 0; int s = 0; for (;;) { unsigned char c = *(*p)++; r |= (uint64_t)(c & 127) << s; if (c < 128) return r; s += 7; } }
+static void skip(P *p, int t) { if (t == 0) vi(p); else if (t == 1) *p += 8; else if (t == 5) *p += 4; else if (t == 2) { uint64_t n = vi(p); *p += n; } else exit(3); }
+static const char *NEED[] = {"wikidata", "wikipedia", "tourism", "historic", 0};
+static const char *KEEP[] = {"wikidata", "wikipedia", "tourism", "historic", "heritage", "building", "amenity", "man_made", "leisure", "place", "name", "name:en", "museum", "castle_type", "religion", "tower:type", "height", "office", "shop", "landuse", "natural", "highway", "railway", "boundary", 0};
+static P *st; static uint32_t *sl; static signed char *kind; static size_t cap;
+static int in(P s, uint32_t n, const char **l) { for (; *l; l++) if (strlen(*l) == n && !memcmp(*l, s, n)) return 1; return 0; }
+static void out(P s, uint32_t n) { for (uint32_t i = 0; i < n; i++) putchar(s[i] < 32 ? ' ' : s[i]); }
+static void entity(P p, P e, char c) {
+  int64_t id = 0; P k = 0, ke = 0, v = 0; int hit = 0;
+  while (p < e) { uint64_t t = vi(&p); int f = t >> 3;
+    if (f == 1 && (t & 7) == 0) id = vi(&p);
+    else if (f == 2 && (t & 7) == 2) { uint64_t n = vi(&p); k = p; ke = p + n; P q = k; while (q < ke) if (kind[vi(&q)] == 2) hit = 1; if (!hit) return; p += n; }
+    else if (f == 3 && (t & 7) == 2) { uint64_t n = vi(&p); v = p; p += n; break; }
+    else skip(&p, t & 7); }
+  if (!hit || !v) return;
+  printf("%c%lld", c, (long long)id);
+  while (k < ke) { uint64_t a = vi(&k), b = vi(&v); if (kind[a]) { putchar('\t'); out(st[a], sl[a]); putchar('='); out(st[b], sl[b]); } }
+  putchar('\n');
+}
+static void block(P p, P e) {
+  size_t n = 0; P g = p;
+  while (p < e) { uint64_t t = vi(&p); if (t == 10) { uint64_t L = vi(&p); P q = p, qe = p + L; while (q < qe) { uint64_t u = vi(&q); if (u != 10) { skip(&q, u & 7); continue; } uint64_t m = vi(&q);
+        if (n == cap) { cap = cap ? cap * 2 : 65536; st = realloc(st, cap * sizeof *st); sl = realloc(sl, cap * 4); kind = realloc(kind, cap); }
+        st[n] = q; sl[n] = m; kind[n] = m > 3 && in(q, m, KEEP) ? (in(q, m, NEED) ? 2 : 1) : 0; n++; q += m; } p = qe; } else skip(&p, t & 7); }
+  p = g;
+  while (p < e) { uint64_t t = vi(&p); if (t == 18) { uint64_t L = vi(&p); P q = p, qe = p + L; while (q < qe) { uint64_t u = vi(&q); if (u == 26 || u == 34) { uint64_t m = vi(&q); entity(q, q + m, u == 26 ? 'w' : 'r'); q += m; } else skip(&q, u & 7); } p = qe; } else skip(&p, t & 7); }
+}
+int main(void) {
+  static unsigned char head[65536]; unsigned char *z = 0, *raw = 0; size_t zc = 0, rc = 0; unsigned char l[4];
+  while (fread(l, 1, 4, stdin) == 4) {
+    uint32_t n = l[0] << 24 | l[1] << 16 | l[2] << 8 | l[3]; if (n > sizeof head || fread(head, 1, n, stdin) != n) break;
+    P p = head; uint64_t ds = 0; int data = 0; while (p < head + n) { uint64_t t = vi(&p); if (t == 10) { uint64_t m = vi(&p); data = m == 7; p += m; } else if (t == 24) ds = vi(&p); else skip(&p, t & 7); }
+    if (ds > zc) z = realloc(z, zc = ds * 2); if (fread(z, 1, ds, stdin) != ds) break; if (!data) continue;
+    uint64_t rs = 0; P zd = 0; uint64_t zn = 0; p = z; while (p < z + ds) { uint64_t t = vi(&p); if (t == 16) rs = vi(&p); else if (t == 26) { zn = vi(&p); zd = p; p += zn; } else skip(&p, t & 7); }
+    if (!zd) continue; if (rs > rc) raw = realloc(raw, rc = rs * 2); uLongf dl = rs; if (uncompress(raw, &dl, zd, zn) != Z_OK) return 2; block(raw, raw + dl);
+  }
+  return 0;
+}

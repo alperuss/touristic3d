@@ -1,0 +1,132 @@
+/**
+ * The interface above the 3D canvas. createUi() builds everything; the app talks to it through UiHandle (see api.ts).
+ * Plain DOM, one delegated click listener, one state object. Views redraw themselves from the state, so changing the language is one redraw.
+ */
+import './fonts.css'; import './base.css'; import './landing.css'; import './panel.css'; import './journey.css'; import './dialogs.css';
+import type { City, Lang, Quality } from '../contracts';
+import type { CreateUi, Endpoint, Insets, UiHandle } from './api';
+import { Arrival } from './arrival';
+import { cityName, nameOf, type Ctx, type Screen, type State } from './ctx';
+import { Dialogs } from './dialogs';
+import { Actions, fillEl, h, setAttr, store } from './dom';
+import { Explore } from './explore';
+import { I18n, detectLang, type TextKey } from './i18n';
+import { icon, sprite, swapIcon, type IconName } from './icons';
+import { Journey, hourSlider, isNight, syncHour } from './journey';
+import { Landing } from './landing';
+import { Panel, isPhone } from './panel';
+import { Routes } from './routes';
+
+export type * from './api';
+export { fold, matchName, detectLang } from './i18n';
+export type { TextKey } from './i18n';
+
+const QUALITIES: (Quality | 'auto')[] = ['auto', 'low', 'medium', 'high', 'ultra'];
+
+export const createUi: CreateUi = (init) => {
+  const saved = store.get('lang') as Lang | null, act = init.actions, q0 = store.get('quality') as Quality | 'auto' | null;
+  const root = h('div', 't3'), live = h('div', { class: 'sr', 'aria-live': 'polite', role: 'status' }), toastEl = h('div', { class: 'toast', role: 'status' }), pickBar = h('div', { class: 'pickbar plate', hidden: true }), tools = h('div', 'tools'), credit = h('footer', 'credit'), stream = h('i', { class: 'stream', 'aria-hidden': 'true' });
+  const on = new Actions(root), off = new AbortController();
+  const s: State = { screen: 'landing', area: null, from: null, to: null, routes: [], route: null, hour: init.hour, quality: q0 && QUALITIES.includes(q0) ? q0 : 'auto', labels: store.get('labels') !== '0', muted: store.get('muted') === '1' };
+  let toastTimer = 0, sayTimer = 0, loadingCity = '', goSeq = 0, picking: 'from' | 'to' | null = null, lastInsets = '', layoutQueued = false, hourPop = false, lastT = 0;
+
+  const c: Ctx = {
+    root, init, act, on, i: new I18n(init.lang ?? saved ?? detectLang()), s,
+    go, say(t) { clearTimeout(sayTimer); sayTimer = window.setTimeout(() => { live.textContent = t; }, 60); },
+    toast(t, ico = 'info') { fillEl(toastEl, icon(ico, 20), h('span', null, t)); toastEl.classList.add('on'); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => toastEl.classList.remove('on'), 4200); },
+    setEnd(f, e) { s[f] = e; },
+    openCity(p) { const n = nameOf(c, p); load(n, () => act.goTo(p)); },
+    findRoutes() { if (!s.from || !s.to) { go('explore'); return; } go('routes'); void routes.search(); },
+    start(r, at) { s.route = r; go('journey'); act.start(r, at); },
+    pick(f) {
+      picking = f; pickBar.hidden = false; fillEl(pickBar, icon('arrive', 24), h('p', null, h('b', null, c.i.t('pickHint')), h('small', null, c.i.t(f === 'from' ? 'fromLabel' : 'toLabel'))), h('button', { class: 'btn on-blue', a: 'pickCancel' }, c.i.t('cancel'))); root.classList.add('picking'); c.say(c.i.t('pickHint')); c.layout();
+      act.pickOnMap().catch(() => null).then((e) => { if (picking !== f) return; endPick(); if (e) took(f, e); });
+    },
+    locate(f) { const n = goSeq; act.locate().catch(() => null).then((e) => { if (n !== goSeq) return; if (!e) { c.toast(c.i.t('hintLocation'), 'warn'); return; } if (s.screen === 'landing') go('explore'); took(f, e); }); },
+    layout() { if (layoutQueued) return; layoutQueued = true; requestAnimationFrame(() => { layoutQueued = false; const v = insets(), k = JSON.stringify(v); if (k !== lastInsets) { lastInsets = k; root.style.setProperty('--covered', `${v.bottom}px`); act.setInsets?.(v); } }); },
+  };
+  const panel = new Panel(c), explore = new Explore(c, panel), routes = new Routes(c, panel), journey = new Journey(c), arrival = new Arrival(c), landing = new Landing(c);
+  const dialogs = new Dialogs(c, {
+    quality(q) { s.quality = q; store.set('quality', q); act.setQuality(q); }, labels(v) { s.labels = v; store.set('labels', v ? '1' : '0'); act.setLabels(v); }, mute: setMute,
+  });
+  root.append(sprite(), panel.el, journey.el, arrival.el, tools, pickBar, toastEl, landing.el, credit, stream, dialogs.el, live);
+  init.root.append(root);
+
+  // --- screens ---------------------------------------------------------------------------
+  function took(f: 'from' | 'to', e: Endpoint) { c.setEnd(f, e); if (s.from && s.to) c.findRoutes(); else { go('explore'); if (isPhone()) panel.to('half'); } }
+  function endPick() { picking = null; pickBar.hidden = true; root.classList.remove('picking'); c.layout(); }
+  function go(x: Screen) {
+    const was = s.screen; if (picking) { endPick(); act.cancelPick(); }
+    if (x === 'explore' && !s.area) x = 'landing'; s.screen = x; root.dataset.screen = x; panel.el.hidden = x !== 'explore' && x !== 'routes'; journey.el.hidden = x !== 'journey'; arrival.el.hidden = x !== 'arrived'; landing.el.hidden = x !== 'landing'; tools.hidden = x === 'landing' || x === 'journey'; if (hourPop) toggleHour(false);
+    if (was === 'routes' && x !== 'routes') { routes.cancel(); if (x !== 'journey') act.preview(null); }
+    if (x === 'explore') { if (was === 'arrived') act.exit(); explore.render(); if (isPhone()) panel.to(was === 'explore' ? panel.at : 'half'); else panel.apply(); }
+    else if (x === 'routes') { if (was === 'arrived') act.exit(); routes.render(); if (isPhone()) panel.to('half'); else panel.apply(); }
+    else if (x === 'landing' && was !== 'landing') landing.search();
+    c.layout();
+  }
+  function load(name: string, job: () => Promise<void>) {
+    const n = ++goSeq; loadingCity = name; s.from = s.to = null; if (s.screen !== 'landing') go('landing'); landing.build(name);
+    job().catch(() => { if (n === goSeq) landing.problem(navigator.onLine === false ? 'offline' : 'load', () => load(name, job)); });
+  }
+
+  // --- settings --------------------------------------------------------------------------
+  function setMute(m: boolean) { s.muted = m; store.set('muted', m ? '1' : '0'); act.setMuted(m); journey.mute(m); }
+  function setHour(v: number, tell: boolean) { s.hour = v; journey.hour(v); syncHour(tools, c, v); const b = tools.querySelector('[data-a="hour"] svg'); if (b) swapIcon(b as SVGSVGElement, isNight(v) ? 'moon' : 'sun'); if (tell) act.setHour(v); }
+  function setLang(l: Lang) { store.set('lang', l); c.i = new I18n(l); act.setLang(l); relabel(); if (dialogs.isOpen) dialogs.render(); }
+  function toggleHour(v = !hourPop) { hourPop = v; const p = tools.querySelector<HTMLElement>('.tpop'); if (p) { p.hidden = !v; setAttr(tools.querySelector('[data-a="hour"]')!, 'aria-expanded', String(v)); } }
+  function relabel() {
+    const { i } = c; root.lang = i.locale.split('-u-')[0]; root.dir = i.rtl ? 'rtl' : 'ltr';
+    fillEl(tools, h('button', { class: 'sq', a: 'settings', 'aria-label': i.t('settings'), title: i.t('settings') }, icon('settings', 22)), h('button', { class: 'sq', a: 'hour', 'aria-label': i.t('dayTime'), title: i.t('dayTime'), 'aria-expanded': 'false' }, icon(isNight(s.hour) ? 'moon' : 'sun', 22)), h('div', { class: 'tpop', hidden: true }, h('p', null, i.t('dayTime')), hourSlider(c)));
+    fillEl(credit, h('span', { dir: 'ltr' }, h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors'), ', ', h('a', { href: 'https://docs.overturemaps.org/attribution/', target: '_blank', rel: 'noopener' }, 'Overture Maps')), h('button', { a: 'about' }, i.t('about')));
+    landing.render(); panel.relabel(); journey.render(); if (s.screen === 'explore') { explore.render(); explore.relang(); } else if (s.screen === 'routes') routes.render(); else if (s.screen === 'arrived') arrival.render();
+  }
+
+  // --- input -----------------------------------------------------------------------------
+  on.on('exit', () => { act.exit(); go(s.route ? 'routes' : 'explore'); }).on('mute', () => setMute(!s.muted)).on('hour', () => toggleHour()).on('pickCancel', () => { act.cancelPick(); endPick(); });
+  root.addEventListener('input', (e) => { const t = e.target as HTMLInputElement; if (t.dataset.c === 'hour') setHour(Number(t.value), true); });
+  root.addEventListener('change', (e) => { const t = e.target as HTMLSelectElement; if (t.dataset.c === 'lang') setLang(t.value as Lang); });
+  document.addEventListener('pointerdown', (e) => { if (hourPop && !tools.contains(e.target as Node)) toggleHour(false); }, { signal: off.signal });
+  window.addEventListener('keydown', (e) => {
+    if (dialogs.isOpen || e.ctrlKey || e.metaKey || e.altKey) return; const t = e.target as HTMLElement, typing = t.matches?.('input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),textarea,select'), key = e.key.toLowerCase();
+    if (e.key === 'Escape') { if (hourPop) toggleHour(false); else if (picking) { act.cancelPick(); endPick(); } else if (s.screen === 'journey') { if (!journey.escape()) { act.exit(); go('routes'); } } else if (s.screen === 'explore') { if (!explore.escape()) return; } else if (s.screen === 'routes') go('explore'); else if (s.screen === 'arrived') go('explore'); else return; e.preventDefault(); return; }
+    if (typing) return; if (key === 'm') { setMute(!s.muted); c.toast(c.i.t(s.muted ? 'soundOff' : 'soundOn'), s.muted ? 'soundOff' : 'soundOn'); return; }
+    if (s.screen !== 'journey') return; const range = t.matches?.('input[type="range"]');
+    if (e.key === ' ' && !t.closest?.('button,a,summary')) { e.preventDefault(); journey.toggle(); }
+    else if (key === 'c') journey.nextCamera();
+    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !range) { e.preventDefault(); const d = e.key === 'ArrowRight' ? 1 : -1; if (e.shiftKey) journey.jump(d); else journey.nudge(d * 10); }
+    else if (e.key === 'Home' && t.closest?.('.scrub')) { e.preventDefault(); act.seek(0); }
+  }, { signal: off.signal });
+  window.addEventListener('resize', () => { panel.apply(); c.layout(); }, { signal: off.signal });
+  panel.el.addEventListener('transitionend', () => c.layout());
+
+  /** what is left of the canvas between the panels */
+  function insets(): Insets {
+    const v: Insets = { top: 0, right: 0, bottom: 0, left: 0 }, R = root.getBoundingClientRect(), box = (e: Element) => e.getBoundingClientRect();
+    if (s.screen === 'landing') return v;
+    if (picking) { v.top = box(pickBar).bottom - R.top; return v; }
+    if (s.screen === 'journey') { v.bottom = R.bottom - box(journey.el.querySelector('.deck')!).top; if (R.width < 720) v.top = box(journey.el.querySelector('.sign')!).bottom - R.top; }
+    else if (s.screen === 'arrived') v.bottom = R.bottom - box(arrival.el).top;
+    else { const p = box(panel.el); if (R.width < 720) v.bottom = Math.min(R.height * 0.75, parseFloat(panel.el.style.height) || p.height); else if (c.i.rtl) v.right = R.right - p.left; else v.left = p.right - R.left; }
+    for (const k of Object.keys(v) as (keyof Insets)[]) v[k] = Math.max(0, Math.round(v[k])); return v;
+  }
+
+  relabel(); go('landing'); act.setLang(c.i.lang); act.setQuality(s.quality); act.setMuted(s.muted); act.setLabels(s.labels); landing.focus();
+
+  const handle: UiHandle = {
+    loading(f, stage, name) { if (stage === 'ready' && s.screen !== 'landing') return; if (s.screen !== 'landing') go('landing'); landing.progress(f, stage, name ?? loadingCity); },
+    area(a) { s.area = a; s.from = s.to = null; s.route = null; s.routes = []; explore.area(); if (s.screen === 'landing') { go('explore'); c.say(cityName(c, a)); } else if (s.screen === 'explore') explore.render(); },
+    streaming(v) { stream.classList.toggle('on', v); },
+    setMode(m) { if (m !== s.screen && !(m === 'routes' && !s.routes.length)) go(m); },
+    playback(p) { if (s.screen !== 'journey') return; if (p.t < lastT - 2) journey.seekedBack(); lastT = p.t; s.route = s.routes.includes(p.route) ? p.route : s.route ?? p.route; journey.playback(p); },
+    finished(r) { if (s.screen === 'arrived') return; go('arrived'); arrival.show(r); c.layout(); },
+    placeTapped(p) { if (picking || s.screen === 'journey' || s.screen === 'landing') return; if (s.screen !== 'explore') go('explore'); explore.openPlace(p, false); },
+    stopTapped(e) { if (picking || s.screen === 'journey' || s.screen === 'landing') return; if (s.screen !== 'explore') go('explore'); explore.openStop(e); },
+    hint(k: TextKey, params) { const ico: Partial<Record<TextKey, IconName>> = { hintLocation: 'warn', hintFar: 'warn', hintDrag: 'eye', hintFree: 'free', hintPicked: 'check' }; c.toast(c.i.t(k, params), ico[k] ?? 'info'); },
+    problem(k, retry) { if (s.screen !== 'landing') go('landing'); landing.problem(k, retry); },
+    setHour(v) { setHour(v, false); }, setQuality(q) { s.quality = q; if (dialogs.isOpen) dialogs.render(); },
+    insets, get lang() { return c.i.lang; },
+    dispose() { off.abort(); on.dispose(); journey.dispose(); panel.dispose(); clearTimeout(toastTimer); clearTimeout(sayTimer); root.remove(); },
+  };
+  return handle;
+};
+export type { City };

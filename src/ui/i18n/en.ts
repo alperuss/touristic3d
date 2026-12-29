@@ -1,0 +1,84 @@
+/** English is the reference: its keys define the dictionary type. {x} are parameters; plural texts are objects by CLDR plural rule. */
+export const en = {
+  // --- general
+  close: 'Close', back: 'Back', cancel: 'Cancel', retry: 'Try again', settings: 'Settings', about: 'About and licences', skip: 'Skip to the search',
+  north: 'N', south: 'S', east: 'E', west: 'W',
+
+  // --- landing
+  landTitle: 'Where are you going?',
+  landSub: 'Pick a city, pick a sight, and walk the whole way in 3D before you leave: the pavement, the stop, the ride, the last corner.',
+  cityLabel: 'City or town', cityPh: 'Search any city or town', cityNone: 'No town called “{q}” was found.', cityErr: 'City search is not reachable right now.',
+  useLocation: 'Use my location', locating: 'Finding you…', popular: 'Often visited', backTo: 'Back to {city}',
+  settingUp: 'Setting up {city}', buildingHere: 'Setting up your surroundings',
+  stData: 'Map data', stWorld: 'Streets and buildings', stTransit: 'Stops and lines', stFinish: 'Last touches', stReady: 'Ready',
+  buildNote: 'The city is being built on your device from open map data. Large cities take a little longer.',
+  problemTitle: 'We could not get there', problemOffline: 'There seems to be no internet connection. The map data is loaded live, so it is needed here.',
+  problemWebgl: 'This browser cannot show 3D graphics (WebGL 2). Please try a current version of Chrome, Edge, Firefox or Safari.',
+  problemLoad: 'This part of the world could not be loaded. Please try again in a moment.', otherCity: 'Choose another city',
+
+  // --- explore
+  changeCity: 'Change city', openCountry: 'Open country', fromLabel: 'Where are you?', toLabel: 'Where do you want to go?',
+  swap: 'Swap start and destination', clear: 'Clear', pickMap: 'Choose on the map', pickHint: 'Tap a place on the map', myLocation: 'My location', mapPoint: 'Point on the map',
+  noMatch: 'Nothing nearby is called “{q}”.', searchErr: 'The search did not answer.', grpSights: 'Sights', grpStops: 'Stops', grpStreets: 'Streets', suggestions: 'Suggestions',
+  sightsIn: 'Must-see in {city}', sightsHere: 'Must-see around here', noSights: 'No well-known sights are recorded here. You can still search a street or choose a point on the map.',
+  noSightsCat: 'Nothing of this kind here.', showWays: 'Show the ways', panelMore: 'Expand panel', panelLess: 'Collapse panel',
+  takeMe: 'Take me there', startHere: 'Start here', lookAt: 'Look at it', localSigns: 'On local signs', rankIn: 'No. {n} in {city}', heightM: '{n} high', distFrom: '{d} from your start',
+  descLoading: 'Loading the description', descNone: 'There is no description in this language yet.', source: 'Source', linesHere: 'Lines at this stop',
+
+  // --- category filter and categories
+  cAll: 'All', gWorship: 'Worship', gHistory: 'History', gMuseum: 'Museums', gViews: 'Views', gNature: 'Nature', gCity: 'City life', gTravel: 'Stations', gOther: 'Other',
+  mosque: 'Mosque', church: 'Church', temple: 'Temple', palace: 'Palace', castle: 'Castle', museum: 'Museum', tower: 'Tower', monument: 'Monument', market: 'Market', square: 'Square',
+  bridge: 'Bridge', park: 'Park', viewpoint: 'Viewpoint', beach: 'Beach', street: 'Street', stadium: 'Stadium', theatre: 'Theatre', zoo: 'Zoo', ruins: 'Ancient site', station: 'Station',
+  airport: 'Airport', pier: 'Pier', hotel: 'Hotel', building: 'Building', nature: 'Nature', other: 'Sight',
+
+  // --- routes
+  waysTitle: 'Ways to get there', searching: 'Looking for the best ways…', noRoutes: 'No way was found between these two points. Try a start closer to a street.',
+  noTransit: 'There is no open public transport data for this area yet, so you see the walk and a taxi ride.',
+  fastest: 'Fastest', lessWalking: 'Little walking', fewestTransfers: 'Fewest changes', scenic: 'Scenic', walkOnly: 'On foot', rail: 'By rail', busTag: 'By bus', ferryTag: 'By boat', taxiTag: 'Taxi',
+  onFoot: '{d} on foot', uphill: '{n} uphill', transfersN: { one: '{n} change', other: '{n} changes' }, direct: 'Direct',
+  playTrip: 'Play the trip', details: 'Details', wait: 'wait {t}', approx: 'approx.', circa: 'about', towards: 'towards {h}', walkTo: 'Walk to {n}', getOn: 'Get on at {n}', getOff: 'Get off at {n}', stopsN: { one: '{n} stop', other: '{n} stops' },
+  via: 'via {s}', estimate: 'Times and intervals are estimates, not a live timetable.', start: 'Start', destination: 'Destination',
+  mWalk: 'Walk', mBus: 'Bus', mTrolleybus: 'Trolleybus', mTram: 'Tram', mMetro: 'Metro', mRail: 'Train', mFunicular: 'Funicular', mMonorail: 'Monorail', mFerry: 'Ferry', mTaxi: 'Taxi',
+
+  // --- journey: instructions
+  goStart: 'Set off', goStraight: 'Go straight on', goLeft: 'Turn left', goRight: 'Turn right', goSlightLeft: 'Keep left', goSlightRight: 'Keep right', goCross: 'Cross the street',
+  goStairsUp: 'Up the stairs', goStairsDown: 'Down the stairs', goBridge: 'Over the bridge', goUnderpass: 'Through the underpass', goArrive: 'You are there', goStop: 'To the stop',
+  inD: 'in {d}', onStreet: 'on {s}', waitFor: 'Wait here', arrivesIn: 'arrives in {t}', arrivesAbout: 'arrives in about {t}', boardNow: 'Get on', alightNow: 'Get off here', rideUntil: 'Get off at {n}', nextIsYours: 'Get off at the next stop',
+  gate: 'Tap your card at the gate', descend: 'Down to the platform', ascend: 'Up to the street', taxiWait: 'Your taxi is coming', nextStop: 'Next stop', yourStop: 'Your stop', stopsLeft: { one: 'stop left', other: 'stops left' },
+
+  // --- journey: controls
+  play: 'Play', pause: 'Pause', prevLeg: 'Previous part', nextLeg: 'Next part', speed: 'Speed', timeline: 'Timeline of the trip', camera: 'Camera', camTps: 'Follow', camFps: 'My eyes', camBird: 'Bird’s eye', camCinema: 'Film', camFree: 'Free',
+  dayTime: 'Time of day', soundOn: 'Sound on', soundOff: 'Sound off', exit: 'End the trip', recenter: 'Back to the traveller', ofTotal: '{a} of {b}', legN: 'Part {n} of {m}', tip: 'Good to know',
+
+  // --- journey: tips
+  tipPayRide: 'Have your card or some coins ready. The stop is close.', tipPayRail: 'Buy or top up your ticket before the gate. Machines usually speak English.',
+  tipSideRight: 'Traffic keeps right here. Your {m} comes from the left.', tipSideLeft: 'Traffic keeps left here. Your {m} comes from the right.', tipWave: 'Raise your hand when the bus comes, so the driver stops.',
+  tipLookLeft: 'Look left first, then right.', tipLookRight: 'Look right first: traffic keeps left here.', tipSignal: 'Wait for green and look both ways.',
+  tipFrontDoor: 'Get on at the front and tap your card there.', tipLetOut: 'Let people get off first, then step in.', tipGateKeep: 'Keep the ticket. You may need it again at the exit.',
+  tipEscRight: 'Stand on the right on escalators, the left side is for walking.', tipEscLeft: 'Stand on the left on escalators here, the right side is for walking.',
+  tipHold: 'Hold on, the ride starts with a jolt.', tipPress: 'Yours is the next stop: press the stop button now.', tipRearDoor: 'Leave by the middle or rear door.', tipDoorSide: 'Move towards the door, your stop is next.',
+  tipFerry: 'The outer deck has the best view. Take a jacket, it gets windy.', tipFunicular: 'The front end has the widest view.', tipWindow: 'Look out of the window, this is the scenic part.', tipExitSigns: 'Follow the exit signs with your street name.',
+  tipTaxiMeter: 'Check that the meter is running when you set off.', tipTaxiShow: 'Show this to the driver: {n}', tipWorship: 'A place of worship: cover shoulders and knees, keep your voice low.', tipMosque: 'Visiting a mosque: shoes off, shoulders and knees covered, a scarf for women.',
+
+  // --- arrival
+  arrived: 'You have arrived', stamp: 'ARRIVED', recapTime: 'Travel time', recapWalk: 'On foot', recapClimb: 'Uphill', recapStops: 'Stops passed', wayBack: 'Way back', anotherPlace: 'Another sight', playAgain: 'Play again',
+
+  // --- settings
+  language: 'Language', quality: 'Picture quality', qAuto: 'Automatic', qLow: 'Low', qMedium: 'Medium', qHigh: 'High', qUltra: 'Ultra', qNote: 'Automatic follows the speed of your device.',
+  labels: 'Names in the 3D view', labelsNote: 'Sights, stops and streets', sound: 'Sound', soundNote: 'Street, vehicles, announcements', keys: 'Keyboard',
+  kPlay: 'Play or pause', kSeek: '10 seconds back or forward', kLeg: 'Previous or next part', kCamera: 'Change camera', kSound: 'Sound', kEsc: 'Close or go back', space: 'Space',
+
+  // --- about
+  abIntro: 'Touristic3D rehearses a trip in a 3D model of the real city, anywhere in the world. The model is made on your device, live, from open map data.',
+  abOwn: 'All shapes, vehicles, people, textures, icons and sounds were made for this app. No photos, no satellite pictures, no brand liveries and no logos are used.',
+  abEst: 'Travel times, waiting times and intervals are estimates. They are not live. Check with the operator before an important trip.',
+  abAff: 'Touristic3D is independent. It is not connected with any transport operator, city or sight; names and line numbers only help you to find your way.',
+  abPrivacy: 'Your location is asked for only when you tap “Use my location”.',
+  abMap: 'Map', abHeights: 'Heights', abSights: 'Sights and descriptions', abSoftware: 'Software', abFonts: 'Typefaces', abLicence: 'Licence', abDates: 'Data from {d}', abExtra: 'Further sources in this area',
+  srcOsm: 'Streets, buildings, land use, public transport lines and stops', srcOverture: 'Combined world map: buildings, streets, water, places', srcFootprints: 'Extra building outlines, part of Overture Maps', srcTerrain: 'Elevation tiles, compiled from many public surveys',
+  srcWikidata: 'Names and fame of the sights', srcWikipedia: 'Descriptions, loaded when you open a sight', srcFonts: 'Lettering of this app', srcLib: 'Open source libraries',
+
+  // --- hints from the app
+  hintDrag: 'Drag to look around', hintFree: 'Drag to turn, two fingers or the wheel to move', hintLocation: 'Your location is not available. Choose the start on the map instead.', hintFar: 'These two points are far apart. Choose a start in the same city.',
+  hintSlow: 'The picture quality was lowered to keep the motion smooth.', hintBuilding: 'This street is still being built…', hintPicked: 'Point chosen',
+} as const;
