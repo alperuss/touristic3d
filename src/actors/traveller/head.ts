@@ -34,7 +34,7 @@ export function buildHead(m: MeshBuilder, b: Body, F: Fields, W: ReturnType<type
   const f = b.female, HF = headField(b), skin: Surface = { paint: c.skin, mat: M.Skin, weight: W.head }, C: V3 = [0, 1.602, -0.012];
   m.part('head');
   const neckHead: SDF = (x, y, z) => smin(F.neck(x, y, z), HF(x, y, z), 0.02);
-  m.wrap({ ...skin, rings: rings([0, 1.4, 0.024], [0, 1.55, 0.01], 9, X), seg: 22, sdf: neckHead, rMax: 0.0655, ao: 1.15 });
+  m.wrap({ ...skin, rings: rings([0, 1.4, 0.024], [0, 1.55, 0.01], 7, X), seg: 20, sdf: neckHead, rMax: 0.0655, ao: 1.15 });
   // columns crowd towards the face (front = 90 deg), rows towards eyes, nose and mouth
   const S = 42, front = 0.64, half = 0.155, theta = (k: number) => { const q = ((k + 0.5) % 1) - 0.5, a = Math.abs(q) * 2, r = a < front ? (a / front) * half * 2 : lerp(half * 2, 1, (a - front) / (1 - front)); return 0.25 + Math.sign(q) * r * 0.5; };
   // elevation chosen so that rows are evenly spaced in y on the front of the face

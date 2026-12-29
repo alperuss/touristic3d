@@ -25,10 +25,15 @@ export function lanePath(g: Graph, legs: Leg[], o: { left: boolean; halfWidth: n
       const x = p[k * 3], y = p[k * 3 + 1], z = p[k * 3 + 2], d = k < n - 1 ? D[k + 1] - D[k] : 0, ux = d > 1e-6 ? (p[k * 3 + 3] - x) / d : vx, uz = d > 1e-6 ? (p[k * 3 + 5] - z) / d : vz; let mx = k ? ux + vx : ux, mz = k ? uz + vz : uz; const m = Math.hypot(mx, mz) || 1; mx /= m; mz /= m; const c = Math.max(0.6, k && d > 1e-6 ? mx * ux + mz * uz : 1);
       put(x, y, z, mx, mz, 1 / c, D[k]); const c2 = Math.ceil(d / 5); for (let j = 1; j < c2; j++) { const t = j / c2; put(x + (p[k * 3 + 3] - x) * t, y + (p[k * 3 + 4] - y) * t, z + (p[k * 3 + 5] - z) * t, ux, uz, 1, D[k] + d * t); } vx = ux; vz = uz;
     }
-    parts.push(q);
+    parts.push(q); if (legs[i + 1]?.h === (l.h ^ 1)) parts.push(turnLoop(p, o.radius * 0.88, side));
   });
   let line: number[] = []; for (const p of parts) line = line.length ? join(line, p) : p.slice(); if (line.length < 6) return line;
   return simplify3(round(resample(line, 1), o.radius, o.ground), 0.05, 15);
+}
+/** the way back on the same street: a turning loop behind the end of p instead of a spin on the spot */
+function turnLoop(p: number[], r: number, side: number): number[] {
+  const n = p.length, x = p[n - 3], y = p[n - 2], z = p[n - 1]; let i = n - 6; while (i > 0 && Math.hypot(x - p[i], z - p[i + 2]) < 3) i -= 3; const l = Math.hypot(x - p[i], z - p[i + 2]) || 1, ux = (x - p[i]) / l, uz = (z - p[i + 2]) / l, o: number[] = [];
+  for (let k = 0; k <= 20; k++) { const a = (150 - k * 15) * (Math.PI / 180), f = r * (1.1 + Math.cos(a)), s = Math.sin(a) * r * side; o.push(x + ux * f - uz * s, y, z + uz * f + ux * s); } return o;
 }
 /** appends b to a, cutting both where the offset lines overlap on the inside of a corner */
 function join(a: number[], b: number[]): number[] {

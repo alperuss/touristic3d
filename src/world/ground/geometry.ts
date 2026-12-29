@@ -13,7 +13,7 @@ export type CellInput = Pick<CellData, 'cx' | 'cz' | 'w' | 'd' | 'height' | 'gro
 export const cellInput = (c: CellData): CellInput => ({ cx: c.cx, cz: c.cz, w: c.w, d: c.d, height: c.height, ground: c.ground, water: c.water, curb: c.curb, shore: c.shore, marks: c.marks, markKind: c.markKind, crossings: c.crossings, buildings: { n: c.buildings.n, ring: c.buildings.ring, ringV: c.buildings.ringV, v: c.buildings.v, edge: c.buildings.edge } });
 
 /** decal kinds, first info byte */
-export const enum Dk { Contact, Dash, Line, Double, Stop, Bus, Zebra, Ladder, Lines, Broken, Studs, Tactile, Pitch, Wear, Zigzag }
+export const enum Dk { Contact, Dash, Line, Double, Stop, Bus, Zebra, Ladder, Lines, Broken, Studs, Tactile, Pitch, Wear, Manhole }
 export const NONE = 255;
 export const lattice = (c: Pick<CellInput, 'height' | 'w' | 'd'>) => new Lattice(c.height, GRID + 1, GRID + 1, c.w, c.d);
 
@@ -198,8 +198,10 @@ function underlay(G: Mesh, c: CellInput, S: Surface) {
 }
 
 // --- decals ----------------------------------------------------------------------------
+/** what a decal lies on */
+export interface DecalBase { readonly lat: Lattice; mat(x: number, z: number): number; lift(x: number, z: number): number }
 /** drapes a triangle with linear uv onto the surface */
-function decal(D: Mesh, S: Surface, P: number[] /* x,z,u,v x3 */, info: [number, number, number, number], lift: boolean | 'auto', off = 0.014) {
+export function decal(D: Mesh, S: DecalBase, P: number[] /* x,z,u,v x3 */, info: [number, number, number, number], lift: boolean | 'auto', off = 0.014) {
   const [ax, az, au, av, bx, bz, bu, bv, cx, cz, cu, cv] = P, det = (bx - ax) * (cz - az) - (bz - az) * (cx - ax); if (Math.abs(det) < 1e-5) return; const nr = [0, 1, 0];
   const up = lift === 'auto' ? isRaised(S.mat((ax + bx + cx) / 3, (az + bz + cz) / 3)) : lift;
   S.lat.cut([ax, az, bx, bz, cx, cz], 3, (p, n) => {

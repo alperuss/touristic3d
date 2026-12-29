@@ -16,6 +16,14 @@ export const TRIM = [0xe9e4da, 0xe2d4bb, 0xd8cbb3, 0xc4b499, 0xa89a83, 0xb5b2ab,
 export const SHUTTER = [0x3c5a4a, 0x7f9a84, 0x3f6a8f, 0x8b9298, 0x6b4a35, 0xdedbd2, 0x7a3530, 0x2f7773];
 export const AWNING = [0xb8452e, 0x2f5d4a, 0x27406e, 0xd9cdb2, 0x7c2b2b, 0xc99531, 0x6b7076, 0x1f8582];
 
+/** colours a region paints its joinery with; the same numbers go to the shader (uniforms) and to the relief */
+export interface Palette { trim: number[] /* 16, slots 13, 11, 10 = window frames */; shut: number[]; door: number[]; awn: number[]; frameW: number[] }
+const spread = (l: { hex: number; w: number }[], n: number): number[] => { const sum = l.reduce((a, v) => a + v.w, 0), o: number[] = []; for (let i = 0; i < n; i++) o.push(pick(l, (((i * 5) % n) + 0.5) / n).hex); void sum; return o; };
+export function palette(s: StyleProfile): Palette {
+  const trim = [...TRIM], t = s.trim; let frameW = [0.7, 0.1, 0.12]; if (t?.length) { const l = [...t].sort((a, b) => b.w - a.w), sum = l.reduce((a, v) => a + v.w, 0); [13, 11, 10].forEach((k, i) => { trim[k] = (l[i] ?? l[0]).hex; }); frameW = [0, 1, 2].map((i) => (l[i]?.w ?? 0) / sum); }
+  return { trim, frameW, shut: t?.length ? spread(t, 8) : SHUTTER, door: s.doors?.length ? spread(s.doors, 8) : [0x5a3a26, 0x24463f, 0x4a3325, 0x7a3530, 0x2c3f55, 0x6b4a35, 0x2e3133, 0x7a5138], awn: s.shopfront?.length ? [...spread(s.shopfront, 5), AWNING[0], AWNING[1], AWNING[3]] : AWNING };
+}
+
 /** integer hash, bit-identical in GLSL */
 export function ih(a: number, b: number, c: number): number {
   let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 974634777)) | 0;
@@ -29,7 +37,7 @@ export interface Spec {
   surround: 0 | 1 | 2 | 3; shutters: boolean; balc: Balc; balcD: number; glassRail: boolean; ac: boolean; awn: boolean; attic: boolean; quoins: boolean; cornice: 0 | 1 | 2 | 3;
   shutCol: number; awnCol: number; age: number; lit: 0 | 1 | 2 | 3; parapet: number; old: boolean; blind: boolean;
 }
-export interface BInfo { type: BType; flags: number; H: number /* eaves above ground-floor line */; floors: number; area: number; color: number; seed: number; style: StyleProfile; pitched: boolean; maxEdge: number; edges: number; country: string }
+export interface BInfo { type: BType; flags: number; H: number /* eaves above ground-floor line */; floors: number; area: number; color: number; seed: number; style: StyleProfile; pitched: boolean; maxEdge: number; edges: number; country: string; pal: Palette }
 
 const MONU = new Set<BType>([BType.Religious, BType.Mosque, BType.Church, BType.Temple, BType.Castle, BType.Tower]);
 const BIG = new Set<BType>([BType.Office, BType.Commercial, BType.Hotel, BType.Generic, BType.Residential, BType.Medical, BType.Civic]);
@@ -55,8 +63,9 @@ export function design(b: BInfo): Spec {
   }
   let rgb = b.color;
   if (known) { if (mat === Wall.Glass && sat(rgb) > 0.3) mat = Wall.Concrete; if (mat === Wall.Brick && !brickish(rgb)) mat = lum(rgb) > 0.55 && sat(rgb) < 0.3 ? Wall.Ashlar : Wall.Plaster; }
+  else if (mat === Wall.Brick && s.material.brick > 0.3) { if (lum(rgb) > 0.7) mat = Wall.Plaster; } // painted or rendered house in a brick town
   else if (mat === Wall.Brick) rgb = brickish(rgb) ? mixHex(rgb, BRICKS[(one[1] * 5) | 0], 0.35) : BRICKS[(one[1] * BRICKS.length) | 0];
-  else if (mat === Wall.Ashlar) rgb = mixHex(rgb, STONES[(one[1] * STONES.length) | 0], monu ? 0.8 : 0.6);
+  else if (mat === Wall.Ashlar) rgb = s.material.stone > 0.3 && !monu ? rgb : mixHex(rgb, STONES[(one[1] * STONES.length) | 0], monu ? 0.8 : 0.6);
   else if (mat === Wall.Rubble) rgb = mixHex(rgb, 0xa89a83, 0.6);
   else if (mat === Wall.Glass) rgb = GLASSES[(one[1] * GLASSES.length) | 0];
   else if (mat === Wall.Concrete) rgb = mixHex(rgb, 0xc9c4b9, 0.55);
@@ -94,7 +103,7 @@ export function design(b: BInfo): Spec {
     const sash = mat === Wall.Brick || (mat === Wall.Timber && s.window !== 'wide'); q.win = s.window === 'wide' ? Win.Wide : sash ? Win.Sash : Win.Casement;
     const sq = s.window === 'square' || house; q.pitch = (sq ? 2.9 : 2.35) + 0.65 * one[5]; q.ww = (sq ? 1.15 : 0.98) + 0.28 * one[8]; q.wh = clamp(sq ? F * 0.44 : F * 0.58 + 0.12, 1.1, 2.4); q.sill = clamp(F - q.wh - (sq ? 0.62 : 0.48), 0.45, 1.1);
     if (q.win === Win.Wide) { q.ww += 0.4; q.pitch += 0.3; }
-    q.frame = one[9] < 0.62 ? 13 : one[9] < 0.74 ? 8 : one[9] < 0.84 ? 10 : 6; q.surround = one[10] < 0.18 ? 0 : one[10] < 0.62 ? 1 : one[10] < 0.85 || house ? 2 : 3; q.attic = nf >= 4 && one[11] < 0.6; q.quoins = mat !== Wall.Brick && nf >= 2 && r() < 0.24;
+    q.frame = one[9] < b.pal.frameW[0] ? 13 : one[9] < b.pal.frameW[0] + b.pal.frameW[1] ? 11 : one[9] < b.pal.frameW[0] + b.pal.frameW[1] + b.pal.frameW[2] ? 10 : 8; q.surround = one[10] < 0.18 ? 0 : one[10] < 0.62 ? 1 : one[10] < 0.85 || house ? 2 : 3; q.attic = nf >= 4 && one[11] < 0.6; q.quoins = mat !== Wall.Brick && nf >= 2 && r() < 0.24;
   }
   q.trim = mat === Wall.Brick ? (r() < 0.75 ? 2 : 0) : mat === Wall.Timber ? 13 : mat === Wall.Ashlar || mat === Wall.Rubble ? (r() < 0.5 ? 2 : 1) : modern ? (r() < 0.5 ? 5 : 0) : lum(rgb) > 0.8 ? (r() < 0.5 ? 3 : 2) : r() < 0.7 ? 0 : 2;
   q.cornice = modern ? 0 : monu ? 2 : house ? (b.pitched ? 0 : 1) : r() < 0.55 ? 2 : r() < 0.5 ? 3 : 1;
@@ -103,7 +112,7 @@ export function design(b: BInfo): Spec {
   const living = t === BType.Residential || t === BType.Generic || t === BType.Hotel || t === BType.House || t === BType.Commercial || t === BType.Retail;
   if (living && !monu && q.win !== Win.Curtain && q.win !== Win.Ribbon) {
     q.shutters = old && r() < s.shutters && q.ww <= 1.36 && q.pitch >= q.ww * 2 + 0.12; if (!q.shutters && old && r() < s.shutters && q.ww <= 1.3) { q.pitch = q.ww * 2 + 0.3; q.shutters = true; }
-    if (nf >= 2 && r() < s.balconies * (house ? 0.4 : 1.15)) q.balc = modern ? (r() < 0.55 ? Balc.Slab : r() < 0.5 ? Balc.Alternate : Balc.All) : nf >= 5 && r() < 0.5 ? Balc.Noble : [Balc.Centre, Balc.Alternate, Balc.All, Balc.Random][(r() * 4) | 0];
+    if (nf >= 2 && r() < s.balconies * (house ? 0.4 : 1.15)) q.balc = modern && !(s.ironBalconies && historic) ? (r() < 0.55 ? Balc.Slab : r() < 0.5 ? Balc.Alternate : Balc.All) : nf >= 5 && r() < (s.mansard ? 0.8 : 0.45) ? Balc.Noble : [Balc.Centre, Balc.Alternate, Balc.All, Balc.Random][(r() * 4) | 0];
     q.balcD = modern ? 1.0 + 0.4 * r() : 0.55 + 0.4 * r(); q.glassRail = modern && r() < 0.45; q.ac = r() < s.acUnits * 1.2; q.awn = r() < s.awnings;
   } else { q.awn = r() < s.awnings; void r(); }
   if (tall && q.balc !== Balc.None && t !== BType.Residential && t !== BType.Hotel) q.balc = Balc.None;

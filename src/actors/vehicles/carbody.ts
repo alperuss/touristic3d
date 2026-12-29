@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../../core/math';
-import { Geo, S, densify, inside, surf, wheel, type Surf, type V2, type V3 } from './base';
+import { Geo, Lamp, S, densify, inside, roundRect, surf, wheel, type Surf, type V2, type V3 } from './base';
 
 export interface CarShape {
   /** half length, half width, height of the sill */ L: number; w: number; sill: number;
@@ -52,10 +52,10 @@ export class CarBody {
   glassSide(sd: number, zb: number, zt: number, v: number, off = 0): V3 { const a = this.base(sd, zb), b = this.roof(sd, this.roofB(zt)), g = 0.022 * Math.sin(v * Math.PI) + off; return [lerp(a[0], b[0], v) + sd * g, lerp(a[1], b[1], v), lerp(a[2], b[2], v)]; }
   screen(front: boolean, a: number, v: number, off = 0): V3 {
     const c = this.c, zb = front ? c.st[0][0] : c.st[c.st.length - 1][0], sg = front ? -1 : 1, e = this.base(1, zb), q = 1 - a * a, bonnet = front ? c.bonnet : c.boot;
-    const B: V3 = [a * e[0], e[1] + bonnet * q, zb + sg * (front ? 0.17 : 0.1) * q], T = this.roof(a, front ? 0 : 1), g = 0.03 * Math.sin(v * Math.PI) + off; return [lerp(B[0], T[0], v), lerp(B[1], T[1], v) + g * 0.6, lerp(B[2], T[2], v) + sg * g * 0.8];
+    const B: V3 = [a * e[0], e[1] + bonnet * q, zb + sg * (front ? 0.17 : 0.1) * q], T = this.roof(a, front ? 0 : 1), s = Math.sin(v * Math.PI), g = 0.03 * s * (1 - a ** 4) + off; /* the edge follows the bulge of the side windows */ return [lerp(B[0], T[0], v) + Math.sign(a) * a ** 8 * 0.022 * s, lerp(B[1], T[1], v) + g * 0.6, lerp(B[2], T[2], v) + sg * g * 0.8];
   }
   /** lid between the end's shoulder edge and the window base */
-  lid(front: boolean, u: number, v: number, off = 0): V3 { const c = this.c, E = this.end(front, u, 1), a = this.bow(front, u)[0], B = this.screen(front, a, 0), k = front ? c.bonnet : c.boot, q = 1 - Math.abs(a) ** 2.6, y = lerp(E[1], B[1] - k * (1 - a * a), v) + k * q * Math.sin(Math.min(1, v * 1.6 + 0.0) * Math.PI / 2); return [lerp(E[0], B[0], v), y + off, lerp(E[2], B[2], v)]; }
+  lid(front: boolean, u: number, v: number, off = 0): V3 { const c = this.c, E = this.end(front, u, 1), a = this.bow(front, u)[0], B = this.screen(front, a, 0), k = front ? c.bonnet : c.boot, q = 1 - Math.abs(a) ** 2.6, z = lerp(E[2], B[2], v), z0 = front ? this.zF : this.zR, y = this.belt(z) + lerp(E[1] - this.belt(E[2]), B[1] - k * (1 - a * a) - this.belt(B[2]), v) + k * q * Math.sin(Math.min(1, v * 1.6) * Math.PI / 2); return [lerp(E[0], lerp(a * c.w * this.plan(front ? Math.max(z, z0) : Math.min(z, z0)) * this.flank(1), B[0], v ** 6), Math.min(1, v * 8)), y + off, z]; }
 }
 
 export interface CarBuild { /** 0 far, 1 traffic, 2 close-up */ lod: 0 | 1 | 2; glassGeo?: Geo; /** cells for which this returns true go to `door` */ door?: Geo; doorGlass?: Geo; doorZ?: V2; doorSide?: number; wheels?: boolean; rim?: number; rimStyle?: 'alloy' | 'steel' }
@@ -64,25 +64,26 @@ export function buildCarBody(g: Geo, c: CarShape, s: CarSurfs, o: CarBuild): Car
   const B = new CarBody(c), lod = o.lod, fine = lod === 2, n = (a: number, b: number, d: number) => (fine ? a : lod ? b : d), arch = c.R + 0.045, ay = c.R + 0.01, clad = c.cladding ? surf(0x26282b, 0.75) : s.paint;
   // ---- flanks ----
   const axles = [c.axF, c.axR].filter((a) => a > B.zF && a < B.zR);
-  const ts = fine ? [0, 0.08, 0.16, 0.3, 0.46, 0.56, 0.66, 0.78, 0.87, 0.94, 1] : lod ? [0, 0.16, 0.5, 0.8, 0.94, 1] : [0, 0.5, 1];
+  const ts = fine ? [0, 0.08, 0.16, 0.3, 0.46, 0.56, 0.66, 0.78, 0.87, 0.94, 1] : lod ? [0, 0.16, 0.5, 0.8, 0.94, 1] : [0, 1];
   const low = (z: number) => { for (const a of axles) { const d = Math.abs(z - a); if (d < arch) return clamp((ay + Math.sqrt(arch * arch - d * d) - c.sill) / (B.belt(z) - c.sill), 0, 0.96); } return 0; };
-  const zs: number[] = [B.zF]; for (const a of axles) { const na = n(14, 6, 4); for (let i = 0; i <= na; i++) zs.push(a - Math.cos(i / na * Math.PI) * arch * 0.9995); } zs.push(B.zR); const gap = n(0.16, 0.7, 2), extra = o.doorZ ? [...o.doorZ] : []; const all = [...zs, ...extra].sort((a, b) => a - b), cols: number[] = []; all.forEach((z, i) => { if (i) { const p = all[i - 1], k = Math.max(1, Math.round((z - p) / gap)); for (let j = 1; j <= k; j++) cols.push(lerp(p, z, j / k)); } else cols.push(z); });
+  const zs: number[] = [B.zF]; for (const a of axles) { const na = n(14, 6, 3); for (let i = 0; i <= na; i++) zs.push(a - Math.cos(i / na * Math.PI) * arch * 0.9995); } zs.push(B.zR); const gap = n(0.16, 0.7, 2), extra = o.doorZ ? [...o.doorZ] : []; const all = [...zs, ...extra].sort((a, b) => a - b), cols: number[] = []; all.forEach((z, i) => { if (i) { const p = all[i - 1], k = Math.max(1, Math.round((z - p) / gap)); for (let j = 1; j <= k; j++) cols.push(lerp(p, z, j / k)); } else cols.push(z); });
   const uz = cols.filter((z, i) => i === 0 || z - cols[i - 1] > 1e-3), Lz = B.zR - B.zF, us = uz.map((z) => (z - B.zF) / Lz);
   const inDoor = (z: number, t: number) => !!o.door && z > o.doorZ![0] && z < o.doorZ![1] && t > 0.12;
   for (const sd of [1, -1]) {
     const fn = (u: number, t: number): V3 => { const z = B.zF + u * Lz, l = low(z); return B.side(sd, z, Math.max(l, t)); }, tsD = o.door && sd === o.doorSide ? [...ts.filter((t) => Math.abs(t - 0.12) > 0.05), 0.12].sort((a, b) => a - b) : ts;
     const mid = (i: number, j: number): [number, number] => [(uz[i] + uz[i + 1]) / 2, (tsD[j] + tsD[j + 1]) / 2], pass = (door: boolean) => (i: number, j: number) => { const [z, t] = mid(i, j); return tsD[j + 1] <= Math.min(low(uz[i]), low(uz[i + 1])) + 1e-3 || (sd === o.doorSide && inDoor(z, t)) !== door; };
-    const col = (u: number, t: number): Surf => (c.cladding && (t < 0.16 || t < low(B.zF + u * Lz) + 0.09) ? clad : s.accent && s.accentBand && t > s.accentBand[0] && t < s.accentBand[1] ? s.accent : s.paint), plain = !c.cladding && !s.accent;
+    const col = (_u: number, t: number): Surf => (c.cladding && t < 0.16 ? clad : s.accent && s.accentBand && t > s.accentBand[0] && t < s.accentBand[1] ? s.accent : s.paint), plain = !c.cladding && !s.accent;
     const tt = s.accentBand ? [...new Set([...tsD.filter((t) => Math.abs(t - s.accentBand![0]) > 0.03 && Math.abs(t - s.accentBand![1]) > 0.03), ...s.accentBand])].sort((a, b) => a - b) : tsD; if (tt !== tsD) { tsD.splice(0, tsD.length, ...tt); }
     // smooth shading needs one shared-vertex pass per surface
     const groups: Surf[] = plain ? [s.paint] : [...new Set([s.paint, clad, ...(s.accent ? [s.accent] : [])])];
     for (const door of o.door && sd === o.doorSide ? [false, true] : [false]) for (const sf of groups) (door ? o.door! : g).grid(0, 0, fn, sf, { us, vs: tsD, face: [sd, 0, 0], skip: (i, j) => { if (pass(door)(i, j)) return true; const [z, t] = mid(i, j); return !plain && col((z - B.zF) / Lz, t) !== sf; } });
+    if (c.cladding && lod) for (const a of axles) g.grid(n(16, 8, 4), 1, (u, v) => { const an = lerp(-0.12, Math.PI + 0.12, u), r = arch + 0.065 * v, y = ay + Math.sin(an) * r, z = a - Math.cos(an) * r; return B.side(sd, z, clamp((y - c.sill) / (B.belt(z) - c.sill), -0.05, 1), 0.007); }, clad, { face: [sd, 0, 0] });
     // wheel wells
     if (lod) for (const a of axles) { const x0 = sd * (c.w * 0.97), x1 = sd * (c.w - 0.3), k = n(14, 6, 4); g.grid(k, 1, (u, v) => { const t = lerp(-0.2, Math.PI + 0.2, u); return [lerp(x0, x1, v), ay + Math.sin(t) * (arch - 0.002), a + Math.cos(t) * (arch - 0.002)]; }, S.under, { face: [0, -1, 0] }); g.quad(...(sd > 0 ? [[x1, 0.12, a + arch], [x1, 0.12, a - arch], [x1, ay + arch, a - arch], [x1, ay + arch, a + arch]] : [[x1, 0.12, a - arch], [x1, 0.12, a + arch], [x1, ay + arch, a + arch], [x1, ay + arch, a - arch]]) as [V3, V3, V3, V3], S.under); }
   }
-  const zc = [c.axF, c.axR]; if (axles.length === 2) g.box(c.w * 1.86, 0.03, zc[1] - zc[0] - arch * 2, S.under, 0, [0, c.sill + 0.02, (zc[0] + zc[1]) / 2]); g.box(c.w * 1.3, 0.03, c.L * 2 - 0.3, S.under, 0, [0, c.sill + 0.03, 0]);
+  const zc = [c.axF, c.axR]; if (!lod) g.quad([-c.w * 0.9, c.sill + 0.01, c.L * 0.93], [-c.w * 0.9, c.sill + 0.01, -c.L * 0.93], [c.w * 0.9, c.sill + 0.01, -c.L * 0.93], [c.w * 0.9, c.sill + 0.01, c.L * 0.93], S.under); else if (axles.length === 2) g.box(c.w * 1.86, 0.03, zc[1] - zc[0] - arch * 2, S.under, 0, [0, c.sill + 0.02, (zc[0] + zc[1]) / 2]); if (lod) g.box(c.w * 1.3, 0.03, c.L * 2 - 0.3, S.under, 0, [0, c.sill + 0.03, 0]);
   // ---- nose and tail ----
-  const nu = n(22, 8, 4), te = fine ? ts : lod ? [0, 0.12, 0.35, 0.7, 0.9, 1] : [0, 0.5, 1];
+  const nu = n(22, 8, 4), te = lod ? ts : [0, 0.3, 1];
   for (const f of [true, false]) {
     const face: V3 = [0, 0, f ? -1 : 1], low2 = surf(0x1d1f22, 0.7);
     for (const [sf, a, b] of [[low2, 0, 1], [s.paint, 1, 99]] as const) g.grid(nu, 0, (u, t) => B.end(f, u * 2 - 1, t), sf, { vs: te, face, skip: (_, j) => j < a || j >= b });
@@ -104,10 +105,10 @@ export function buildCarBody(g: Geo, c: CarShape, s: CarSurfs, o: CarBuild): Car
   // ---- lids ----
   for (const f of [true, false]) g.grid(nu, n(8, 3, 1), (u, v) => B.lid(f, u * 2 - 1, v), s.paint, { face: [0, 1, 0] });
   // ---- glasshouse ----
-  const st = c.st, G = o.glassGeo ?? g, bv = fine ? [0, 0.055, 0.2, 0.4, 0.6, 0.8, 0.94, 1] : lod ? [0, 0.07, 0.5, 0.93, 1] : [0, 0.07, 0.94, 1], blackP = s.trim;
+  const st = c.st, G = o.glassGeo ?? g, bv = fine ? [0, 0.055, 0.2, 0.4, 0.6, 0.8, 0.94, 1] : lod ? [0, 0.07, 0.5, 0.93, 1] : [0, 0.02, 0.94, 1], blackP = s.trim;
   for (const sd of [1, -1]) for (let i = 0; i < st.length - 1; i++) {
     const [zb0, zt0, kind] = st[i], [zb1, zt1] = st[i + 1], fn = (off: number) => (u: number, v: number): V3 => B.glassSide(sd, lerp(zb0, zb1, u), lerp(zt0, zt1, u), v, off), m = Math.max(1, Math.round((zb1 - zb0) / n(0.22, 0.8, 9))), face: V3 = [sd, 0.2, 0], door = o.door && sd === o.doorSide && zb0 > o.doorZ![0] - 0.12 && zb1 < o.doorZ![1] + 0.05 && kind === 'g' ? o.door : null, T = door ?? g, isG = (j: number) => kind === 'g' && j > 0 && j < bv.length - 2;
-    T.grid(m, 0, fn(0), kind === 'b' ? blackP : s.paint, { vs: bv, face, skip: (_, j) => isG(j) || (kind === 'g' && !fine && j === 0) || (kind === 'g' && fine) });
+    T.grid(m, 0, fn(0), kind === 'b' ? blackP : s.paint, { vs: bv, face, skip: (_, j) => isG(j) || (kind === 'g' && (fine || j === 0)) || (!lod && j === 0) });
     if (kind === 'g') { // window with a black surround
       const GG = door && o.doorGlass ? o.doorGlass : G;
       if (fine) { const e = 0.045 / Math.max(0.3, zb1 - zb0); const map = fn(0); T.plate(densify([[0, 0], [1, 0], [1, 1], [0, 1]], 0.17), [densify([[e, 0.06], [1 - e, 0.06], [1 - e, 0.93], [e, 0.93]], 0.16)], map, [sd, 0, 0], blackP, { thick: [-sd * 0.02, 0, 0], rim: false, back: inside(surf(0x202225, 0.7)) });
@@ -117,7 +118,7 @@ export function buildCarBody(g: Geo, c: CarShape, s: CarSurfs, o: CarBuild): Car
   }
   const rg = c.rearGlass ?? [0.1, 0.88];
   for (const f of [true, false]) {
-    const [v0, v1] = f ? [0.05, 0.93] : rg, face: V3 = [0, 0.5, f ? -1 : 1], as = fine ? [-1, -0.95, -0.7, -0.35, 0, 0.35, 0.7, 0.95, 1] : lod ? [-1, -0.92, -0.45, 0, 0.45, 0.92, 1] : [-1, -0.9, 0, 0.9, 1], ua = as.map((a) => (a + 1) / 2), vs = v1 > v0 ? [0, v0, ...(fine ? [lerp(v0, v1, 0.33), lerp(v0, v1, 0.66)] : lod ? [lerp(v0, v1, 0.5)] : []), v1, 1] : [0, 0.5, 1], N = as.length - 1, isG = (i: number, j: number) => v1 > v0 && i > 0 && i < N - 1 && j > 0 && j < vs.length - 2, isB = (i: number, j: number) => v1 > v0 && !isG(i, j) && (j === 0 || (i > 0 && i < N - 1));
+    const [v0, v1] = f ? [0.05, 0.93] : rg, face: V3 = [0, 0.5, f ? -1 : 1], as = fine ? [-1, -0.95, -0.7, -0.35, 0, 0.35, 0.7, 0.95, 1] : lod ? [-1, -0.92, -0.45, 0, 0.45, 0.92, 1] : [-1, -0.9, 0.9, 1], ua = as.map((a) => (a + 1) / 2), vs = v1 > v0 ? [0, v0, ...(fine ? [lerp(v0, v1, 0.33), lerp(v0, v1, 0.66)] : lod ? [lerp(v0, v1, 0.5)] : []), v1, 1] : [0, 0.5, 1], N = as.length - 1, isG = (i: number, j: number) => v1 > v0 && i > 0 && i < N - 1 && j > 0 && j < vs.length - 2, isB = (i: number, j: number) => v1 > v0 && !isG(i, j) && (j === 0 || (i > 0 && i < N - 1));
     const fn = (off: number) => (u: number, v: number) => B.screen(f, u * 2 - 1, v, off);
     g.grid(0, 0, fn(0), s.paint, { us: ua, vs, face, skip: (i, j) => isG(i, j) || isB(i, j) }); g.grid(0, 0, fn(0), blackP, { us: ua, vs, face, skip: (i, j) => !isB(i, j) }); G.grid(0, 0, fn(0), s.glass, { us: ua, vs, face, skip: (i, j) => !isG(i, j) });
   }
@@ -129,10 +130,23 @@ export function buildCarBody(g: Geo, c: CarShape, s: CarSurfs, o: CarBuild): Car
 /** light wheel for traffic: outer half only */
 export function trafficWheel(g: Geo, R: number, w: number, rim: number, lod: number, style: 'alloy' | 'steel' | 'bike' = 'alloy') {
   if (lod === 2) return wheel(g, { r: R, w, rim, style: style === 'bike' ? 'bike' : style, seg: 28 });
-  const h = w / 2, seg = lod ? 12 : 8, cap = surf(0xa9adb1, 0.4, 0.6);
+  const h = w / 2, seg = lod ? 12 : 6, cap = surf(0xa9adb1, 0.4, 0.6);
   g.with(new THREE.Matrix4().makeRotationZ(-Math.PI / 2), () => {
-    if (!lod) { g.lathe([[R, -h], [R, h], [rim, h]], seg, S.tyre); g.lathe([[rim, h], [0, h]], seg, cap); return; }
+    if (!lod) { g.lathe([[R, -h], [R, h], [rim, h]], seg, S.tyre, { crease: 120 }); g.lathe([[rim, h], [0, h]], seg, cap); return; }
     g.lathe([[R, -h], [R, h * 0.75], [R * 0.93, h], [rim, h * 0.95]], seg, S.tyre, { crease: 60 }); g.lathe([[rim, h * 0.95], [rim * 0.9, h * 0.55]], seg, cap); g.lathe([[rim * 0.9, h * 0.55], [0, h * 0.55]], 6, S.blackMatt);
     for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), b = rim * 0.2, e = rim * 0.14, r1 = rim * 0.93, y = h * 0.72; g.quad([-s * -b, y, c * -b], [-s * b, y, c * b], [c * r1 - s * e, y, s * r1 + c * e], [c * r1 + s * e, y, s * r1 - c * e], cap); }
   });
 }
+
+/** seams, handles, mirrors, wipers of a car body, all as slim geometry just above the skin */
+export function dress(g: Geo, c: CarShape, B: CarBody, doors: number[], handles: number[], o: { mirrorZ: number; paint?: Surf }) {
+  const seam = surf(0x101113, 0.8), paint = o.paint ?? surf(0xffffff, 0.3, 0, { paint: true }), black = surf(0x111214, 0.3), strip = (sd: number, z0: number, t0: number, z1: number, t1: number, w = 0.006) => { const dz = z1 - z0, dt = t1 - t0, vert = Math.abs(dt) > Math.abs(dz) * 0.3, k = vert ? 3 : 2; g.grid(k, 1, (u, v) => { const e = (v - 0.5) * 2 * w; return B.side(sd, z0 + dz * u + (vert ? e : 0), t0 + dt * u + (vert ? 0 : e / 0.7), 0.003); }, seam, { face: [sd, 0, 0] }); };
+  for (const sd of [1, -1]) {
+    for (const z of doors) strip(sd, z, 0.13, z, 1); if (doors.length > 1) strip(sd, doors[0], 0.13, doors[doors.length - 1], 0.13);
+    for (const z of handles) { const p = B.side(sd, z, 0.84, 0.012); g.box(0.022, 0.022, 0.15, paint, 0.008, [p[0], p[1], p[2]]); }
+    const m = B.side(sd, o.mirrorZ, 1); g.at(m[0] + sd * 0.1, m[1] + 0.075, m[2], () => { g.box(0.17, 0.125, 0.075, paint, 0.035); g.quad([-0.07, -0.045, 0.0385], [0.07, -0.045, 0.0385], [0.07, 0.045, 0.0385], [-0.07, 0.045, 0.0385], S.chrome); }); g.box(0.1, 0.03, 0.05, black, 0, [m[0] + sd * 0.01, m[1] + 0.03, m[2]]);
+  }
+  for (const [a0, a1] of [[-0.05, -0.72], [0.62, 0.02]]) { const p = B.screen(true, a0, 0.03, 0.012), q = B.screen(true, a1, 0.1, 0.012); g.tube([p, q], 0.007, 3, S.blackMatt); }
+}
+export function roofSign(g: Geo, y: number, z: number) { g.at(0, y, z, () => { g.pad(roundRect(-0.27, -0.0, 0.27, 0.13, [0.01, 0.01, 0.05, 0.05], 2), -0.065, 0.065, 0.02, surf(0xfff4d8, 0.4, 0, { lamp: Lamp.Sign }), { back: true }); g.box(0.6, 0.02, 0.18, S.blackMatt, 0.005, [0, 0.0, 0]); }); }
+export const ROOF_SIGN = { y: 0.066, z: 0.067, w: 0.46, h: 0.095 };

@@ -5,7 +5,7 @@
 .t3 .rib { position: absolute; left: 0; bottom: calc(var(--vh) * .8); display: flex; height: var(--rh); will-change: transform; }
 .t3 .rib svg { display: block; flex: none; height: 100%; }
 .t3 .rib.near svg { width: calc(var(--rh) * 3560 / 420); } .t3 .rib.far svg { width: calc(var(--rh) * 2800 / 420); }
-.t3 .rib.near { transform: translateX(calc(var(--rh) * -1.62)); } .t3 .rib.far { transform: translateX(calc(var(--rh) * -.3)); }
+.t3 .rib.near { transform: translateX(calc(var(--rh) * -1.8)); } .t3 .rib.far { transform: translateX(calc(var(--rh) * -.3)); }
 .t3 .via { position: absolute; inset: auto 0 0; height: var(--vh); background-size: calc(var(--vh) * 120 / 90) 100%; background-position: 0 0; }
 .t3 .train { position: absolute; bottom: calc(var(--vh) * .945); left: 7%; width: calc(var(--rh) * .66); transition: left 2.4s cubic-bezier(.5, 0, .2, 1); }
 .t3 .train svg { display: block; width: 100%; }
@@ -13,7 +13,7 @@
 .t3 .poster.run .rib.near { animation: t3-near 70s linear infinite; } .t3 .poster.run .rib.far { animation: t3-far 160s linear infinite; }
 .t3 .poster.run .via { animation: t3-via 1.7s linear infinite; }
 .t3 .poster.run .train { left: 36%; }
-@keyframes t3-near { from { transform: translateX(calc(var(--rh) * -1.62)); } to { transform: translateX(calc(var(--rh) * (-1.62 - 3560 / 420))); } }
+@keyframes t3-near { from { transform: translateX(calc(var(--rh) * -1.8)); } to { transform: translateX(calc(var(--rh) * (-1.8 - 3560 / 420))); } }
 @keyframes t3-far { from { transform: translateX(calc(var(--rh) * -.3)); } to { transform: translateX(calc(var(--rh) * (-.3 - 2800 / 420))); } }
 @keyframes t3-via { to { background-position: calc(var(--vh) * -120 / 90) 0; } }
 
@@ -25,13 +25,13 @@
 .t3 .land .mark { width: 42px; height: 42px; }
 .t3 .land .word { font-size: 33px; }
 
-.t3 .land-body { position: relative; z-index: 1; width: min(690px, 100%); padding: clamp(14px, 4.4cqh, 44px) calc(34px + var(--sr)) 0 calc(34px + var(--sl)); }
+.t3 .land-body { position: relative; z-index: 1; width: min(760px, 100%); padding: clamp(14px, 4.4cqh, 44px) calc(34px + var(--sr)) 0 calc(34px + var(--sl)); }
 .t3 .land h1 { font: 900 clamp(46px, 12.4cqh, 106px)/.86 var(--display); text-transform: uppercase; letter-spacing: -.005em; text-wrap: balance; }
 .t3 .land h1.small { font-size: clamp(38px, 9.4cqh, 78px); }
 .t3:is(:lang(ja), :lang(zh), :lang(ar)) .land h1 { font-size: clamp(34px, 8cqh, 64px); line-height: 1.15; font-weight: 800; }
 .t3 .land .lead { margin-top: 12px; max-width: 54ch; font-size: 16px; line-height: 1.42; font-weight: 500; text-wrap: pretty; }
-.t3 .combo { position: relative; margin-top: 16px; max-width: 560px; }
-.t3 .field { display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 18px; border-radius: 8px; background: var(--paper); color: var(--deep); }
+.t3 .combo { position: relative; display: flex; gap: 10px; margin-top: 16px; } .t3 .combo .btn { flex: none; min-height: 58px; } .t3 .combo .opts { inset-inline-end: 0; }
+.t3 .field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 18px; border-radius: 8px; background: var(--paper); color: var(--deep); }
 .t3 .field input { flex: 1; width: 100%; height: 100%; border: 0; background: none; font-size: 19px; font-weight: 550; color: var(--ink); }
 .t3 .field input::placeholder { color: #66717e; opacity: 1; }
 .t3 .field:focus-within { outline: 4px solid var(--coral); outline-offset: 0; }
@@ -41,7 +41,7 @@
 .t3 .land .btn.on-blue { background: var(--cobalt); }
 .t3 .land .btn.on-blue:hover { background: var(--paper); }
 /* luggage tags */
-.t3 .tags { display: flex; flex-wrap: wrap; gap: 8px 6px; margin-top: 14px; }
+.t3 .tags { display: flex; flex-wrap: wrap; gap: 8px 6px; margin-top: 12px; }
 .t3 .tag { position: relative; min-height: 38px; padding: 6px 14px 5px 30px; background: var(--paper); color: var(--deep); font: 750 19px/1.1 var(--display); clip-path: polygon(11px 0, 100% 0, 100% 100%, 11px 100%, 0 calc(100% - 11px), 0 11px); }
 .t3[dir='rtl'] .tag { padding: 6px 30px 5px 14px; clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 11px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%); }
 .t3 .tag::before { content: ''; position: absolute; inset-inline-start: 11px; top: calc(50% - 4.5px); width: 9px; height: 9px; border-radius: 50%; background: var(--cobalt); }
@@ -70,7 +70,7 @@
   .t3 .land-body { padding: clamp(10px, 3.4cqh, 34px) 18px 0; }
   .t3 .land h1 { font-size: clamp(42px, 15.6vw, 76px); } .t3 .land h1.small { font-size: clamp(36px, 12vw, 58px); }
   .t3 .land .lead { font-size: 15px; margin-top: 10px; }
-  .t3 .combo { margin-top: 14px; } .t3 .field { height: 54px; padding: 0 14px; } .t3 .field input { font-size: 17px; }
+  .t3 .combo { margin-top: 14px; flex-wrap: wrap; } .t3 .field { flex: 1 0 100%; } .t3 .combo .btn { flex: 1; min-height: 46px; } .t3 .combo .opts { inset-block-start: 60px; } .t3 .field { height: 54px; padding: 0 14px; } .t3 .field input { font-size: 17px; }
   .t3 .tags { flex-wrap: nowrap; overflow-x: auto; margin: 12px -18px 0; padding: 3px 18px; scrollbar-width: none; } .t3 .tag { flex: none; min-height: 44px; }
   .t3 .strip-sign { padding: 14px 12px; } .t3 .strip-sign li span { display: none; } .t3 .strip-sign li::before { margin-bottom: 0; } .t3 .strip-head { padding: 0 6px; }
   .t3 .rib.near { transform: translateX(calc(var(--rh) * -2.95)); }

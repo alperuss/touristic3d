@@ -76,9 +76,9 @@ export function weights(b: Body) {
   const flip = (w: Weights, left: boolean): Weights => (left ? w.map((v, i) => (i % 2 ? v : mirrorBone(v))) : w);
 
   /** shirt, trousers and neck: torso with a smooth hand-over to arms and thighs. `wide` = softer left/right split for hanging cloth */
-  const torso = (wide = 0.03): ((p: V3) => Weights) => (p) => {
-    const left = p[0] < 0, q: V3 = [Math.abs(p[0]), p[1], p[2]], out: Weights = [], r = add(q, b.shoulder, -1), t = dot(r, ARM_DIR), perp = Math.hypot(...add(r, ARM_DIR, -t));
-    const arm = ss(-0.05, 0.055, t) * (1 - ss(0.078, 0.125, perp)), leg = 1 - ss(b.hip[1] - 0.095, b.hip[1] + 0.05, q[1]);
+  const torso = (wide = 0.03, arms = 1): ((p: V3) => Weights) => (p) => {
+    const left = p[0] < 0, q: V3 = [Math.abs(p[0]), p[1], p[2]], out: Weights = [], r = add(q, b.shoulder, -1), t = dot(r, ARM_DIR), side = add(r, ARM_DIR, -t), under = dot(side, ARM_BACK), perp = Math.hypot(side[2], under < 0 ? under * 1.28 : under); // below the axis the chest begins sooner
+    const arm = ss(-0.05, 0.055, t) * (1 - ss(0.078, 0.125, perp)) * arms, leg = 1 - ss(b.hip[1] - 0.095, b.hip[1] + 0.05, q[1]);
     if (arm > 0) scale(flip(armChain(t, b.upperArm), left), arm, out);
     const rest = 1 - arm;
     if (leg > 0) {

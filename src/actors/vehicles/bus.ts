@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clamp, lerp, type Polyline3 } from '../../core/math';
 import { VEHICLES } from '../../contracts';
 import {
-  DoorLeaves, Geo, Lamp, Passengers, Pat, S, SignAtlas, VehicleMaterials, beamGeometry, blobGeometry, blobMaterial, curvature, densify, doorLeaves, figure, figureColors, frameHeading, inside, mirrorSpec, paintNextStop, paintPlate, placeRigid, plateSize, roundRect, setFrame, shade, surf, wheel,
+  DoorLeaves, Geo, Lamp, Passengers, Pat, RigidRig, S, SignAtlas, VehicleMaterials, beamGeometry, blobGeometry, blobMaterial, densify, doorLeaves, figure, figureColors, frameHeading, inside, mirrorSpec, paintNextStop, paintPlate, plateSize, roundRect, shade, surf, wheel,
   type PersonPlace, type Surf, type V2, type V3, type Vehicle, type VehicleOptions, type VehicleState,
 } from './base';
 
@@ -273,9 +273,8 @@ function farShell(g: Geo, P: Paint) {
 class Bus implements Vehicle {
   readonly kind = 'bus' as const; readonly spec; readonly group = new THREE.Group();
   private mats: VehicleMaterials; private body = new THREE.Group(); private near = new THREE.Group(); private far = new THREE.Group(); private lod = new THREE.LOD(); private geos: THREE.BufferGeometry[] = [];
-  private sign: SignAtlas; private doors: DoorLeaves; private people: Passengers; private wheels: THREE.InstancedMesh; private wheelPos: { x: number; z: number; steer: boolean; flip: boolean }[] = [];
-  private frame = new THREE.Matrix4(); private tilt = new THREE.Matrix4(); private full = new THREE.Matrix4(); private s = 0; private steer = 0; private roll = 0; private open = 0; private side: 1 | -1 = 1; private speed = 0; private pitch = 0; private pitchV = 0;
-  private info = { ref: '', headsign: '', next: '', color: '#1f4e9e', textColor: '#ffffff' }; private m = new THREE.Matrix4(); private e = new THREE.Euler();
+  private sign: SignAtlas; private doors: DoorLeaves; private people: Passengers; private wheels: THREE.InstancedMesh; private rig: RigidRig;
+  private info = { ref: '', headsign: '', next: '', color: '#1f4e9e', textColor: '#ffffff' };
   constructor(o: VehicleOptions) {
     this.spec = o.mirror ? mirrorSpec(SPEC) : SPEC; const liv = o.style.bus[Math.abs(o.seed) % o.style.bus.length], white = 0xefe9dc, mk = () => new Geo(o.mirror);
     this.mats = new VehicleMaterials({ accent: liv.accent, rear: liv.body, sweep: [2.75, 0.95, 0.3] }); const lp = (c: number | THREE.Color) => surf(c, 0.26, 0, { pat: Pat.Livery });
@@ -293,40 +292,32 @@ class Bus implements Vehicle {
     const mx = (p: PersonPlace): PersonPlace => (o.mirror ? { ...p, x: -p.x, heading: -p.heading } : p); this.people = new Passengers([...fit.seats, ...fit.stands].map(mx), this.mats, o.style.people);
     this.near.add(solid, glass, signs, this.doors.group, this.people.group);
     // wheels
-    const w = new Geo(); wheel(w, { r: WR, w: 0.27, rim: 0.295, style: 'truck', seg: 30 }); for (const s of [-1, 1]) { this.wheelPos.push({ x: s * 1.1, z: AXF, steer: true, flip: s < 0 }, { x: s * 1.1, z: AXR, steer: false, flip: s < 0 }); }
-    this.wheels = new THREE.InstancedMesh(this.keep(w.build()), this.mats.solid, this.wheelPos.length); this.wheels.castShadow = this.wheels.receiveShadow = true; this.wheels.frustumCulled = false; this.poseWheels();
+    const w = new Geo(); wheel(w, { r: WR, w: 0.27, rim: 0.295, style: 'truck', seg: 30 }); const at = [-1, 1].flatMap((s) => [{ x: s * 1.1, z: AXF, steer: true }, { x: s * 1.1, z: AXR, steer: false }]);
+    this.wheels = new THREE.InstancedMesh(this.keep(w.build()), this.mats.solid, at.length); this.wheels.castShadow = this.wheels.receiveShadow = true; this.wheels.frustumCulled = false;
     // far version, headlight pool
     const f = mk(); farShell(f, P); this.far.add(this.mesh(f, this.mats.solid)); const K2 = this.sign; K2.quad('front', [0, 2.4, front(1.0, 2.4)[2] - 0.05], 1.94, 0.3, 'front', { curve: 0.1 }); K2.quad('side', [half(2.3) + 0.012, 2.29, -3.165], 1.5, 0.232, 'right'); K2.quad('rear', [0, 2.3, rear(0, 2.3)[2] + 0.03], 0.62, 0.27, 'back'); this.far.add(new THREE.Mesh(this.keep(K2.build()), K.material));
-    const beam = new THREE.Mesh(this.keep(beamGeometry(5.9, 1.2, 13)), this.mats.beam); beam.renderOrder = 1; const blob = new THREE.Mesh(this.keep(blobGeometry(2.55, 12)), (this.blobMat = blobMaterial())); const nearAll = new THREE.Group(); this.body.add(this.near); this.body.matrixAutoUpdate = false; nearAll.add(this.body, this.wheels); this.lod.addLevel(nearAll, 0); this.lod.addLevel(this.far, 85, 0.05); this.group.add(this.lod, blob, beam); this.group.matrixAutoUpdate = false;
-    this.info.color = o.color; this.info.textColor = o.textColor; this.setSigns('', '', o.color, o.textColor); this.setPassengers(o.seed, 0.5); this.compose();
+    const beam = new THREE.Mesh(this.keep(beamGeometry(5.9, 1.2, 13)), this.mats.beam); beam.renderOrder = 1; const blob = new THREE.Mesh(this.keep(blobGeometry(2.55, 12)), (this.blobMat = blobMaterial())); const nearAll = new THREE.Group(); this.body.add(this.near); nearAll.add(this.body, this.wheels); this.lod.addLevel(nearAll, 0); this.lod.addLevel(this.far, 85, 0.05); this.group.add(this.lod, blob, beam); this.rig = new RigidRig({ zA: AXF, zB: AXR, R: WR, group: this.group, body: this.body, wheels: this.wheels, at });
+    this.info.color = o.color; this.info.textColor = o.textColor; this.setSigns('', '', o.color, o.textColor); this.setPassengers(o.seed, 0.5);
     this.triangles = { near: g.triangles + gl.triangles + w.triangles * 4 + (ls.index!.count + lg.index!.count) / 3 * 6, far: f.triangles };
   }
   /** for tests: triangles without passengers */
   readonly triangles: { near: number; far: number };
   private keep(g: THREE.BufferGeometry) { this.geos.push(g); return g; }
   private mesh(g: Geo, m: THREE.Material) { const q = new THREE.Mesh(this.keep(g.build()), m); q.castShadow = q.receiveShadow = true; return q; }
-  private compose() {
-    // kneeling at the stop, pitch from braking, roll in bends: body only, wheels stay on the road
-    const kneel = this.open * 0.022 * this.side; this.tilt.makeRotationFromEuler(this.e.set(-this.pitch, 0, -(this.roll + kneel))); this.tilt.elements[13] = -this.open * 0.028; this.body.matrix.copy(this.tilt); this.body.matrixWorldNeedsUpdate = true; this.full.multiplyMatrices(this.frame, this.tilt);
-  }
-  private poseWheels() { const spin = -this.s / WR; this.wheelPos.forEach((w, i) => { this.m.makeRotationFromEuler(this.e.set(w.flip ? -spin : spin, (w.steer ? -this.steer : 0) + (w.flip ? Math.PI : 0), 0, 'YXZ')).setPosition(w.x, WR, w.z); this.wheels.setMatrixAt(i, this.m); }); this.wheels.instanceMatrix.needsUpdate = true; }
-  place(path: Polyline3, s: number) {
-    placeRigid(path, s, AXF, AXR, this.frame); this.s = s; const k = curvature(path, s - AXF, 5); this.steer = clamp(Math.atan(k * (AXR - AXF)), -0.75, 0.75); this.roll = clamp(-curvature(path, s, 12) * this.speed * this.speed * 0.006, -0.03, 0.03);
-    setFrame(this.group, this.frame); this.poseWheels(); this.compose();
-  }
-  setDoors(open: number, side: 1 | -1) { this.open = clamp(open, 0, 1); this.side = side; this.doors.set(this.open, side); this.mats.lamps.doors = this.open; this.compose(); }
+  place(path: Polyline3, s: number) { this.rig.place(path, s); }
+  setDoors(open: number, side: 1 | -1) { open = clamp(open, 0, 1); this.rig.side = side; this.rig.kneel = open * 0.028; this.doors.set(open, side); this.mats.lamps.doors = open; this.rig.compose(); }
   setSigns(ref: string, headsign: string, color: string, textColor: string) { Object.assign(this.info, { ref, headsign, color, textColor }); this.sign.ledText('front', ref, headsign); this.sign.ledText('side', ref, headsign); this.sign.ledText('rear', ref, ''); this.tft(); }
   private tft() { paintNextStop(this.sign, 'tft', { ref: this.info.ref, headsign: this.info.headsign, next: this.info.next, color: this.info.color, textColor: this.info.textColor, stop: this.mats.lamps.stop }); }
   setNextStop(name: string) { if (name === this.info.next) return; this.info.next = name; this.tft(); }
   /** lights the STOP lamps and the sign on the screens */
   setStopRequested(on: boolean) { if (on === this.mats.lamps.stop) return; this.mats.lamps.stop = on; this.tft(); }
-  setState(o: VehicleState) { const L = this.mats.lamps; if (o.braking !== undefined) L.braking = o.braking; if (o.indicator !== undefined) L.indicator = o.indicator; if (o.night !== undefined) L.night = o.night; if (o.speed !== undefined) this.speed = o.speed; if (o.interior !== undefined) { for (const l of this.lod.levels) if (l.object === this.far) l.distance = o.interior ? 1e6 : 85; } }
+  setState(o: VehicleState) { const L = this.mats.lamps; if (o.braking !== undefined) L.braking = o.braking; if (o.indicator !== undefined) L.indicator = o.indicator; if (o.night !== undefined) L.night = o.night; if (o.speed !== undefined) this.rig.speed = o.speed; if (o.interior !== undefined) { for (const l of this.lod.levels) if (l.object === this.far) l.distance = o.interior ? 1e6 : 85; } }
   setPassengers(seed: number, load: number) { this.people.set(seed, load); }
-  toWorld(l: V3, out: THREE.Vector3) { return out.set(l[0], l[1], l[2]).applyMatrix4(this.full); }
-  headingAt() { return frameHeading(this.full); }
-  private lastSpeed = 0; private blobMat: THREE.Material;
+  toWorld(l: V3, out: THREE.Vector3) { return out.set(l[0], l[1], l[2]).applyMatrix4(this.rig.full); }
+  headingAt() { return frameHeading(this.rig.full); }
+  private blobMat: THREE.Material;
   update(dt: number, time: number) {
-    if (dt > 0) { const a = clamp((this.speed - this.lastSpeed) / dt, -3, 3); this.lastSpeed = this.speed; const h = Math.min(dt, 0.05); this.pitchV += ((a * 0.005 - this.pitch) * 30 - this.pitchV * 7) * h; this.pitch = clamp(this.pitch + this.pitchV * h, -0.03, 0.03); this.compose(); }
+    this.rig.update(dt);
     this.mats.updateLamps(time); this.sign.update(time);
   }
   dispose() { this.group.removeFromParent(); for (const g of this.geos) g.dispose(); this.doors.dispose(); this.people.dispose(); this.wheels.dispose(); this.sign.dispose(); this.mats.dispose(); this.blobMat.dispose(); }

@@ -49,10 +49,10 @@ export function travellerMaterial(b: Body, c: Look): THREE.MeshStandardMaterial 
             vec2 e = ( vec2( ax, P.y ) - uEye.xy - vec2( 0.0, 0.0075 ) ) / vec2( 0.019, 0.0055 ); c *= 1.0 - 0.2 * exp( -dot( e, e ) );
           }
         } else if( id == ${M.Eye} ){
-          vec3 q = normalize( P - vec3( s * uEye.x, uEye.yz ) ); float a = acos( clamp( -q.z, -1.0, 1.0 ) ), an = atan( q.y, q.x ); vec3 scl = vec3( 0.86, 0.83, 0.79 ) * mix( 1.0, 0.8, smoothstep( 0.5, 1.1, a ) );
-          vec3 ir = uIris * ( 0.65 + 0.75 * smoothstep( 0.2, 0.46, a ) ) * ( 0.86 + 0.28 * tn( vec3( an * 9.0, a * 5.0, 3.0 ) ) ) * ( 1.0 + 0.5 * smoothstep( 0.2, -0.45, q.y ) );
-          ir = mix( ir, uIris * 0.18, smoothstep( 0.47, 0.56, a ) ); c = mix( scl, ir, fill( 0.56 - a ) ); c = mix( c, vec3( 0.008 ), fill( 0.23 - a ) );
-          c *= mix( 1.0, 0.5, smoothstep( 0.12, 0.42, q.y ) ); float hl = length( ( q.xy - vec2( -0.17, 0.2 ) ) / vec2( 1.0, 1.15 ) ); tGlow = vec3( 0.75 ) * fill( 0.062 - hl ) * ( 1.0 - gEnv.y * 0.6 ); tRough = 0.12;
+          vec3 q = normalize( P - vec3( s * uEye.x, uEye.yz ) ); float a = acos( clamp( -q.z, -1.0, 1.0 ) ), an = atan( q.y, q.x ); vec3 scl = vec3( 0.66, 0.63, 0.6 ) * mix( 1.0, 0.72, smoothstep( 0.55, 1.1, a ) );
+          vec3 ir = uIris * ( 0.65 + 0.75 * smoothstep( 0.22, 0.52, a ) ) * ( 0.86 + 0.28 * tn( vec3( an * 9.0, a * 5.0, 3.0 ) ) ) * ( 1.0 + 0.5 * smoothstep( 0.2, -0.45, q.y ) );
+          ir = mix( ir, uIris * 0.18, smoothstep( 0.52, 0.63, a ) ); c = mix( scl, ir, fill( 0.63 - a ) ); c = mix( c, vec3( 0.008 ), fill( 0.27 - a ) );
+          c *= mix( 1.0, 0.5, smoothstep( 0.08, 0.38, q.y ) ); float hl = length( ( q.xy - vec2( -0.17, 0.2 ) ) / vec2( 1.0, 1.15 ) ); tGlow = vec3( 0.75 ) * fill( 0.062 - hl ) * ( 1.0 - gEnv.y * 0.6 ); tRough = 0.12;
         } else if( id == ${M.Linen} ){
           tRough = 0.9; tFuzz = 1.0; float u = P.x + P.z, slub = tn( vec3( u * 70.0, P.y * 1300.0, 1.0 ) ) * 0.5 + tn( vec3( u * 1300.0, P.y * 70.0, 2.0 ) ) * 0.5;
           c *= 1.0 + ( slub - 0.5 ) * 0.2 * fine; tBump = 0.0008 * tn( vec3( P.x * 46.0 + P.y * 20.0, P.y * 58.0, P.z * 46.0 ) ) + fine * 0.00012 * slub;

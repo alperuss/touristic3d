@@ -34,6 +34,8 @@ export class I18n {
   n = (k: PluralKey, n: number, p?: Params): string => { const f: Plural = this.d[k]; return fill(f[this.plural.select(n)] ?? f.other, { n: this.num(n), ...p }); };
   private fmt(key: string, o: Intl.NumberFormatOptions) { let f = this.nf.get(key); if (!f) this.nf.set(key, f = new Intl.NumberFormat(this.locale, o)); return f; }
   num(v: number, digits = 0) { return this.fmt(`d${digits}`, { maximumFractionDigits: digits }).format(v); }
+  /** 0.58 -> 58%, %58, 58 % */
+  percent(v: number) { return this.fmt('pct', { style: 'percent', maximumFractionDigits: 0 }).format(v); }
   /** walking distances: 40 m, 450 m, 1.2 km */
   dist(m: number) {
     if (m < 995) { const r = m < 20 ? Math.round(m) : m < 100 ? Math.round(m / 5) * 5 : Math.round(m / 10) * 10; return this.fmt('m', { style: 'unit', unit: 'meter', unitDisplay: 'short', maximumFractionDigits: 0 }).format(r); }
@@ -50,7 +52,7 @@ export class I18n {
   clock(sec: number) { const s = Math.max(0, Math.floor(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`; }
   hour(h: number) { const m = Math.round(((h % 24) + 24) % 24 * 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
   country(code: string) { if (!code) return ''; try { return this.region?.of(code) ?? code; } catch { return code; } }
-  coords(lat: number, lon: number) { return `${this.num(Math.abs(lat), 2)}° ${this.t(lat < 0 ? 'south' : 'north')}  ${this.num(Math.abs(lon), 2)}° ${this.t(lon < 0 ? 'west' : 'east')}`; }
+  coords(lat: number, lon: number) { const half = (v: number, k: TextKey) => `\u2066${this.num(Math.abs(v), 2)}° ${this.t(k)}\u2069`; /* isolated, or Arabic letters swap the numbers */ return `${half(lat, lat < 0 ? 'south' : 'north')}  ${half(lon, lon < 0 ? 'west' : 'east')}`; }
 }
 
 /** Lower case, no accents, Turkish dotless i and friends flattened: "Sultanahmet Camii" == "sultanahmet camıı". */

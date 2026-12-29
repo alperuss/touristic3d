@@ -18,11 +18,11 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Attrs |
   if (tag === 'button') (e as HTMLButtonElement).type = 'button';
   if (typeof attrs === 'string') e.className = attrs;
   else if (attrs) for (const [k, v] of Object.entries(attrs)) {
-    if (v === null || v === undefined || v === false) continue;
+    if (v === null || v === undefined || (v === false && !k.startsWith('aria-'))) continue;
     if (k === 'a') e.dataset.a = String(v);
     else if (k === 'p') payload.set(e, v);
     else if (k === 'style') e.style.cssText = String(v);
-    else e.setAttribute(k, v === true ? '' : String(v));
+    else e.setAttribute(k, v === true && !k.startsWith('aria-') ? '' : String(v));
   }
   put(e, kids); return e;
 }

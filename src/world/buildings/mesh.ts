@@ -25,7 +25,7 @@ export const enum K { Paint, Stone, Iron, Louvre, Fabric, Rail, Sign, Glass, AcF
 export const SQ = 0.004;
 /** Unit solids: x -0.5..0.5, y 0..1, z 0..1 (z = away from the wall), scaled by size, pitched about local x, turned to the wall. */
 export class Kit {
-  pos = new Float32Array(3 * 1024); rot = new Int16Array(4 * 1024); size = new Uint16Array(4 * 1024); col = new Uint8Array(4 * 1024); n = 0; /** instances that matter from afar come first after sort() */ major = 0; rank = new Uint8Array(1024);
+  pos = new Float32Array(3 * 1024); rot = new Int16Array(4 * 1024); size = new Uint16Array(4 * 1024); col = new Uint8Array(4 * 1024); n = 0; rank = new Uint8Array(1024);
   /** (tx,tz) = local x axis (to the right seen from outside), outward = local z */
   add(rank: 0 | 1, x: number, y: number, z: number, tx: number, tz: number, w: number, h: number, d: number, kind: K, rgb: number, param = 0, pitch = 0) {
     if (w < 0.004 || h < 0.004 || d < 0.004) return; const i = this.n++;
@@ -34,14 +34,19 @@ export class Kit {
     this.size[i * 4] = Math.min(65535, Math.round(w / SQ)); this.size[i * 4 + 1] = Math.min(65535, Math.round(h / SQ)); this.size[i * 4 + 2] = Math.min(65535, Math.round(d / SQ)); this.size[i * 4 + 3] = kind;
     this.col[i * 4] = rgb >> 16; this.col[i * 4 + 1] = (rgb >> 8) & 255; this.col[i * 4 + 2] = rgb & 255; this.col[i * 4 + 3] = param; this.rank[i] = rank;
   }
-  done() {
-    const o = { pos: new Float32Array(this.n * 3), rot: new Int16Array(this.n * 4), size: new Uint16Array(this.n * 4), col: new Uint8Array(this.n * 4), n: this.n, major: 0 }; let k = 0;
-    for (let r = 0; r < 2; r++) { for (let i = 0; i < this.n; i++) if (this.rank[i] === r) { o.pos.set(this.pos.subarray(i * 3, i * 3 + 3), k * 3); o.rot.set(this.rot.subarray(i * 4, i * 4 + 4), k * 4); o.size.set(this.size.subarray(i * 4, i * 4 + 4), k * 4); o.col.set(this.col.subarray(i * 4, i * 4 + 4), k * 4); k++; } if (!r) o.major = k; }
-    return o;
+  /** sorted by 40 m chunk, important parts first inside each chunk */
+  done(): KitData {
+    const n = this.n, C = 40, key = new Float64Array(n), ord = new Uint32Array(n); for (let i = 0; i < n; i++) { key[i] = ((Math.floor(this.pos[i * 3] / C) + 512) * 1024 + Math.floor(this.pos[i * 3 + 2] / C) + 512) * 2 + this.rank[i]; ord[i] = i; }
+    ord.sort((a, b) => key[a] - key[b]); const o: KitData = { n, pos: new Float32Array(n * 3), rot: new Int16Array(n * 4), size: new Uint16Array(n * 4), col: new Uint8Array(n * 4), chunk: new Float32Array(0) }, ch: number[] = [];
+    let cur = -1, major = 0, x0 = 0, x1 = 0, z0 = 0, z1 = 0, start = 0; const close = (end: number) => { if (cur >= 0) ch.push(start, start + major, end, x0, x1, z0, z1); };
+    for (let k = 0; k < n; k++) { const i = ord[k], c = Math.floor(key[i] / 2), x = this.pos[i * 3], z = this.pos[i * 3 + 2]; if (c !== cur) { close(k); cur = c; start = k; major = 0; x0 = x1 = x; z0 = z1 = z; } if (!this.rank[i]) major++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+      o.pos.set(this.pos.subarray(i * 3, i * 3 + 3), k * 3); o.rot.set(this.rot.subarray(i * 4, i * 4 + 4), k * 4); o.size.set(this.size.subarray(i * 4, i * 4 + 4), k * 4); o.col.set(this.col.subarray(i * 4, i * 4 + 4), k * 4); }
+    close(n); o.chunk = new Float32Array(ch); return o;
   }
 }
+/** chunk = [start, end of important parts, end, x0, x1, z0, z1] * chunks */
+export interface KitData { n: number; pos: Float32Array<ArrayBuffer>; rot: Int16Array<ArrayBuffer>; size: Uint16Array<ArrayBuffer>; col: Uint8Array<ArrayBuffer>; chunk: Float32Array<ArrayBuffer> }
 export interface ShellData { pos: Float32Array<ArrayBuffer>; nor: Int8Array<ArrayBuffer>; uv: Int16Array<ArrayBuffer>; dat: Uint32Array<ArrayBuffer>; idx: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer> }
-export type KitData = ReturnType<Kit['done']>;
 
 /** bakes a box into a shell (far lods have no instanced parts); bottom face omitted */
 export function bakeBox(s: Shell, x: number, y: number, z: number, tx: number, tz: number, w: number, h: number, d: number) {

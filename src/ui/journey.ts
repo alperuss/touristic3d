@@ -15,7 +15,7 @@ import { tipFor, type Tip } from './tips';
 export const SPEEDS = [0.5, 1, 2, 4, 8];
 export const CAMERAS: [CameraMode, TextKey][] = [['tps', 'camTps'], ['fps', 'camFps'], ['bird', 'camBird'], ['cinema', 'camCinema'], ['free', 'camFree']];
 const TIP_MIN = 4000, TIP_MAX = 11000, TEXT_EVERY = 100;
-const speedText = (v: number) => `${v}×`;
+const speedText = (c: Ctx, v: number) => `${c.i.num(v, 1)}×`;
 
 /** time <-> place on the track. Short legs get a minimum width, so the scale is linear per leg only. */
 class Scale {
@@ -58,11 +58,11 @@ export class Journey {
     this.track = h('div', 'segs'); this.veil = h('i', 'veil'); this.head = h('i', 'playhead');
     this.scrub = h('div', { class: 'scrub', role: 'slider', tabindex: 0, dir: 'ltr', 'aria-label': i.t('timeline'), 'aria-valuemin': 0 }, this.track, this.veil, this.head);
     this.scrub.addEventListener('pointerdown', (e) => this.dragStart(e)); this.scrub.addEventListener('pointermove', (e) => this.dragMove(e)); for (const n of ['pointerup', 'pointercancel'] as const) this.scrub.addEventListener(n, () => this.dragEnd());
-    this.playBtn = b('toggle', this.playing ? 'pause' : 'play', '', undefined, 'sq big'); this.speedBtn = h('button', { class: 'sq txt narrow', a: 'pop', p: 'speed', dir: 'ltr' }); this.camBtn = b('pop', camIcon(this.camera), i.t('camera'), 'cam', 'sq narrow'); this.hourBtn = b('pop', 'sun', i.t('dayTime'), 'more', 'sq narrow hourb');
+    this.playBtn = b('toggle', this.playing ? 'pause' : 'play', '', undefined, 'sq big'); this.speedBtn = h('button', { class: 'sq txt narrow', a: 'pop', p: 'speed', dir: 'ltr' }); this.camBtn = b('pop', camIcon(this.camera), i.t('camera'), 'cam', 'sq narrow camb'); this.hourBtn = b('pop', 'sun', i.t('dayTime'), 'more', 'sq narrow hourb');
     const a = h('span', 't-a'), z = h('span', 't-b'), ab = h('span', { class: 't-ab', dir: 'ltr' }); this.times = [a, z, ab];
     fillEl(this.deck, h('div', { class: 'row-scrub', dir: 'ltr' }, a, this.scrub, z),
       h('div', 'row-ctl', h('div', { class: 'grp', dir: 'ltr' }, b('prevLeg', 'prev', i.t('prevLeg')), this.playBtn, b('nextLeg', 'next', i.t('nextLeg'))), ab,
-        h('div', { class: 'seg wide-only', role: 'group', 'aria-label': i.t('speed'), dir: 'ltr' }, SPEEDS.map((v) => h('button', { a: 'speed', p: v, 'data-speed': v, 'aria-pressed': v === this.speed }, speedText(v)))), h('span', 'grow'),
+        h('div', { class: 'seg wide-only', role: 'group', 'aria-label': i.t('speed'), dir: 'ltr' }, SPEEDS.map((v) => h('button', { a: 'speed', p: v, 'data-speed': v, 'aria-pressed': v === this.speed }, speedText(this.c, v)))), h('span', 'grow'),
         h('div', { class: 'seg cams mid-up', role: 'group', 'aria-label': i.t('camera') }, CAMERAS.map(([m, k]) => h('button', { a: 'camera', p: m, 'data-cam': m, 'aria-pressed': m === this.camera, 'aria-label': i.t(k), title: i.t(k) }, icon(camIcon(m), 20), h('span', null, i.t(k))))),
         this.speedBtn, this.camBtn, h('div', 'wide-only hourbox', hourSlider(this.c)), this.hourBtn,
         h('button', { class: 'sq mid-up', a: 'mute', 'data-mute': '' }, icon('soundOn', 22)), h('button', { class: 'sq mid-up', a: 'settings', 'aria-label': i.t('settings'), title: i.t('settings') }, icon('settings', 22))),
@@ -74,7 +74,7 @@ export class Journey {
     const { i } = this.c; swapIcon(this.playBtn.querySelector('svg')!, this.playing ? 'pause' : 'play'); for (const k of ['aria-label', 'title']) setAttr(this.playBtn, k, i.t(this.playing ? 'pause' : 'play'));
     for (const e of this.deck.querySelectorAll<HTMLElement>('[data-speed]')) setAttr(e, 'aria-pressed', String(Number(e.dataset.speed) === this.speed));
     for (const e of this.deck.querySelectorAll<HTMLElement>('[data-cam]')) setAttr(e, 'aria-pressed', String(e.dataset.cam === this.camera));
-    setText(this.speedBtn, speedText(this.speed)); setAttr(this.speedBtn, 'aria-label', `${i.t('speed')} ${speedText(this.speed)}`); swapIcon(this.camBtn.querySelector('svg')!, camIcon(this.camera));
+    setText(this.speedBtn, speedText(this.c, this.speed)); setAttr(this.speedBtn, 'aria-label', `${i.t('speed')} ${speedText(this.c, this.speed)}`); swapIcon(this.camBtn.querySelector('svg')!, camIcon(this.camera));
     this.mute(this.c.s.muted); this.hour(this.c.s.hour);
   }
   mute(m: boolean) { for (const e of this.el.querySelectorAll<HTMLElement>('[data-mute]')) { swapIcon(e.querySelector('svg')!, m ? 'soundOff' : 'soundOn'); const t = this.c.i.t(m ? 'soundOff' : 'soundOn'); setAttr(e, 'aria-label', t); setAttr(e, 'title', t); const s = e.querySelector('span'); if (s) setText(s, t); } }
@@ -84,7 +84,7 @@ export class Journey {
   openPop(k: typeof this.pop) {
     this.pop = k; const box = this.deck.querySelector<HTMLElement>('.pop')!, { i } = this.c; box.hidden = !k; box.dataset.k = k ?? ''; for (const e of [this.speedBtn, this.camBtn, this.hourBtn]) setAttr(e, 'aria-expanded', 'false');
     if (!k) { fillEl(box); return; } setAttr(k === 'cam' ? this.camBtn : k === 'speed' ? this.speedBtn : this.hourBtn, 'aria-expanded', 'true');
-    if (k === 'speed') fillEl(box, h('p', null, i.t('speed')), h('div', { class: 'seg', dir: 'ltr' }, SPEEDS.map((v) => h('button', { a: 'speed', p: v, 'data-speed': v, 'aria-pressed': v === this.speed }, speedText(v)))));
+    if (k === 'speed') fillEl(box, h('p', null, i.t('speed')), h('div', { class: 'seg', dir: 'ltr' }, SPEEDS.map((v) => h('button', { a: 'speed', p: v, 'data-speed': v, 'aria-pressed': v === this.speed }, speedText(this.c, v)))));
     else if (k === 'cam') fillEl(box, h('p', null, i.t('camera')), h('div', 'menu', CAMERAS.map(([m, t]) => h('button', { a: 'camera', p: m, 'data-cam': m, 'aria-pressed': m === this.camera }, icon(camIcon(m), 22), i.t(t)))));
     else { fillEl(box, h('p', null, i.t('dayTime')), hourSlider(this.c), h('div', 'menu', h('button', { a: 'mute', 'data-mute': '' }, icon('soundOn', 22), h('span', null, '')), h('button', { a: 'settings' }, icon('settings', 22), i.t('settings')))); this.mute(this.c.s.muted); syncHour(box, this.c, this.c.s.hour); }
   }
@@ -152,7 +152,7 @@ export class Journey {
     return pat.stops.slice(Math.max(0, l.toIdx - Math.max(0, Math.ceil(f.remain) - 1)), l.toIdx + 1).map((s, k, all) => ({ name: stopName(this.c, s), last: k === all.length - 1 }));
   }
   private drawNext(p: Playback) {
-    const up = this.upcoming(p), key = up.length ? `${p.frame.leg}|${up.map((u) => u.name).join('|')}` : ''; if (key === this.nextKey) return; this.nextKey = key; this.next.hidden = !up.length; if (!up.length) { fillEl(this.next); return; }
+    const up = this.upcoming(p), key = up.length ? `${p.frame.leg}|${up.map((u) => u.name).join('|')}` : ''; this.next.hidden = !up.length; if (key === this.nextKey) return; this.nextKey = key; if (!up.length) { fillEl(this.next); return; }
     const l = p.route.legs[p.frame.leg], q = paint(lineOf(this.c, l.line), l.mode), show = up.length > 4 ? [...up.slice(0, 2), null, up[up.length - 1]] : up; this.next.style.setProperty('--line', q.bg);
     fillEl(this.next, h('span', 'nx-h', this.c.i.t(up.length === 1 ? 'yourStop' : 'nextStop')), h('ol', { 'data-n': show.length }, show.map((u) => (u ? h('li', { class: u.last ? 'last' : null }, h('i'), h('span', { dir: 'auto' }, u.name)) : h('li', 'gap', h('i'), h('span', null, `+${up.length - 3}`))))));
   }

@@ -99,7 +99,7 @@ export async function buildDem(src: TileSource, frame: Frame, key: number, sea: 
     const a = blur(ww, S, sig * 1.6), b = blur(wv, S, sig * 1.6);
     const mask = new Uint8Array(S * S); for (let i = 0; i < S * S; i++) { W[i] = b[i] / a[i]; mask[i] = wet[i] === 1 ? 1 : 0; }
     const { d, near: nw } = distance(mask, S);
-    for (let i = 0; i < S * S; i++) { const lvl = W[nw[i] < 0 ? i : nw[i]], k = Math.min(1, (d[i] * sx) / 30); L[i] = Math.max(L[i], lvl + 0.55 + 0 * k); if (k < 1 && L[i] > lvl + 3) L[i] = lvl + 3 + (L[i] - lvl - 3) * (0.35 + 0.65 * k); }
+    for (let i = 0; i < S * S; i++) { const lvl = W[nw[i] < 0 ? i : nw[i]], k = Math.min(1, (d[i] * sx) / 30); L[i] = Math.max(L[i], lvl + 0.55 - Math.max(0, d[i] * sx - 12) * 0.35 /* banks only: a pool on a hill must not lift the valley */); if (k < 1 && L[i] > lvl + 3) L[i] = lvl + 3 + (L[i] - lvl - 3) * (0.35 + 0.65 * k); }
   }
   if (anySea) {
     const mask = new Uint8Array(S * S); for (let i = 0; i < S * S; i++) { mask[i] = wet[i] === 2 ? 1 : 0; if (mask[i]) W[i] = 0; }

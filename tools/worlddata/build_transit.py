@@ -3,7 +3,7 @@
 Input : relations.osm.pbf (all OSM relations), stops.parquet (fetch_stops.py), division.parquet (fetch_places.py),
         optional water.parquet (this script, stage "water": ferry ways from the Overture segments)
 Usage : python build_transit.py WORK RELATIONS STOPS DIVISIONS OUT [stage ...]
-        stages in order: relations stops cities water lines pack   (default: all; every stage caches its result in WORK)
+        stages in order: relations stops cities water rail lines group pack   (default: all; every stage caches its result in WORK)
 
 Data (c) OpenStreetMap contributors, ODbL. The binary layout is documented at encode() and read by src/geo/transit.ts.
 """
@@ -117,6 +117,21 @@ def stage_water(work):
     pq.write_table(r, f"{work}/water.parquet", compression="zstd"); log("water", r.num_rows)
 
 
+def stage_rail(work):
+    """Metro-like tracks and every rail tunnel, to know which stations are underground (like stage water about 10 minutes)."""
+    import pyarrow as pa, pyarrow.compute as pc, pyarrow.parquet as pq
+    from overture import scan
+
+    def keep(a):
+        ok = np.isin(a["class"].fill_null("").to_numpy(zero_copy_only=False).astype(str), ("subway", "light_rail", "monorail")) & pc.equal(a["subtype"], "rail").fill_null(False).to_numpy(zero_copy_only=False)
+        rail = np.flatnonzero(pc.and_(pc.equal(a["subtype"], "rail"), pc.is_valid(a["rail_flags"])).to_numpy(zero_copy_only=False))
+        for i, v in zip(rail.tolist(), a["rail_flags"].take(pa.array(rail)).to_pylist() if len(rail) else ()):
+            if any("is_tunnel" in (f["values"] or ()) for f in v or ()): ok[i] = True
+        return pa.array(ok)
+    r = scan("transportation", "segment", ["subtype", "class", "rail_flags"], keep, ["geometry"], workers=8)
+    pq.write_table(r, f"{work}/rail.parquet", compression="zstd"); log("rail", r.num_rows)
+
+
 # ---------------------------------------------------------------- lines
 LEFT = set("AG AU BB BD BM BN BS BT BW CK CY DM FJ FK GB GD GG GY HK ID IE IM IN JE JM JP KE KI KN KY LC LK LS MO MS MT MU MV MW MY MZ NA NF NP NR NU NZ PG PK PN SB SC SG SH SR SZ TC TH TK TL TO TT TV TZ UG VC VG VI WS ZA ZM ZW".split())
 NIGHT_N = set("GB FR DE AT ES HK CH NL BE DK SE FI PL IT PT GR NO LU IE HR SI SK EE LV LT AD".split())       # countries where bus "N12" means night bus
@@ -127,6 +142,10 @@ ARROW = re.compile(r"\s*(?:→|⇒|➔|➡️?|⇨|=>|->|-->|–>|⇄|⇔|↔|<=
 LONG_TRAIN = re.compile(r"\b(?:ICE?|ECE?|TGV|AVE|Amtrak|Nightjet|NJ|EN|Eurostar|Thalys|Intercity|InterCity|Intercités|Frecci\w*|Italo|Ouigo|Inlandsbanan|Railjet|RJX?|FlixTrain|Shinkansen|KTX|Express Mail|Rajdhani|Shatabdi|"
                         r"Vande Bharat|Talgo|Alvia|Euromed|Sapsan|Сапсан|Ласточка|скорый|пассажирский поезд|Поезд|新幹線|高铁|特急|Limited Express|VIA Rail|EuroNight|Alfa Pendular|SuperCity|Pendolino|Snälltåget)\b|新幹線|高铁|特急", re.I)
 NO_NAME = re.compile(r"^(?:(?:gleis|track|platform|voie|binario|spor|spår|vía|via|perron|peron|nástupiště|kolej|bahnsteig|steig|quai|andén|plataforma|путь|платформа|peronu?)?\s*[\dA-Za-z]{0,2}(?:\s*[-/&;,+]\s*\d*\w?)*|\d+番線.*|\d+\s*站台|\d+番のりば.*)$", re.I)
+
+
+TRACK = re.compile(r"[\s,;:/(\u2013-]*\b(?:voies?|gleis|tracks?|platforms?|binari[oi]|v[ií]as?|peron|spoor|bahnsteig|perron|nástupiště|kolej|andén|путь|платформа)\s*\d+\w?(?:\s*(?:[-/&;,+]|et|und|and|y|e|и)\s*\d+\w?)*\s*\)?$", re.I)
+FUNI_NAME = re.compile(r"f[uü]ni[ck][uü]l|\bt[üu]nel\b|standseilbahn|фуникул|фунікул|ケーブルカー|\bincline\b|cliff (?:lift|railway)", re.I)
 
 
 def norm(s):
@@ -210,6 +229,20 @@ def reorder(px, py, start):
     return o, sum(d[a, b] for a, b in zip(o, o[1:]))
 
 
+def displaced(x, y, least, share, slack):
+    """Mappers append forgotten stops to the end of a relation. Moves a stop whose detour vanishes elsewhere in the list; None = nothing to do."""
+    o = list(range(len(x))); moved = False
+    for _ in range(5):
+        px, py = x[o], y[o]; st = np.hypot(np.diff(px), np.diff(py)); T = max(least, share * st.sum()); g = np.append(st, 0) + np.insert(st, 0, 0); g[1:-1] -= np.hypot(px[2:] - px[:-2], py[2:] - py[:-2]); hit = None
+        for j in np.argsort(-g)[:4].tolist():
+            if g[j] < T: break
+            k = np.delete(np.arange(len(o)), j); qx, qy = px[k], py[k]; e = np.hypot(qx - px[j], qy - py[j]); c = np.concatenate([[e[0]], e[1:] + e[:-1] - np.hypot(np.diff(qx), np.diff(qy)), [e[-1]]]); i = int(np.argmin(c))
+            if g[j] - c[i] > T and c[i] < slack * g[j] and i != j: hit = (j, i); break
+        if not hit: break
+        v = o.pop(hit[0]); o.insert(hit[1], v); moved = True
+    return o if moved else None
+
+
 def ferry_ways(work):
     """way id -> [(end0, end1, metres, name)] of its segments"""
     import pyarrow.compute as pc, pyarrow.parquet as pq, shapely
@@ -287,6 +320,19 @@ def stage_lines(work):
             return d < D0 or d < D1 and (names[u] == names[v] or not names[u] or not names[v])
         return near
     nearS, nearR = near_fn(40, 110), near_fn(120, 320)
+    halts = defaultdict(list)
+    for u in np.flatnonzero((cls >= 1) & (cls <= 5)).tolist():
+        if names[u]: halts[norm(names[u])].append(u)
+
+    def ends_by_name(tg):
+        """Funicular drawn without stops: two stations with the names of its ends, 60 m - 4 km apart anywhere on earth."""
+        e = [tg.get("from", ""), tg.get("to", "")]
+        if not all(e): e = [x for x in ARROW.split(re.sub(r"^.*?:", "", tg.get("name", ""))) if x.strip()]
+        if len(e) != 2: return None
+        a, b = (np.array(halts.get(norm(x), []), int)[:400] for x in e)
+        if not len(a) or not len(b): return None
+        d = np.hypot((X[a][:, None] - X[b]) * kx[a][:, None], (Y[a][:, None] - Y[b]) * 111000); d[d < 60] = 1e9; i, j = np.unravel_index(np.argmin(d), d.shape)
+        return (int(a[i]), int(b[j])) if d[i, j] < 4000 else None
     for n, (rid, tg) in enumerate(meta):
         A, B = off[n], off[n + 1]; m = mode[n]
         if m == FERRY: usedWays.update(int(r) for r, t in zip(D["ref"][A:B], D["typ"][A:B]) if t == 1)
@@ -301,6 +347,7 @@ def stage_lines(work):
                 got = [g for g in got if len(g[0]) >= 2]
                 pats += [[n, 2 * v, [[x, -1] for x in g[0]], False] for v, g in enumerate(got[:6])]
                 drop["ferry from ways" if got else "no stops"] += 1
+            elif m == FUNI and (got := ends_by_name(tg)): pats.append([n, 0, [[u, -1] for u in got], False]); drop["funicular by name"] += 1
             else: drop["no stops"] += 1
             continue
         p = kind[ro]; p = np.where(p == 2, cls[u] <= 1, p).tolist(); fb = side[ro]; u = u.tolist(); near = nearS if GROUP[m] == 0 else nearR
@@ -323,6 +370,8 @@ def stage_lines(work):
     for ss in comp.values():
         for v, (st, nm) in enumerate(ferry_pairs([s[1:] for s in ss])):
             if len(st) < 2: continue
+            e, f = st[0] - base, st[-1] - base; far = math.hypot((PX[e] - PX[f]) * math.cos(math.radians(PY[e])) * 111320, (PY[e] - PY[f]) * 111000); a1, b1 = norm(PN[e]), norm(PN[f])
+            if len(st) == 2 and (far < 40 or not nm and far < 400 and a1 and b1 and (a1.startswith(b1[:8]) or b1.startswith(a1[:8]))): continue      # berths of one pier
             meta.append((-(ss[0][0] * 16 + min(v, 15)), {"route": "ferry", "name": nm})); pats.append([len(meta) - 1, 0, [[x, -1] for x in st], False]); nway += 1
     mode = np.concatenate([mode, np.full(nway, FERRY)]); isLR = np.concatenate([isLR, np.zeros(nway, bool)])
     X = np.concatenate([X, np.array(PX, float)]); Y = np.concatenate([Y, np.array(PY, float)]); cls = np.concatenate([cls, np.full(len(PX), 7, np.int8)]); flg = np.concatenate([flg, np.zeros(len(PX), np.uint8)])
@@ -366,6 +415,11 @@ def stage_lines(work):
             return out
         pt[2] = walk(o); pt[3] = True; fixed["repaired"] += 1
         if two: more.append([n, 1, walk(o[::-1]), True]); fixed["split in two directions"] += 1
+    for pt in pats:
+        n, var, H, done = pt; m = mode[n]
+        if done or m == FERRY or len(H) < 5: continue
+        r = np.array([rep(h, m) for h in H]); o = displaced(X[r] * kx[r[0]], Y[r] * 111000, *((2500, .12, .1) if GROUP[m] == 0 and m != TRAM else (1000, .04, .25)))
+        if o: pt[2] = [H[j] for j in o]; fixed["stop moved to its place"] += 1
     k0 = len(pats); pats += more
     if more: mid2 = np.array([rep(p[2][0], 0) for p in more]); cc = C["c"][ctree.query(unit(X[mid2], Y[mid2]))[1]]; country = np.concatenate([country, cc]); left = np.isin(country, list(LEFT))
     log("unordered lists", dict(fixed))
@@ -383,6 +437,7 @@ def stage_lines(work):
             sp = np.median(lrs.get((t.get("network"), t.get("operator"), ref)) or [600])
             m = RAIL if re.match(r"S ?\d", ref) and cc in ("DE", "AT", "CH") else METRO if sp > 820 or "Docklands" in nm + t.get("network", "") or "DLR" in nm + ref + t.get("network", "") else TRAM
             mode[n] = m
+        if (isLR[n] or m == TRAM) and len(H) <= 4 and FUNI_NAME.search(nm) and length(H, m).sum() < 3000: m = mode[n] = FUNI
         oh = re.search(r"(\d\d?):\d\d\s*-\s*(\d\d?):\d\d", t.get("opening_hours", "")); night = oh and (int(oh[1]) >= 21 or int(oh[1]) < 3) and int(oh[2]) % 24 <= 8 and t["opening_hours"].count(":") <= 4
         if sv == "night" or NIGHT.search(nm) and not (oh and not night) or night or m == BUS and cc in NIGHT_N and re.fullmatch(r"N ?\d{1,3}[A-Za-z]?", ref) and not (oh and 4 <= int(oh[1]) <= 19):
             drop["night"] += 1; continue
@@ -420,7 +475,7 @@ def stage_group(work):
     pats, country, left, mode, meta, X, Y, cls, flg, names, extra = (P[k] for k in ("pats", "country", "left", "mode", "meta", "X", "Y", "cls", "flg", "names", "extra"))
     kx = np.cos(np.radians(Y)) * 111320; nreal = len(P["k"])
     d2 = lambda u, v: math.hypot((X[u] - X[v]) * kx[u], (Y[u] - Y[v]) * 111000)
-    blank = lambda u: not names[u] or bool(NO_NAME.match(names[u]))
+    blank = lambda u: not names[u] or bool(NO_NAME.match(names[u])) or not TRACK.sub("", names[u])
 
     # ---- street stops: the pole/platform is the place; a stop_position alone borrows the pole known from other lines
     vote = defaultdict(Counter); usedP = set()
@@ -477,6 +532,11 @@ def stage_group(work):
         hal[q] = out
     log("street stops", len(SX), dict(road))
 
+    have = np.array([i for i, x in enumerate(SN) if x]); no = np.array([i for i, x in enumerate(SN) if not x]); ax, ay = np.array(SX) / 1e5, np.array(SY) / 1e5    # an unnamed pole borrows the name from across the street
+    for i, d, j in zip(no.tolist(), *(v.tolist() for v in cKDTree(unit(ax[have], ay[have])).query(unit(ax[no], ay[no])))):
+        if d < 80: SN[i], SE[i] = SN[have[j]], SE[have[j]]; road["name borrowed"] += 1
+    log("names", road["name borrowed"], "of", len(no))
+
     # ---- stations: one stop per station and mode group
     st = np.flatnonzero(np.isin(cls[:nreal], (3, 4, 5)) & np.array([bool(x) for x in names[:nreal]])); stree = cKDTree(unit(X[st], Y[st]))
     member = defaultdict(dict)                                             # group -> stop index -> name
@@ -490,7 +550,7 @@ def stage_group(work):
             if not nm and g < 5:
                 d, j = stree.query(unit(X[u], Y[u]))
                 if d < 400: nm, ex = names[st[j]], extra[st[j]]
-            member[g][u] = (nm, ex)
+            member[g][u] = (TRACK.sub("", nm) if g < 5 else nm, ex)
     clus = {}
     for g, mem in member.items():
         us = np.array(list(mem)); tree = cKDTree(unit(X[us], Y[us])); D0 = (0, 230, 350, 60, 230, 130)[g]; par = list(range(len(us)))
@@ -632,7 +692,7 @@ class Strings:
         return len(self.t) - i
 
 
-def encode(lines, S, langs):
+def encode(lines, S):
     """One shard. gzip( "TRN1", column count, then per column: byte length + bytes ); numbers are LEB128 varints. Columns:
     0 counts [stops, lines, patterns]           1 strings, utf-8 joined with \n, in order of first use by columns 4,6,9,10,11,14 (each has its own table: 1,5,8)
     Stops are numbered by first appearance in the patterns.
@@ -656,20 +716,47 @@ def encode(lines, S, langs):
         x, y = S["SX"][s], S["SY"][s]; dx.append(zz(x - cx)); dy.append(zz(y - cy)); cx, cy = x, y
         nm.append(NS.ref(S["SN"][s])); fl.append(S["mode"][s] + 8 * S["flag"][s])
         for l, v in S["SE"][s] or ():
-            if langs(S["mode"][s], l): ex += [i - le, l, XS.ref(v)]; le = i
+            ex += [i - le, l, XS.ref(v)]; le = i
     text = lambda t: "\n".join(x.replace("\n", " ") for x in t.t).encode()
     cols = [varints([len(order), len(lines), sum(len(i) for _, i in lines)]), text(NS), varints(dx), varints(dy), varints(nm), text(XS), varints(ex), varints(fl), text(LS), varints(ls), varints(ps), varints(refs)]
     raw = b"TRN1" + varints([len(cols)]) + b"".join(varints([len(c)]) + c for c in cols)
     return gzip.compress(raw, 9, mtime=0), [len(c) for c in cols], cols
 
 
-def stage_pack(work, out, limit=400_000):
+def track_level(work, x, y, mode):
+    """1 the tracks at this stop run in a tunnel, 2 they do not, 0 unknown; and whether that beats the tags of the stop"""
+    import pyarrow.compute as pc, pyarrow.parquet as pq, shapely
+    from scipy.spatial import cKDTree
+    lev = np.zeros(len(x), np.int8); sure = np.zeros(len(x), bool)
+    if not os.path.exists(f"{work}/rail.parquet"): return lev, sure
+    t = pq.read_table(f"{work}/rail.parquet"); cl = np.array([c or "" for c in t["class"].to_pylist()]); P, F, I = [], [], []
+    for i, (g, fl) in enumerate(zip(shapely.from_wkb(t["geometry"].to_numpy(zero_copy_only=False)), t["rail_flags"].to_pylist())):
+        c = shapely.get_coordinates(g); s = np.insert(np.cumsum(np.hypot(np.diff(c[:, 0]) * math.cos(math.radians(c[0, 1])) * 111320, np.diff(c[:, 1]) * 111000)), 0, 0); n = max(int(s[-1] / 12), 1) + 1
+        q = np.linspace(0, s[-1], n); tun = np.zeros(n, bool)
+        for f in fl or ():
+            if "is_tunnel" in (f["values"] or ()): a, b = f["between"] or (0, 1); tun |= (q >= a * s[-1] - 1) & (q <= b * s[-1] + 1)
+        P.append(np.stack([np.interp(q, s, c[:, 0]), np.interp(q, s, c[:, 1])], 1)); F.append(tun); I.append(np.full(n, i, np.int32))
+    P, F, I = np.concatenate(P), np.concatenate(F), np.concatenate(I); cl = cl[I]
+    for m, cs, tunnelsOnly, near, reach in ((METRO, ("subway",), False, 30, 160), (METRO, ("light_rail", "monorail"), False, 30, 160), (MONO, ("monorail",), False, 30, 160), (RAIL, ("light_rail", "subway"), False, 20, 20),
+                                           (RAIL, None, True, 20, 20), (TRAM, None, True, 12, 12), (FUNI, None, True, 25, 60)):
+        s = F.copy() if tunnelsOnly else np.isin(cl, cs); u = np.flatnonzero((mode == m) & (lev == 0))
+        if not s.any() or not len(u): continue
+        d, j = cKDTree(unit(P[s, 0], P[s, 1])).query(unit(x[u], y[u]), distance_upper_bound=reach); ok = d <= reach; u = u[ok]; lev[u] = np.where(F[s][j[ok]], 1, 2); sure[u] = d[ok] <= near
+        if tunnelsOnly: sure[u] = False                                                         # a tunnel below a surface station proves nothing against its tags
+    return lev, sure
+
+
+def stage_pack(work, out, limit=300_000):
     P = pickle.load(open(f"{work}/lines.pkl", "rb")); L = P["L"]; ns = len(P["SX"]); G = [0, 3, 4, 5, 6, 7]
     mode = [G[g] for g in P["SG"]]; under = [(f >> 2) & 3 for f in P["SF"]]
     for l in L:                                                                                # a pole shared by tram and bus counts as tram stop
         if l["m"] in (TRAM, TROLLEY):
             for p in l["pats"]:
                 for s in p[0]: mode[s] = max(mode[s], l["m"])
+    lev, sure = track_level(work, np.array(P["SX"]) / 1e5, np.array(P["SY"]) / 1e5, np.array(mode)); was = Counter()
+    for i in np.flatnonzero(lev).tolist():
+        if sure[i] or not under[i]: was[MODES[mode[i]], under[i], int(lev[i])] += 1; under[i] = int(lev[i])
+    log("level from tracks (mode, tag, track)", dict(was))
     guess = {}
     for l in L:                                                                                # unknown metro stations: like the neighbours, else like the line, else underground
         if l["m"] != METRO: continue
@@ -684,14 +771,13 @@ def stage_pack(work, out, limit=400_000):
         k = l["k"]; l["id"] = (k[1] * 16 + (k[2] if k[0] == "m" else 0)) * 2 + 1 if k[0] == "m" else (abs(k[1]) * 128 + (k[2] if k[1] >= 0 else 127)) * 2
     L.sort(key=lambda l: (l["m"], l["net"], len(l["ref"]), l["ref"], l["id"]))
     latin = np.array([not re.search(r"[^\u0000-\u024f\u1e00-\u1eff\W\d_]", n) for n in P["SN"]])
-    # other languages: everything for rail, tram and ferry; for bus stops only English, and only where the local script is not Latin
+    # other languages: everything for rail, tram and ferry; for bus stops all where the local script is not Latin, else only a different English name
     SE = P["SE"]
     for i, e in enumerate(SE):
         if not e: continue
-        if mode[i] <= 1: e = tuple(x for x in e if x[0] == 1) if not latin[i] else ()
+        if mode[i] <= 1 and latin[i]: e = tuple(x for x in e if x[0] == 1)
         SE[i] = tuple((l, v[:60]) for l, v in e) or None
     P["SN"] = S["SN"] = [n[:60] for n in P["SN"]]
-    allow = lambda m, l: True
     sx, sy = np.array(P["SX"]) / 1e5, np.array(P["SY"]) / 1e5
     pp = [np.array(p[0]) for l in L for p in l["pats"]]; pl = [(i, j) for i, l in enumerate(L) for j in range(len(l["pats"]))]
     os.makedirs(out, exist_ok=True)
@@ -702,13 +788,13 @@ def stage_pack(work, out, limit=400_000):
         w, h = 360 / 2 ** z, 180 / 2 ** z; x0, y0 = -180 + x * w, -90 + y * h; use = set(); mine = []
         for i in items:
             a = pp[i]; ins = (sx[a] >= x0) & (sx[a] < x0 + w) & (sy[a] >= y0) & (sy[a] < y0 + h)
-            if ins.sum() >= 2: mine.append(i)
+            if ins.any(): mine.append(i)                     # one stop is enough: a ferry may join two shards
         if not mine: return
         n = len(np.unique(np.concatenate([pp[i] for i in mine])))
         if n * 6 < limit * 1.6 or z >= 13:
             by = defaultdict(list)
             for i in mine: by[pl[i][0]].append(pl[i][1])
-            data, lens, cols = encode([(L[l], js) for l, js in sorted(by.items())], S, allow)
+            data, lens, cols = encode([(L[l], js) for l, js in sorted(by.items())], S)
             if len(data) <= limit or z >= 13:
                 name = f"{z}-{x}-{y}.bin"; open(f"{out}/{name}", "wb").write(data); index.append([name, round(x0, 5), round(y0, 5), round(x0 + w, 5), round(y0 + h, 5)])
                 colsum[:] += [len(gzip.compress(c, 6)) for c in cols]; shards.append((len(data), n, len(mine), name)); return
@@ -720,8 +806,8 @@ def stage_pack(work, out, limit=400_000):
     log("bytes by column", dict(zip("counts names lon lat nameref xnames xref flags lstrings lines patterns refs".split(), (colsum / 1e6).round(2).tolist())))
 
 
-STAGES = ("relations", "stops", "cities", "water", "lines", "group", "pack")
+STAGES = ("relations", "stops", "cities", "water", "rail", "lines", "group", "pack")
 if __name__ == "__main__":
     work, rel, stops, div, out = sys.argv[1:6]; os.makedirs(work, exist_ok=True)
-    args = dict(relations=(work, rel), stops=(work, stops), cities=(work, div), water=(work,), lines=(work,), group=(work,), pack=(work, out))
+    args = dict(relations=(work, rel), stops=(work, stops), cities=(work, div), water=(work,), rail=(work,), lines=(work,), group=(work,), pack=(work, out))
     for st in sys.argv[6:] or STAGES: globals()["stage_" + st](*args[st])

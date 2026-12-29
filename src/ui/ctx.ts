@@ -30,7 +30,9 @@ export const MODE_KEY: Record<Mode | 'walk', TextKey> = { walk: 'mWalk', bus: 'm
 const MODE_COLOR: Record<Mode, string> = { bus: '#1f4e9e', trolleybus: '#157673', tram: '#b23a26', metro: '#12315f', rail: '#4a5563', funicular: '#7a5138', monorail: '#5d4a86', ferry: '#157673', taxi: '#f2b91d' };
 
 type Named = { name: string; names?: Partial<Record<Lang, string>> };
-export const nameOf = (c: Ctx, o: Named) => o.names?.[c.i.lang] ?? o.name;
+/** scripts a reader of that language can read; everybody else gets the English name when there is one */
+const READS: Partial<Record<Lang, RegExp>> = { ja: /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u, zh: /\p{Script=Han}/u, ru: /\p{Script=Cyrillic}/u, ar: /\p{Script=Arabic}/u }, FOREIGN = /(?!\p{Script=Latin})\p{L}/u;
+export const nameOf = (c: Ctx, o: Named) => { const l = c.i.lang; return o.names?.[l] ?? (o.names?.en && FOREIGN.test(o.name) && !READS[l]?.test(o.name) ? o.names.en : o.name); };
 /** the name written on signs there, when it differs from the one shown */
 export const localName = (c: Ctx, o: Named) => (o.name !== nameOf(c, o) ? o.name : '');
 export const cityName = (c: Ctx, a: AreaInfo | null) => (a?.city ? nameOf(c, a.city) : a ? c.i.country(a.country) || c.i.t('openCountry') : '');

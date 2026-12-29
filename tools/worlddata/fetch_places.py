@@ -62,6 +62,6 @@ if __name__ == "__main__":
         theme, first, keep, rest = JOBS[typ]; f = f"{out}/{typ}.parquet"
         if os.path.exists(f): continue
         t0 = time.time()
-        t = scan(theme, typ, first, (lambda t: pa.array(np.ones(t.num_rows, bool))) if keep is None else lambda t, k=keep: pa.array(k(t)), rest, workers=28)
+        t = scan(theme, typ, first, (lambda t: pa.array(np.ones(t.num_rows, bool))) if keep is None else lambda t, k=keep: pa.array(k(t)), rest, workers=int(os.environ.get("WORKERS", 28)))
         pq.write_table(t, f + ".tmp", compression="zstd"); os.replace(f + ".tmp", f)
         print(f"== {typ}: {t.num_rows} rows, {time.time() - t0:.0f} s, {os.path.getsize(f) / 1e6:.0f} MB", flush=True)

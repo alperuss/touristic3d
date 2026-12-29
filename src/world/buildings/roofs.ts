@@ -38,12 +38,13 @@ export function shift(p: number[], off: (i: number) => number): number[] {
 const keepsShape = (a: number[], b: number[]) => { const n = a.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; if ((a[j * 2] - a[i * 2]) * (b[j * 2] - b[i * 2]) + (a[j * 2 + 1] - a[i * 2 + 1]) * (b[j * 2 + 1] - b[i * 2 + 1]) <= 0) return false; } return true; };
 
 export interface RoofIn {
+  /** > 0: steep band of this depth around a flat top */ band: number; capRgb: number;
   outer: ArrayLike<number>; outerFl: ArrayLike<number>; holes: { p: ArrayLike<number>; fl: ArrayLike<number> }[];
   roof: Roof; top: number; rise: number; axis: number; rgb: number; mat: RMat; age: number; lod: number; part: boolean; parapet: number; trim: number; wallRgb: number; seed: number; gableFront: boolean; overhang: number; canopy: boolean;
 }
 /** Decides the construction first, so that walls know how high they go; `emit` then writes the surfaces. */
 export class RoofPlan {
-  eave: number; kind: 'flat' | 'skel' | 'quad' | 'lathe' | 'skillion'; rings: Ring[]; sk: Skeleton | null = null; deck: number /* walkable roof surface */; cx = 0; cz = 0; area: number;
+  eave: number; kind: 'flat' | 'band' | 'skel' | 'quad' | 'lathe' | 'skillion'; rings: Ring[]; sk: Skeleton | null = null; deck: number /* walkable roof surface */; cx = 0; cz = 0; area: number;
   private dirX = 0; private dirZ = 0; private s0 = 0; private s1 = 1; steep: { e: number; t1: number; y1: number }[] = [];
   /** slopes useful for dormers and skylights: eave line start (left end), direction, length, rise over run */
   slopes: { x: number; z: number; tx: number; tz: number; L: number; k: number; depth: number; y: number; fl: number; ring: number; src: number }[] = []; ridges: { a: number[]; b: number[] }[] = [];
@@ -51,24 +52,38 @@ export class RoofPlan {
     this.rings = [tidy(o.outer, o.outerFl), ...o.holes.map((h) => tidy(h.p, h.fl))]; const p = this.rings[0].p, n = p.length / 2; this.area = ringArea(p); for (const h of this.rings.slice(1)) this.area += ringArea(h.p);
     let cx = 0, cz = 0, a = 0; for (let i = 0, j = n - 1; i < n; j = i++) { const c = p[j * 2] * p[i * 2 + 1] - p[i * 2] * p[j * 2 + 1]; a += c; cx += (p[j * 2] + p[i * 2]) * c; cz += (p[j * 2 + 1] + p[i * 2 + 1]) * c; } this.cx = cx / (3 * a || 1); this.cz = cz / (3 * a || 1);
     let kind: RoofPlan['kind'] = 'flat', rise = o.rise; const R = o.roof;
-    if (rise > 0.25 && this.area > 3) {
+    if (o.band && this.bandRings(o.band, 0)) kind = 'band';
+    else if (rise > 0.25 && this.area > 3) {
       if (R === Roof.Skillion) kind = 'skillion';
       else if (R === Roof.Dome || R === Roof.Onion || R === Roof.Cone || (R === Roof.Pyramidal && !o.holes.length)) kind = this.starShaped() ? 'lathe' : 'skel';
       else if (n === 4 && (R === Roof.Gabled || R === Roof.Round) && !o.holes.length && keepsShape(p, shift(p, () => -0.3))) kind = 'quad';
       else if (R !== Roof.Flat) kind = 'skel';
-      if (kind === 'skel') { this.sk = skeleton(this.rings.map((r) => r.p)); if (!this.sk) { kind = 'flat'; } else { const k = rise / this.sk.tmax; if (k > 2.4 && R !== Roof.Mansard && R !== Roof.Pyramidal) rise = this.sk.tmax * 2.4; } }
+      if (kind === 'skel') { this.sk = skeleton(this.rings.map((r) => r.p)); if (!this.sk) { kind = 'flat'; for (const k of [1.4, 0.8, 0.45]) if (this.bandRings(rise * k, o.overhang)) { kind = 'band'; break; } } else { const k = rise / this.sk.tmax; if (k > 2.4 && R !== Roof.Mansard && R !== Roof.Pyramidal) rise = this.sk.tmax * 2.4; } }
     }
     if (kind === 'flat') rise = 0; this.kind = kind; this.eave = o.top - rise; this.rise = rise; this.deck = kind === 'flat' ? o.top - (o.canopy ? 0 : o.parapet) : NaN;
     if (kind === 'skillion') { const h = o.axis + Math.PI / 2; this.dirX = Math.sin(h); this.dirZ = -Math.cos(h); if (o.seed & 1) { this.dirX *= -1; this.dirZ *= -1; } this.s0 = Infinity; this.s1 = -Infinity; for (let i = 0; i < n; i++) { const s = p[i * 2] * this.dirX + p[i * 2 + 1] * this.dirZ; this.s0 = Math.min(this.s0, s); this.s1 = Math.max(this.s1, s); } }
   }
-  readonly rise: number;
+  readonly rise: number; inner: number[][] | null = null /* flat part of a truncated roof */; private bandD = 0;
+  /** inset rings of a truncated roof; party walls keep their line */
+  private bandRings(d: number, _over: number): boolean { void _over; const r = this.rings.map((g) => shift(g.p, (i) => (g.fl[i] & Edge.Party ? 0 : -d))); if (r.some((q, i) => !keepsShape(this.rings[i].p, q) || ringArea(q) * ringArea(this.rings[i].p) <= 0) || ringArea(r[0]) < 6) return false; this.inner = r; this.bandD = d; return true; }
+  private band(s: Shell, kit: Kit | null, gable: (ring: number, src: number, pts: number[]) => void) {
+    const o = this.o, d = this.bandD, k = this.rise / d, q = 1 / Math.hypot(1, k), top = this.eave + this.rise, steep = k > 1.2, ov = steep ? 0 : o.overhang;
+    this.rings.forEach((g, ri) => { const p = g.p, w = this.inner![ri], n = p.length / 2, out = ov ? shift(p, (i) => (g.fl[i] & Edge.Party ? 0 : ov)) : p;
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1], L = Math.hypot(bx - ax, bz - az), ox = (bz - az) / L, oz = -(bx - ax) / L;
+        if (g.fl[i] & Edge.Party) { gable(ri, g.src[i], [bx, this.eave, bz, ax, this.eave, az, w[i * 2], top, w[i * 2 + 1], w[j * 2], top, w[j * 2 + 1]]); s.plain(o.rgb, o.mat, Math.round(o.age * 255)); continue; }
+        const U = (x: number, z: number) => x * oz - z * ox, A = [out[i * 2], out[i * 2 + 1]], B = [out[j * 2], out[j * 2 + 1]], C = [w[j * 2], w[j * 2 + 1]], D = [w[i * 2], w[i * 2 + 1]], y = this.eave - ov * k, V = (P: number[], yy: number, v: number) => s.v(P[0], yy, P[1], ox * k * q, q, oz * k * q, U(P[0], P[1]), v), sl = (d + ov) / q; s.q(V(A, y, 0), V(D, top, sl), V(C, top, sl), V(B, y, 0));
+        if (L > 1.5) this.slopes.push({ x: bx, z: bz, tx: (ax - bx) / L, tz: (az - bz) / L, L, k, depth: d, y: this.eave, fl: g.fl[i], ring: ri, src: g.src[i] });
+        if (ov && o.lod === 0) { this.rim(s, A[0], y, A[1], B[0], y, B[1], ax, az, bx, bz, 0.14); s.plain(o.rgb, o.mat, Math.round(o.age * 255)); if (kit && L > 1.5) gutter(kit, A[0], A[1], B[0], B[1], { ox, oz }, y - 0.1); }
+        if (steep && kit && L > 1) kit.add(0, (C[0] + D[0]) / 2 - ox * 0.1, top - 0.08, (C[1] + D[1]) / 2 - oz * 0.1, oz, -ox, Math.hypot(C[0] - D[0], C[1] - D[1]) + 0.1, 0.16, 0.22, K.Zinc, mixGrey(o.rgb)); } });
+    this.deck = top; if (!steep) s.plain(o.capRgb, RMat.Membrane, 128); this.cap(s, this.inner!, () => top);
+  }
   private starShaped() { const p = this.rings[0].p, n = p.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; if ((p[i * 2] - this.cx) * (p[j * 2 + 1] - this.cz) - (p[j * 2] - this.cx) * (p[i * 2 + 1] - this.cz) < 0) return false; } return true; }
   /** top of the wall at a point */
   wallTop(x: number, z: number) { return this.kind === 'skillion' ? this.eave + this.rise * clamp((x * this.dirX + z * this.dirZ - this.s0) / (this.s1 - this.s0 || 1), 0, 1) : this.eave; }
 
   emit(s: Shell, kit: Kit | null, gable: (ring: number, src: number, pts: number[]) => void) {
     const o = this.o; s.plain(o.rgb, o.mat, Math.round(o.age * 255));
-    if (this.kind === 'flat') this.flat(s); else if (this.kind === 'lathe') this.lathe(s, kit); else if (this.kind === 'skillion') this.skillion(s, kit); else if (this.kind === 'quad') this.quad(s, kit, gable); else this.skel(s, kit, gable);
+    if (this.kind === 'flat') this.flat(s); else if (this.kind === 'band') this.band(s, kit, gable); else if (this.kind === 'lathe') this.lathe(s, kit); else if (this.kind === 'skillion') this.skillion(s, kit); else if (this.kind === 'quad') this.quad(s, kit, gable); else this.skel(s, kit, gable);
   }
   private cap(s: Shell, rings: number[][], y: (x: number, z: number) => number, down = false, uv?: (x: number, z: number) => [number, number], N?: [number, number, number]) {
     const flat: number[] = [], holes: number[] = []; for (const r of rings) { if (flat.length) holes.push(flat.length / 2); for (const v of r) flat.push(v); }
@@ -207,6 +222,7 @@ export class RoofPlan {
   finials: number[][] = [];
 }
 const o_ = (h: number) => h;
+const mixGrey = (c: number) => { const f = (k: number) => ((((c >> k) & 255) * 0.75 + 30) | 0) << k; return f(16) | f(8) | f(0); };
 function clipT(X: number[], Z: number[], T: number[], lim: number, sgn: 1 | -1): [number[], number[], number[]] {
   const x: number[] = [], z: number[] = [], t: number[] = [], n = X.length;
   for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = (T[i] - lim) * sgn, b = (T[j] - lim) * sgn; if (a >= 0) { x.push(X[i]); z.push(Z[i]); t.push(T[i]); } if ((a > 1e-9 && b < -1e-9) || (a < -1e-9 && b > 1e-9)) { const w = a / (a - b); x.push(X[i] + (X[j] - X[i]) * w); z.push(Z[i] + (Z[j] - Z[i]) * w); t.push(lim); } }

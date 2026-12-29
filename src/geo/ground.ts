@@ -7,7 +7,7 @@ import { BLOCK_Z, CELLS, CELL_Z, Mat, type BridgeDef, type CellData, type RailDe
 import { hash2 } from '../core/math';
 import { styleFor } from '../core/style';
 import type { BlockContext } from './context';
-import { Place, placeEdges } from './decks';
+import { Place, STREAM, decksOf, wetOf, type DeckIndex } from './decks';
 import { tileKey } from './frame';
 import { Overlay, dissolve, regionsOf, triangulate, type Arrangement } from './overlay';
 import { paintStreets, type Paint } from './paint';
@@ -46,7 +46,6 @@ const DESERT = new Set('EG LY DZ TN MR ML NE TD SD SO DJ ER SA AE OM YE QA BH KW
 const LAWNS = new Set('DE AT CH NL BE LU GB IE FR US CA AU NZ DK SE NO FI IS PL CZ SK HU SI EE LV LT RU UA BY'.split(' '));
 /** where pavements are usually set back behind a strip of grass */
 const VERGE = new Set('US CA AU NZ GB IE'.split(' '));
-const STREAM: Record<string, number> = { river: 12, canal: 8, stream: 2, ditch: 1.6, drain: 1.6, moat: 8, tidal_channel: 4 };
 
 export function strHash(s: string): number { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return hash2(h, h >>> 7); }
 const tagOf = (f: Feat, k: string) => f.tags[k] as string | undefined;
@@ -84,7 +83,7 @@ class Built {
 
 export interface GroundDebug { t: [string, number][] }
 
-export function buildGround(ctx: BlockContext, dbg?: GroundDebug): { cells: Map<number, GroundCell>; bridges: BridgeDef[]; rails: RailDef[] } {
+export function buildGround(ctx: BlockContext, dbg?: GroundDebug): { cells: Map<number, GroundCell>; bridges: BridgeDef[]; rails: RailDef[]; decks: DeckIndex } {
   let t0 = performance.now(); const lap = (n: string) => { const t = performance.now(); dbg?.t.push([n, t - t0]); t0 = t; };
   // --- integer frame: block centre as origin, exact cell borders --------------------------
   const { rect } = ctx, S = new Scale(Math.round((rect.x0 + rect.x1) / 2), Math.round((rect.z0 + rect.z1) / 2)), cell = (i: number, j: number) => ctx.frame.rect(CELL_Z, ctx.bx * CELLS + i, ctx.by * CELLS + j);
@@ -94,8 +93,8 @@ export function buildGround(ctx: BlockContext, dbg?: GroundDebug): { cells: Map<
   const put = (l: L, ring: ArrayLike<number>) => O.add(l, S.ring(ring)), putCw = (l: L, ring: number[]) => { const r = S.ring(ring); if (area2(r) < 0) { const o: number[] = []; for (let i = r.length - 2; i >= 0; i -= 2) o.push(r[i], r[i + 1]); O.add(l, o); } else O.add(l, r); };
   const putPoly = (l: L, f: Feat) => { for (const r of f.parts) put(l, r); };
 
-  const place = placeEdges(ctx), built = new Built(ctx), st = streetsOf(ctx, place), F: Around = { walls: Looks.walls(ctx), walks: Looks.lines(rect, st.paths.filter((c) => c.runs[0].e.sub === 'sidewalk').map((c) => c.pts)), verge: VERGE.has(ctx.area.country) }; lap('prepare');
-  carriageways(st, F, putCw); paths(st, F, putCw); lap('streets');
+  const decks = decksOf(ctx), place = decks.place; lap('decks'); const built = new Built(ctx), st = streetsOf(ctx, place), F: Around = { walls: Looks.walls(ctx), walks: Looks.lines(rect, st.paths.filter((c) => c.runs[0].e.sub === 'sidewalk').map((c) => c.pts)), verge: VERGE.has(ctx.area.country) }; lap('prepare');
+  carriageways(st, F, putCw); for (const q of decks.low) ribbon(q.p, q.h, (r) => putCw(q.car ? L.CarA : L.PathS, r)); paths(st, F, putCw); lap('streets');
   tracks(ctx, place, st, putCw);
   water(ctx, st, built, put, putCw, putPoly); lap('water');
   areas(ctx, put, putPoly); lap('areas');
@@ -108,7 +107,7 @@ export function buildGround(ctx: BlockContext, dbg?: GroundDebug): { cells: Map<
   const cells = new Map<number, GroundCell>();
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) cells.set(tileKey(CELL_Z, ctx.bx * CELLS + i, ctx.by * CELLS + j), pack(A, D, j * CELLS + i, cell(i, j), S, ctx, isl));
   lap('triangles'); spread(paint, cells, bx, bz, ctx);
-  return { cells, bridges: [], rails: [] };
+  return { cells, bridges: decks.bridges, rails: decks.rails, decks };
 }
 
 type Put = (l: L, ring: number[]) => void;
@@ -151,29 +150,11 @@ function water(ctx: BlockContext, st: Streets, built: Built, put: (l: L, r: Arra
   }
   // --- roads on the land are never drowned by a sloppy shoreline: the full width where the line itself crosses water, a lane where it only runs close by
   if (!shores.length && !ctx.water.some((f) => f.type === 2)) return;
-  const wet = new Wet(ctx);
+  const wet = wetOf(ctx);
   for (const list of [st.chains, st.paths]) for (const c of list) {
     if (!wet.near(c.pts)) continue; const cross = wet.crosses(c.pts), hw = c.runs[0].hw; ribbon(c.pts, cross ? hw + (c.car ? Math.max(c.runs[0].l, c.runs[0].r) : 0.2) : Math.min(hw, c.car ? 1.7 : 0.9), (r) => putCw(L.Core, r));
   }
 }
-/** raster of water, 4 m pixels, with a margin */
-class Wet {
-  private n: number; private m: number; private g: Uint8Array; private d: Uint8Array; private readonly px = 3; private x0: number; private z0: number;
-  constructor(ctx: BlockContext) {
-    const M = 60; this.x0 = ctx.rect.x0 - M; this.z0 = ctx.rect.z0 - M; this.n = Math.ceil((ctx.rect.x1 - ctx.rect.x0 + 2 * M) / this.px); this.m = Math.ceil((ctx.rect.z1 - ctx.rect.z0 + 2 * M) / this.px); this.g = new Uint8Array(this.n * this.m); this.d = new Uint8Array(this.n * this.m);
-    const hit: number[] = [];
-    const poly = (rings: number[][]) => { let lo = Infinity, hi = -Infinity; for (const r of rings) for (let i = 1; i < r.length; i += 2) { lo = Math.min(lo, r[i]); hi = Math.max(hi, r[i]); }
-      for (let j = Math.max(0, Math.floor((lo - this.z0) / this.px)); j < Math.min(this.m, (hi - this.z0) / this.px); j++) { const z = this.z0 + (j + 0.5) * this.px; hit.length = 0; for (const r of rings) for (let i = 0, k = r.length - 2; i < r.length; k = i, i += 2) { const a = r[k + 1], b = r[i + 1]; if (a <= z !== b <= z) hit.push(r[k] + ((z - a) / (b - a)) * (r[i] - r[k])); } hit.sort((a, b) => a - b); for (let k = 0; k + 1 < hit.length; k += 2) { const a = Math.max(0, Math.ceil((hit[k] - this.x0) / this.px - 0.5)), b = Math.min(this.n - 1, Math.floor((hit[k + 1] - this.x0) / this.px - 0.5)); if (b >= a) this.g.fill(1, j * this.n + a, j * this.n + b + 1); } } };
-    for (const p of [...ctx.sea, ...ctx.inland]) poly(p);
-    for (const f of ctx.water) if (f.type === 2 && f.cls in STREAM && !(Number(f.p.level) < 0) && !f.tags.tunnel) for (const p of f.parts) ribbon(p, STREAM[f.cls] / 2 + 1, (r) => poly([r]));
-    for (let z = 3; z < this.m - 3; z++) for (let x = 3; x < this.n - 3; x++) if (this.g[z * this.n + x]) for (let v = -3; v <= 3; v++) this.d.fill(1, (z + v) * this.n + x - 3, (z + v) * this.n + x + 4);
-  }
-  private at(g: Uint8Array, x: number, z: number) { const i = Math.floor((x - this.x0) / this.px), j = Math.floor((z - this.z0) / this.px); return i >= 0 && j >= 0 && i < this.n && j < this.m && g[j * this.n + i] === 1; }
-  private any(g: Uint8Array, p: number[]) { for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 2)); for (let k = 0; k <= n; k++) if (this.at(g, p[i - 2] + (dx * k) / n, p[i - 1] + (dz * k) / n)) return true; } return false; }
-  near(p: number[]) { return this.any(this.d, p); }
-  crosses(p: number[]) { return this.any(this.g, p); }
-}
-
 function areas(ctx: BlockContext, put: (l: L, r: ArrayLike<number>) => void, putPoly: (l: L, f: Feat) => void) {
   const ground = (f: Feat) => f.type === 3 && !(Number(f.p.level) !== 0 && f.p.level !== undefined) && f.p.is_underground !== true, wood = ctx.land.filter((f) => f.type === 3 && LAND[f.cls] === L.Wood && ground(f)), size = (f: Feat) => f.parts.reduce((s, r) => s + area2(r) / 2, 0);
   for (const f of ctx.landUse) {

@@ -96,7 +96,7 @@ export function createTraveller(opts: TravellerOptions = {}): Traveller {
       const stride = anim === 'walk' ? M.strideOf(speed / k) : M.STAIR_STRIDE; phase += target * dt / (k * stride); phase -= Math.floor(phase);
       pose(next); if (fade < 1) { fade = Math.min(1, fade + dt / fadeT); now.set(from); blend(now, next, smooth(fade)); } else now.set(next);
       aimHead(dt);
-      if (time > blinkAt + 0.2) blinkAt = time + (rand() < 0.15 ? 0.25 : 1.8 + rand() * 3.6); const bl = time - blinkAt; now[P.LID] = Math.max(now[P.LID], bl > 0 ? (bl < 0.07 ? bl / 0.07 : 1 - (bl - 0.07) / 0.13) : 0, -look.ex * 0.35);
+      if (time > blinkAt + 0.2) blinkAt = time + (rand() < 0.15 ? 0.25 : 1.8 + rand() * 3.6); const bl = time - blinkAt; now[P.LID] = Math.max(now[P.LID], 0.07 - look.ex * 0.4, bl > 0 ? (bl < 0.07 ? bl / 0.07 : 1 - (bl - 0.07) / 0.13) : 0);
       rig.solve(now);
       // the backpack goes from the shoulders to the knees: it shrinks away in one place and grows in the other
       const wasLap = lap > 0.5; lap = clamp(lap + (anim === 'sit' ? dt : -dt) / 0.3, 0, 1); if (!ready) lap = anim === 'sit' ? 1 : 0; if (lap > 0.5) rig.packOnLap(M.SEAT.lap + (now[P.HY] - M.SEAT.hip)); rig.scale[B.Pack] = Math.max(0.001, smoothstep(0, 1, Math.abs(lap * 2 - 1))); if (wasLap !== lap > 0.5 || !ready) visibility();

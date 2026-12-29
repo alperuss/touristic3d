@@ -76,8 +76,9 @@ export class Landing {
     if (this.state === 'search') {
       fillEl(this.body, h('h1', null, i.t('landTitle')), h('p', 'lead', i.t('landSub')),
         h('div', 'combo', h('label', { class: 'field', for: 't3-city' }, icon('search', 24), h('span', 'sr', i.t('cityLabel')), h('input', { id: 't3-city', type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'go', placeholder: i.t('cityPh'), 'aria-controls': 't3-cities', 'aria-expanded': 'false', 'aria-autocomplete': 'list', value: this.q })),
-          h('div', { id: 't3-cities', class: 'opts', role: 'listbox', 'aria-label': i.t('cityLabel'), hidden: true })),
-        h('div', 'land-row', h('button', { class: 'btn on-blue', a: 'landLocate' }, icon('locate', 20), i.t('useLocation')), c.s.area && h('button', { class: 'btn on-blue', a: 'landBack' }, icon('back', 20, 'flip'), i.t('backTo', { city: cityName(c, c.s.area) }))),
+          h('div', { id: 't3-cities', class: 'opts', role: 'listbox', 'aria-label': i.t('cityLabel'), hidden: true }),
+          h('button', { class: 'btn on-blue', a: 'landLocate' }, icon('locate', 20), i.t('useLocation'))),
+        c.s.area && h('div', 'land-row', h('button', { class: 'btn on-blue', a: 'landBack' }, icon('back', 20, 'flip'), i.t('backTo', { city: cityName(c, c.s.area) }))),
         h('div', { class: 'tags', role: 'group', 'aria-label': i.t('popular') }, POPULAR.map((p) => h('button', { class: 'tag', a: 'city', p }, nameOf(c, p)))));
       this.options();
     } else if (this.state === 'build') {
@@ -93,7 +94,7 @@ export class Landing {
   private paint() {
     if (!this.bar) return; const at = STAGES.findIndex((s) => s[0] === this.stage), pct = Math.round(this.frac * 100);
     const a = STAGES[at][2], b = STAGES[at + 1]?.[2] ?? 1, part = at === 4 ? 0 : Math.max(0, Math.min(1, (this.frac - a) / (b - a)));
-    this.bar.style.transform = `scaleX(${(at + part) / 4})`; setText(this.pct!, `${pct} %`); setText(this.now!, this.c.i.t(STAGES[at][1])); setAttr(this.bar.closest('.strip-sign')!, 'aria-valuenow', String(pct));
+    this.bar.style.transform = `scaleX(${(at + part) / 4})`; setText(this.pct!, this.c.i.percent(pct / 100)); setText(this.now!, this.c.i.t(STAGES[at][1])); setAttr(this.bar.closest('.strip-sign')!, 'aria-valuenow', String(pct));
     this.stops.forEach((s, k) => { s.className = k < at || this.stage === 'ready' ? 'done' : k === at ? 'now' : ''; });
   }
 }

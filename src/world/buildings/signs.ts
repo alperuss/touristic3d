@@ -9,8 +9,8 @@ const FONTS = ['600 44px "Avenir Next","Segoe UI","Noto Sans",system-ui,sans-ser
 export const isCjk = (w: string) => /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(w);
 
 export interface SignAtlas { texture: THREE.Texture; aspect: Float32Array /* 32: text length / text height of each cell */; words: number }
-export function makeAtlas(words: string[]): SignAtlas {
-  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d')!, aspect = new Float32Array(32).fill(4), list = words.length ? words : ['SHOP']; g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center';
+export function makeAtlas(words: string[], lang?: string): SignAtlas {
+  const c = document.createElement('canvas'); c.width = c.height = 1024; if (lang) c.lang = lang; const g = c.getContext('2d')!, aspect = new Float32Array(32).fill(4), list = words.length ? words : ['SHOP']; g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center';
   for (let i = 0; i < 16; i++) {
     const w = list[i % list.length], f = FONTS[(i * 7 + (i >= list.length ? 1 : 0)) % FONTS.length], cjk = isCjk(w);
     g.save(); g.beginPath(); g.rect((i % 2) * 512, (i >> 1) * 64, 512, 64); g.clip(); g.font = f; let tw = g.measureText(w).width; const k = Math.min(1, 490 / tw); g.translate((i % 2) * 512 + 256, (i >> 1) * 64 + 34); g.scale(k, 1); g.fillText(w, 0, 0); g.restore(); tw *= k; aspect[i] = Math.max(0.6, tw / 48);

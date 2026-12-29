@@ -25,24 +25,24 @@ const MOVE = /* glsl */`
       else { float walk = step( c, ${f(GREEN - 5)} ), blink = g * ( 1.0 - walk ) * step( 0.5, fract( c * 1.2 ) ); vOn = code < 4.5 ? 1.0 - g : max( walk, blink ); } }
   }`;
 
-export function propMaterial(fade: readonly [number, number, number, number], name: string, instanced = true) {
+export function propMaterial(fade: readonly [number, number, number, number], name: string, instanced = true, cam = PROP_CAM) {
   const m = new THREE.MeshStandardMaterial({ map: propAtlas(), vertexColors: true, roughness: 1, metalness: 1, side: THREE.FrontSide });
   extend(m, {
-    key: `prop-${instanced}`, cutaway: true, uniforms: fadeUniforms(PROP_CAM, fade), vertexPars: instanced ? VPARS : VPARS.replace('attribute vec4 iFx;', 'const vec4 iFx = vec4( 0.0 );'), vertex: MOVE,
+    key: `prop-${instanced}`, cutaway: true, uniforms: fadeUniforms(cam, fade), vertexPars: instanced ? VPARS : VPARS.replace('attribute vec4 iFx;', 'const vec4 iFx = vec4( 0.0 );'), vertex: MOVE,
     normal: `if ( abs( aFx.w - ${f(Code.Cloth)} ) < 0.5 ) { float u = aFx.y, p = u * 7.5 - gEnv.x * ( 3.2 + 2.5 * gEnv.w ) + iFx.y * 40.0 + position.y * 0.9; objectNormal = normalize( vec3( - cos( p ) * u * ( 0.34 + 0.75 * gEnv.w ) * sign( normal.z ), 0.0, sign( normal.z ) ) ); }`,
     fragmentPars: `varying vec4 vFx; varying float vOn; varying float vLow; ${FADE_FRAG}`,
     color: /* glsl */`lodDither(); float code = floor( vFx.w + 0.5 ); diffuseColor.rgb *= mix( 0.72, 1.0, smoothstep( -0.05, 0.22, vLow ) ); vec3 lampCol = diffuseColor.rgb; if ( code > 0.5 && code < 5.5 ) diffuseColor.rgb *= 0.16;`,
     rough: `roughnessFactor = clamp( vFx.x, 0.05, 1.0 ); metalnessFactor = vFx.y;`,
     normalFrag: `if ( abs( vFx.w - ${f(Code.Water)} ) < 0.5 ) normal = normalize( normal + 0.06 * vec3( sin( vFogW.x * 9.0 + gEnv.x * 3.1 ) + sin( vFogW.z * 14.0 - gEnv.x * 4.0 ), 0.0, cos( vFogW.z * 11.0 + gEnv.x * 3.6 ) ) );`,
-    emissive: /* glsl */`{ float code = floor( vFx.w + 0.5 ), n = smoothstep( 0.18, 0.65, gEnv.y ); if ( code > 0.5 && code < 5.5 ) totalEmissiveRadiance += lampCol * vFx.z * vOn * mix( 0.75, 1.15, n ); else if ( vFx.z > 0.0 ) totalEmissiveRadiance += lampCol * vFx.z * n; }`,
+    emissive: /* glsl */`{ float code = floor( vFx.w + 0.5 ), n = smoothstep( 0.18, 0.65, gEnv.y ); if ( code > 0.5 && code < 5.5 ) totalEmissiveRadiance += lampCol * vFx.z * vOn * mix( 0.75, 1.15, n ); else if ( abs( code - ${f(Code.Always)} ) < 0.5 ) totalEmissiveRadiance += lampCol * vFx.z; else if ( vFx.z > 0.0 ) totalEmissiveRadiance += lampCol * vFx.z * n; }`,
   });
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => { prev.call(m, s, r); s.vertexShader = s.vertexShader.replace('#include <color_vertex>', `vColor = vec4( color, 1.0 );\n#ifdef USE_INSTANCING_COLOR\n if ( abs( aFx.w - ${f(Code.Tint)} ) < 0.5 || abs( aFx.w - ${f(Code.TintCloth)} ) < 0.5 ) vColor.rgb *= instanceColor.rgb;\n#endif`); };
   m.name = name; return m;
 }
-export function propDepth(fade: readonly [number, number, number, number]) {
+export function propDepth(fade: readonly [number, number, number, number], cam = PROP_CAM) {
   const m = new THREE.MeshDepthMaterial();
-  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, fadeUniforms(PROP_CAM, fade), { gEnv: { value: G.gEnv } }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VPARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${MOVE} if ( vFade < 0.5 || vFade > 2.5 ) transformed = vec3( 0.0 );`); };
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, fadeUniforms(cam, fade), { gEnv: { value: G.gEnv } }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VPARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${MOVE} if ( vFade < 0.5 || vFade > 2.5 ) transformed = vec3( 0.0 );`); };
   m.customProgramCacheKey = () => 'prop-depth'; return m;
 }
 

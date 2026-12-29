@@ -80,8 +80,8 @@ export function simplify(p: number[], tol: number): number[] {
   const o: number[] = []; for (let i = 0; i < n; i++) if (keep[i]) o.push(p[i * 2], p[i * 2 + 1]); return o;
 }
 
-/** @param segments `segment` features, @param connectors `connector` features, @param rings outer rings of buildings, @param scale width factor of the country */
-export function buildEdges(segments: Feat[], connectors: Feat[], rings: number[][], scale = 1): RoadEdge[] {
+/** @param segments `segment` features, @param connectors `connector` features, @param rings outer rings of buildings, @param scale width factor of the country, @param placed fractions of clipped pieces, see linref.ts */
+export function buildEdges(segments: Feat[], connectors: Feat[], rings: number[][], scale = 1, placed?: Map<string, [number, number]>): RoadEdge[] {
   const at = new Map<string, [number, number]>(); for (const c of connectors) at.set(c.id, [c.parts[0][0], c.parts[0][1]]);
   const out: RoadEdge[] = [];
   for (const f of segments) {
@@ -94,7 +94,8 @@ export function buildEdges(segments: Feat[], connectors: Feat[], rings: number[]
       for (const c of conns) { const p = at.get(c.connector_id); if (!p) continue; const q = locate(line, p[0], p[1], from); if (q.d < 1.3) { found.push({ s: q.s, at: c.at, id: c.connector_id }); from = q.s; } }
       // relative position m(s) on the full, unclipped segment
       const a0 = found[0], a1 = found[found.length - 1], span = a0 && a1 && a1.at - a0.at > 1e-6 ? (a1.s - a0.s) / (a1.at - a0.at) : L * (f.parts.length > 1 || (a0 && (a0.at > 0.02 || a1.at < 0.98)) ? 1.6 : 1);
-      const m = (s: number) => Math.min(1, Math.max(0, a0 ? a0.at + (s - a0.s) / span : s / L)), sOf = (r: number) => (a0 ? a0.s + (r - a0.at) * span : r * L);
+      const on = placed?.get(`${f.id}#${pi}`);
+      const m = (s: number) => (on ? on[0] + ((on[1] - on[0]) * s) / L : Math.min(1, Math.max(0, a0 ? a0.at + (s - a0.s) / span : s / L))), sOf = (r: number) => (on ? ((r - on[0]) / (on[1] - on[0])) * L : a0 ? a0.s + (r - a0.at) * span : r * L);
       const cuts: { s: number; id: string }[] = [];
       const add = (s: number, id: string) => { const c = cuts.find((k) => Math.abs(k.s - s) < 0.25); if (!c) cuts.push({ s, id }); else if (!id.startsWith('x:') && /^[xc]:/.test(c.id)) c.id = id; };
       for (const k of found) add(Math.min(L, Math.max(0, k.s)), k.id);

@@ -90,7 +90,7 @@ export function surfaceMaterial(m: THREE.MeshStandardMaterial, o: { key: string;
     emissive: `if ( sid > 0 && sid < 16 ) totalEmissiveRadiance += vColor.rgb * ( ${o.lamps} ); if ( ( vCode & 32 ) != 0 ) totalEmissiveRadiance += diffuseColor.rgb * uCabin * ( 0.72 + 0.28 * vLN.y ) * ( 1.0 - metalnessFactor * 0.6 );`,
   });
   const base = m.onBeforeCompile;
-  m.onBeforeCompile = (s, r) => { base.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= vSurf.z; reflectedLight.indirectSpecular *= vSurf.z * vSurf.z * ( sid == 25 || ( vCode & 64 ) != 0 ? 1.9 : 1.0 ); // lacquer`); };
+  m.onBeforeCompile = (s, r) => { base.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= vSurf.z; reflectedLight.indirectSpecular *= vSurf.z * vSurf.z * ( sid == 25 || ( vCode & 64 ) != 0 ? 1.3 : vSurf.x < 0.1 ? 2.2 : 1.0 ); // lacquer, dark glass`); };
   return m;
 }
 const GLASS_FRAG = /* glsl */`varying vec3 vSurf; flat varying int vCode; varying vec3 vLP; varying vec3 vLN; uniform vec3 uCabin;`;
@@ -119,7 +119,7 @@ export class VehicleMaterials {
   constructor(o: { accent?: number; rear?: number; sweep?: V3 } = {}) {
     this.accent = new THREE.Color(o.accent ?? 0x1f9e9a); const sw = o.sweep;
     const u = { uLamp: { value: this.lamp }, uCabin: { value: this.cabin }, uAccent: { value: this.accent }, uRear: { value: new THREE.Color(o.rear ?? 0xffffff) }, uSweep: { value: new THREE.Vector4(sw?.[0] ?? 0, sw?.[1] ?? 0, sw?.[2] ?? 0, sw ? 1 : 0) } }, pars = 'uniform float uLamp[16];';
-    this.solid = surfaceMaterial(new THREE.MeshStandardMaterial({ vertexColors: true }), { key: 'solid', uniforms: u, fragmentPars: pars, lamps: 'uLamp[ sid ]' });
+    this.solid = surfaceMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, shadowSide: THREE.DoubleSide }), { key: 'solid', uniforms: u, fragmentPars: pars, lamps: 'uLamp[ sid ]' });
     this.people = surfaceMaterial(new THREE.MeshStandardMaterial({ vertexColors: true }), { key: 'people', uniforms: u, fragmentPars: pars, lamps: '0.0', vertexPars: PAL_PARS, vertex: PAL_MAIN });
     this.glass = glassMaterial(new THREE.MeshStandardMaterial({ vertexColors: true }), u);
     this.beam = beamMaterial(); this.updateLamps(0);
@@ -331,6 +331,22 @@ export class ArticulatedBody {
 /** Lets an object use a ready matrix. */
 export function setFrame(o: THREE.Object3D, m: THREE.Matrix4) { o.matrixAutoUpdate = false; o.matrix.copy(m); o.matrixWorldNeedsUpdate = true; }
 
+/** Rolling chassis of a two-axle vehicle: frame on the path, steered and spinning wheels, sprung body (kneeling, pitch, roll). */
+export class RigidRig {
+  /** road frame and frame of the sprung body, both vehicle -> world */
+  readonly frame = new THREE.Matrix4(); readonly full = new THREE.Matrix4(); speed = 0; kneel = 0 /* metres the doors' side sinks */; side: 1 | -1 = 1;
+  private tilt = new THREE.Matrix4(); private m = new THREE.Matrix4(); private e = new THREE.Euler(); private s = 0; private steer = 0; private roll = 0; private pitch = 0; private pitchV = 0; private last = 0;
+  constructor(private o: { zA: number; zB: number; R: number; group: THREE.Group; body: THREE.Object3D; wheels: THREE.InstancedMesh; at: { x: number; z: number; steer: boolean }[]; softness?: number }) { o.group.matrixAutoUpdate = false; o.body.matrixAutoUpdate = false; this.poseWheels(); this.compose(); }
+  place(path: Polyline3, s: number) {
+    const o = this.o; placeRigid(path, s, o.zA, o.zB, this.frame); this.s = s; this.steer = clamp(Math.atan(curvature(path, s - o.zA, 5) * (o.zB - o.zA)), -0.75, 0.75);
+    this.roll = clamp(-curvature(path, s, 12) * this.speed * this.speed * 0.006 * (o.softness ?? 1), -0.035, 0.035); setFrame(o.group, this.frame); this.poseWheels(); this.compose();
+  }
+  /** spring the body after speed changes */
+  update(dt: number) { if (dt <= 0) return; const a = clamp((this.speed - this.last) / dt, -3, 3); this.last = this.speed; const h = Math.min(dt, 0.05); this.pitchV += ((a * 0.005 * (this.o.softness ?? 1) - this.pitch) * 30 - this.pitchV * 7) * h; this.pitch = clamp(this.pitch + this.pitchV * h, -0.03, 0.03); this.compose(); }
+  compose() { const k = this.kneel; this.tilt.makeRotationFromEuler(this.e.set(this.pitch, 0, -(this.roll + k * 0.78 * this.side), 'XYZ')); this.tilt.elements[13] = -k; this.o.body.matrix.copy(this.tilt); this.o.body.matrixWorldNeedsUpdate = true; this.full.multiplyMatrices(this.frame, this.tilt); }
+  private poseWheels() { const { at, wheels, R } = this.o, spin = -this.s / R; at.forEach((w, i) => { const f = w.x < 0; this.m.makeRotationFromEuler(this.e.set(f ? -spin : spin, (w.steer ? -this.steer : 0) + (f ? Math.PI : 0), 0, 'YXZ')).setPosition(w.x, R, w.z); wheels.setMatrixAt(i, this.m); }); wheels.instanceMatrix.needsUpdate = true; }
+}
+
 // ---------------------------------------------------------------------------------------
 // Doors
 // ---------------------------------------------------------------------------------------
@@ -388,19 +404,20 @@ export const figureColors = (o: { skin: number; top: number; bottom: number; hai
  */
 export function figure(g: Geo, pose: FigurePose, o: { colors?: FigureColors; seat?: number; hands?: [V3, V3]; feet?: [V3, V3]; lean?: number; lod?: number; inside?: boolean; helmet?: Surf; only?: 'legs' | 'body' } = {}) {
   const base = o.colors ?? PALC, occ = o.inside === false ? 1 : 0.5, w = (s: Surf): Surf => o.inside === false ? s : inside(s, occ), C = { skin: w(base.skin), top: w(base.top), bottom: w(base.bottom), hair: w(base.hair), shoes: w(base.shoes) };
-  const n = o.lod ? 5 : 8, sit = pose !== 'stand' && pose !== 'hold', seat = o.seat ?? 0.46, hip = sit ? seat + 0.09 : 0.93, lean = o.lean ?? (pose === 'sitPhone' ? 0.06 : pose === 'drive' ? -0.12 : sit ? -0.1 : 0.0);
+  const n = o.lod === 2 ? 3 : o.lod ? 5 : 8, far = o.lod === 2, sit = pose !== 'stand' && pose !== 'hold', seat = o.seat ?? 0.46, hip = sit ? seat + 0.09 : 0.93, lean = o.lean ?? (pose === 'sitPhone' ? 0.06 : pose === 'drive' ? -0.12 : sit ? -0.1 : 0.0);
   // torso: stacked ellipses along a leaning axis; z grows backwards
   const T = (h: number): V3 => [0, hip + h * Math.cos(lean), -h * Math.sin(lean)];
   const rings: [number, number, number][] = [[-0.09, 0.02, 0.02], [-0.07, 0.15, 0.11], [0.0, 0.178, 0.125], [0.1, 0.165, 0.115], [0.2, 0.155, 0.105], [0.33, 0.178, 0.115], [0.42, 0.185, 0.108], [0.475, 0.15, 0.085], [0.505, 0.075, 0.06], [0.525, 0.05, 0.05]];
-  const loft = (a: number, b: number, s: Surf) => { const R = rings.slice(a, b); g.grid(n + 2, R.length - 1, (u, v) => { const q = R[Math.round(v * (R.length - 1))], c = T(q[0]), t = u * Math.PI * 2, ct = Math.cos(t), st = Math.sin(t), e = 0.82; return [c[0] + Math.sign(ct) * Math.abs(ct) ** e * q[1], c[1], c[2] + Math.sign(st) * Math.abs(st) ** e * q[2]]; }, s, { wrapU: true }); };
+  const loft = (a: number, b: number, s: Surf) => { const R = rings.slice(a, b).filter((_, i, l) => !far || i === 0 || i === l.length - 1 || i % 3 === 0); g.grid(n + 2, R.length - 1, (u, v) => { const q = R[Math.round(v * (R.length - 1))], c = T(q[0]), t = u * Math.PI * 2, ct = Math.cos(t), st = Math.sin(t), e = 0.82; return [c[0] + Math.sign(ct) * Math.abs(ct) ** e * q[1], c[1], c[2] + Math.sign(st) * Math.abs(st) ** e * q[2]]; }, s, { wrapU: true }); };
   if (o.only !== 'legs') {
   loft(0, 3, C.bottom); { const keep = rings.slice(2, 4).map((r) => [...r] as [number, number, number]); rings[2][1] += 0.012; rings[2][2] += 0.012; rings[2][0] -= 0.03; loft(2, rings.length, C.top); rings.splice(2, 2, ...keep); }
   const neck = T(0.5), hd = T(0.672); const headTilt = pose === 'sitPhone' ? 0.32 : 0; g.tube([neck, [hd[0], hd[1] - 0.05, hd[2]]], 0.052, n, C.skin);
   g.at(hd[0], hd[1], hd[2], () => {
+    if (far) return g.ball([0, 0.01, 0], [0.095, 0.13, 0.11], 5, o.helmet ?? C.hair, { rows: 3 });
     g.ball([0, -0.005, -0.012], [0.076, 0.112, 0.092], n + 2, C.skin, { rows: o.lod ? 5 : 7 }); if (!o.lod) { g.ball([0, -0.014, -0.104], [0.012, 0.02, 0.014], 5, C.skin, { rows: 4 }); for (const s of [-1, 1]) g.ball([s * 0.077, -0.01, 0.0], [0.012, 0.026, 0.016], 5, C.skin, { rows: 4 }); }
     if (o.helmet) g.ball([0, 0.03, 0.005], [0.115, 0.115, 0.135], n + 2, o.helmet, { v0: 0.42, rows: 5 }); else g.ball([0, 0.022, 0.008], [0.086, 0.106, 0.099], n + 2, C.hair, { v0: 0.4, rows: 5 }), g.ball([0, -0.012, 0.038], [0.081, 0.088, 0.068], n + 2, C.hair, { rows: 5 });
   }, 0, -headTilt);
-  const sh = T(0.435), arm = (s: number, elbow: V3, hand: V3) => { const S0: V3 = [s * 0.163, sh[1] - 0.022, sh[2]]; g.tube([S0, elbow, hand], [0.056, 0.042, 0.031], n - 1, C.top, { round: true }); g.ball([hand[0], hand[1], hand[2]], [0.036, 0.042, 0.045], n - 1, C.skin, { rows: 4 }); };
+  const sh = T(0.435), arm = (s: number, elbow: V3, hand: V3) => { const S0: V3 = [s * 0.163, sh[1] - 0.022, sh[2]]; g.tube([S0, elbow, hand], [0.056, 0.042, 0.031], far ? 3 : n - 1, C.top, { round: !far }); if (!far) g.ball([hand[0], hand[1], hand[2]], [0.036, 0.042, 0.045], n - 1, C.skin, { rows: 4 }); };
   if (pose === 'stand') { arm(-1, [-0.245, 1.12, 0.03], [-0.25, 0.88, -0.05]); arm(1, [0.245, 1.12, 0.03], [0.25, 0.88, -0.05]); }
   else if (pose === 'hold') { arm(-1, [-0.245, 1.12, 0.03], [-0.25, 0.88, -0.05]); arm(1, [0.27, 1.62, -0.06], [0.2, 1.86, -0.1]); }
   else if (pose === 'sit') { arm(-1, [-0.25, seat + 0.26, sh[2] - 0.02], [-0.11, seat + 0.17, -0.3]); arm(1, [0.25, seat + 0.26, sh[2] - 0.02], [0.1, seat + 0.17, -0.28]); }
@@ -409,8 +426,8 @@ export function figure(g: Geo, pose: FigurePose, o: { colors?: FigureColors; sea
   }
   if (o.only !== 'body') for (const [i, s] of [[0, -1], [1, 1]] as const) {
     const f: V3 = o.feet?.[i] ?? (sit ? [s * 0.1, 0.05, -0.5 - (i ? 0.03 : 0)] : [s * 0.095, 0.05, i ? -0.02 : 0.05]), hipP: V3 = [s * 0.085, hip - 0.02, 0], knee: V3 = o.feet ? [s * (0.13), Math.max(hip * 0.5 + f[1] * 0.5 + 0.13, f[1] + 0.34), lerp(0, f[2], 0.5) - 0.22] : sit ? [s * 0.115, seat + 0.075, -0.42] : [s * 0.095, 0.5, i ? -0.03 : 0.01];
-    g.tube([hipP, knee, [f[0], f[1] + 0.06, f[2] + 0.02]], [0.08, 0.058, 0.043], n, C.bottom, { round: true });
-    g.at(f[0], f[1] - 0.05, f[2] - 0.045, () => { g.box(0.09, 0.075, 0.25, C.shoes, 0.03, [0, 0.038, 0]); }, -s * 0.08);
+    g.tube([hipP, knee, [f[0], f[1] + 0.06, f[2] + 0.02]], [0.08, 0.058, 0.043], n, C.bottom, { round: !far });
+    if (!far) g.at(f[0], f[1] - 0.05, f[2] - 0.045, () => { g.box(0.09, 0.075, 0.25, C.shoes, 0.03, [0, 0.038, 0]); }, -s * 0.08);
   }
 }
 

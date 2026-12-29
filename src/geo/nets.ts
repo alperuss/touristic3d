@@ -92,7 +92,7 @@ export class Nets {
     let time = 0; legs.forEach((l, i) => { const e = l.h >> 1; time += ((l.s1 - l.s0) * 3.6) / Math.max(8, g.speed[e] * 0.72); if (i && g.degree(g.from(l.h)) > 2) time += g.ekind[e] <= RoadClass.Tertiary ? 5 : 2; }); return { pts, length, time, kinds: f.path.map((h) => g.ekind[h >> 1]), names };
   }
   /** rails that a mode may use */
-  static readonly RAILS: Record<string, RailClass[]> = { tram: [RailClass.Tram, RailClass.LightRail], metro: [RailClass.Subway, RailClass.LightRail, RailClass.Rail, RailClass.Monorail], rail: [RailClass.Rail, RailClass.LightRail, RailClass.Subway], funicular: [RailClass.Funicular, RailClass.Rail, RailClass.Tram], monorail: [RailClass.Monorail, RailClass.LightRail, RailClass.Subway], ferry: [RailClass.Ferry] };
+  static readonly RAILS: Record<string, RailClass[]> = { tram: [RailClass.Tram, RailClass.LightRail, RailClass.Funicular], metro: [RailClass.Subway, RailClass.LightRail, RailClass.Rail, RailClass.Monorail], rail: [RailClass.Rail, RailClass.LightRail, RailClass.Subway], funicular: [RailClass.Funicular, RailClass.Rail, RailClass.Tram], monorail: [RailClass.Monorail, RailClass.LightRail, RailClass.Subway], ferry: [RailClass.Ferry] };
 }
 
 /** path of half edges -> legs with the partial first and last piece */

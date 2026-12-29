@@ -84,10 +84,14 @@ export function strip(p: ArrayLike<number>, cum: ArrayLike<number>, hi: Profile,
   const st: number[] = []; { let a = 0, b = 0, c = 0, last = -1; const A = hi.length, B = lo.length; while (a < n || b < A || c < B) { const u = a < n ? cum[a] : Infinity, v = b < A ? hi[b] : Infinity, w = c < B ? lo[c] : Infinity, s = Math.min(u, v, w); if (u === s) a++; if (v === s) b += 2; if (w === s) c += 2; if (s < 0 || s > L) continue; if (s - last > 5e-3 || last < 0) { st.push(s); last = s; } } if (L - last > 1e-6) { if (L - last < 5e-3 && st.length > 1) st[st.length - 1] = L; else st.push(L); } }
   const up: number[] = [], dn: number[] = [], flush = () => { if (up.length >= 4) { const r = up.slice(); for (let i = dn.length - 2; i >= 0; i -= 2) r.push(dn[i], dn[i + 1]); emit(r); } up.length = dn.length = 0; };
   let seg = 1, ih = 2, il = 2; const val = (q: Profile, s: number, i: number) => { const m = q.length; if (s <= q[0]) return q[1]; if (s >= q[m - 2]) return q[m - 1]; const a = q[i - 2], b = q[i]; return b - a < 1e-9 ? q[i + 1] : q[i - 1] + ((q[i + 1] - q[i - 1]) * (s - a)) / (b - a); };
+  const breaks = (q: Profile, s: number, i: number) => { for (let k = Math.max(0, i - 2); k < q.length && q[k] <= s + 5e-3; k += 2) if (q[k] >= s - 5e-3) { const a = k ? (q[k + 1] - q[k - 1]) / (q[k] - q[k - 2] || 1e-9) : 0, b = k < q.length - 2 ? (q[k + 3] - q[k + 1]) / (q[k + 2] - q[k] || 1e-9) : 0; if (Math.abs(a - b) > 1e-6) return true; } return false; };
   for (const s of st) {
     while (seg < n - 1 && cum[seg] < s - 5e-3) seg++; while (ih < hi.length - 2 && hi[ih] < s) ih += 2; while (il < lo.length - 2 && lo[il] < s) il += 2;
     const h = val(hi, s, ih), l = val(lo, s, il), j = seg * 2, dx = p[j] - p[j - 2], dz = p[j + 1] - p[j - 1], len = Math.hypot(dx, dz) || 1e-9, nx = dz / len, nz = -dx / len, corner = seg < n - 1 && Math.abs(cum[seg] - s) <= 5e-3;
-    if (!corner) { const t = (s - cum[seg - 1]) / (cum[seg] - cum[seg - 1] || 1e-9), x = p[j - 2] + dx * t, z = p[j - 1] + dz * t; up.push(x + nx * h, z + nz * h); dn.push(x + nx * l, z + nz * l); continue; }
+    if (!corner) { // on a straight piece only the side that changes its offset needs a point
+      const t = (s - cum[seg - 1]) / (cum[seg] - cum[seg - 1] || 1e-9), x = p[j - 2] + dx * t, z = p[j - 1] + dz * t, end = s < 5e-3 || s > L - 5e-3 || !up.length;
+      if (end || breaks(hi, s, ih)) up.push(x + nx * h, z + nz * h); if (end || breaks(lo, s, il)) dn.push(x + nx * l, z + nz * l); continue;
+    }
     const x = p[j], z = p[j + 1], ex = p[j + 2] - x, ez = p[j + 3] - z, le = Math.hypot(ex, ez) || 1e-9, mx = ez / le, mz = -ex / le, c = nx * mx + nz * mz, turn = nx * mz - nz * mx; // turn > 0: to the right
     const inner = turn > 0 ? Math.max(0, -Math.min(h, l)) : Math.max(0, h, l), th = Math.abs(Math.atan2(turn, c)), reach = inner * Math.tan(th / 2);
     if (th > 0.05 && (th > 2.6 || reach > 0.92 * Math.min(len, le))) {

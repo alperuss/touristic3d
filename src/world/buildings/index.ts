@@ -1,18 +1,20 @@
 /**
- * Buildings layer. Walls and roofs are one indexed mesh per cell whose shader draws windows, shops and materials with true parallax;
- * near cells add two instanced meshes (boxes, cylinders) with everything that sticks out: balconies, sills, cornices, awnings, chimneys...
+ * Buildings layer. Walls and roofs are one indexed mesh per cell whose shader draws windows, shops and materials with true parallax.
+ * Everything that sticks out (balconies, sills, cornices, awnings, chimneys...) is real geometry near the camera: near cells deliver it
+ * as instance lists to one shared KitField; outside its circle the wall shader paints the same parts, so nothing pops.
  */
 import * as THREE from 'three';
-import type { CellData } from '../../contracts';
+import type { CellData, Quality } from '../../contracts';
 import { styleFor, type StyleProfile } from '../../core/style';
 import type { FrameInfo, TileLayer } from '../layer';
 import { buildCell, type BuildOpts, type CellIn, type CellOut } from './geometry';
-import { kitBox, kitCyl, kitDepth, shellFar, shellNear, signUniforms, unitBox, unitCyl } from './materials';
-import type { KitData } from './mesh';
-import { isCjk, makeAtlas } from './signs';
+import { palette } from './facade';
+import { KitField, type KitCell } from './kit';
+import { setLook, setMsaa, shell } from './materials';
+import { makeAtlas } from './signs';
 
-/** distance in metres up to which the small parts (sills, brackets, gutters...) of a near cell are drawn */
-const FINE = 110;
+/** reach in metres of the relief around the camera: large parts, small parts */
+const REACH: Record<Quality, [number, number]> = { low: [70, 25], medium: [120, 45], high: [170, 70], ultra: [230, 100] };
 
 class Pool {
   private w: Worker[] = []; private open = new Map<number, { ok(o: CellOut): void; cell: CellIn; opts: BuildOpts; w: number }>(); private seq = 0; private load: number[] = []; private dead = false;
@@ -29,37 +31,36 @@ class Pool {
   dispose() { for (const w of this.w) w.terminate(); this.w = []; this.dead = true; }
 }
 
-export interface BuildingsOptions { country: string; lat?: number; style?: StyleProfile; workers?: number }
+export interface BuildingsOptions { country: string; lat?: number; lon?: number; style?: StyleProfile; workers?: number; /** the scene is rendered into a multisampled target (default true) */ msaa?: boolean }
 
 export class BuildingsLayer implements TileLayer {
   readonly name = 'buildings';
   readonly lods = [{ radius: 220 }, { radius: 900 }, { radius: Infinity }];
-  readonly style: StyleProfile; private pool: Pool; private near = new Set<THREE.Group>(); private atlas: ReturnType<typeof makeAtlas>; private vertical: boolean;
+  readonly style: StyleProfile; private pool: Pool; private field = new KitField(); private near = new Map<THREE.Object3D, KitCell>(); private atlas: ReturnType<typeof makeAtlas>;
   constructor(private o: BuildingsOptions) {
-    this.style = o.style ?? styleFor(o.country, o.lat); this.pool = new Pool(o.workers ?? 1); this.atlas = makeAtlas(this.style.shopWords); this.vertical = this.style.shopWords.some(isCjk);
-    signUniforms.uSign.value = this.atlas.texture; signUniforms.uAspect.value.set(this.atlas.aspect);
+    this.style = o.style ?? styleFor(o.country, o.lat, o.lon); this.pool = new Pool(o.workers ?? 1); this.atlas = makeAtlas(this.style.shopWords, this.style.lang); setLook(palette(this.style), this.atlas.texture, this.atlas.aspect); setMsaa(o.msaa ?? true);
   }
-  options(lod: number): BuildOpts { return { lod, style: this.style, country: this.o.country, words: 16, verticalSigns: this.vertical }; }
+  options(lod: number): BuildOpts { return { lod, style: this.style, country: this.o.country, words: 16 }; }
 
   async build(cell: CellData, lod: number): Promise<THREE.Object3D | null> {
     if (!cell.buildings.n) return null; const { id: _id, ...b } = cell.buildings; void _id;
-    const out = await this.pool.run({ w: cell.w, d: cell.d, height: cell.height, b }, this.options(lod)); return this.assemble(out, cell, lod);
+    const out = await this.pool.run({ w: cell.w, d: cell.d, height: cell.height, b }, this.options(lod)); return this.assemble(out, cell);
   }
-  /** wraps finished arrays into meshes (also used by tests and dev pages) */
-  assemble(o: CellOut, cell: Pick<CellData, 'cx' | 'cz' | 'w' | 'd'>, lod: number): THREE.Object3D | null {
-    if (!o.shell.idx.length) return null; const near = lod === 0, g = new THREE.Group(), s = o.shell, geo = new THREE.BufferGeometry(); g.name = `buildings-${lod}`; g.position.set(cell.cx, 0, cell.cz);
+  /** wraps finished arrays into meshes (also used by dev pages) */
+  assemble(o: CellOut, cell: Pick<CellData, 'cx' | 'cz' | 'w' | 'd'>): THREE.Object3D | null {
+    if (!o.shell.idx.length) return null; const s = o.shell, geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(s.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(s.nor, 4, true)); geo.setAttribute('aUv', new THREE.BufferAttribute(s.uv, 2)); geo.setIndex(new THREE.BufferAttribute(s.idx, 1));
-    const ib = new THREE.InterleavedBuffer(s.dat, 8); geo.setAttribute('aA', new THREE.InterleavedBufferAttribute(ib, 4, 0)); geo.setAttribute('aB', new THREE.InterleavedBufferAttribute(ib, 4, 4)); geo.computeBoundingSphere(); geo.computeBoundingBox();
-    const m = new THREE.Mesh(geo, near ? shellNear : shellFar); m.castShadow = true; m.receiveShadow = true; g.add(m);
-    if (near) { const ball = geo.boundingSphere!.clone(); ball.radius += 2; for (const [k, unit, mat] of [[o.kit, unitBox, kitBox], [o.cyl, unitCyl, kitCyl]] as [KitData | null, THREE.BufferGeometry, THREE.Material][]) { if (!k?.n) continue; const i = new THREE.InstancedBufferGeometry(); i.setIndex(unit.index); i.setAttribute('position', unit.getAttribute('position')); i.setAttribute('normal', unit.getAttribute('normal')); i.setAttribute('iPos', new THREE.InstancedBufferAttribute(k.pos, 3)); i.setAttribute('iRot', new THREE.InstancedBufferAttribute(k.rot, 4, true)); i.setAttribute('iSize', new THREE.InstancedBufferAttribute(k.size, 4)); i.setAttribute('iCol', new THREE.InstancedBufferAttribute(k.col, 4)); i.instanceCount = k.n; i.boundingSphere = ball; const q = new THREE.Mesh(i, mat); q.castShadow = true; q.receiveShadow = true; q.customDepthMaterial = kitDepth; q.userData = { all: k.n, major: k.major }; g.add(q); } this.near.add(g); g.userData.box = geo.boundingBox; }
-    g.userData.stats = o.stats; g.matrixAutoUpdate = false; g.updateMatrix(); g.updateMatrixWorld(true); return g;
+    const ib = new THREE.InterleavedBuffer(s.dat, 8); geo.setAttribute('aA', new THREE.InterleavedBufferAttribute(ib, 4, 0)); geo.setAttribute('aB', new THREE.InterleavedBufferAttribute(ib, 4, 4)); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, shell); m.name = 'buildings'; m.castShadow = true; m.receiveShadow = true; m.position.set(cell.cx, 0, cell.cz); m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.stats = o.stats;
+    if (o.kit || o.cyl) { const k: KitCell = { x: cell.cx, z: cell.cz, box: o.kit, cyl: o.cyl, minY: o.minY }; this.near.set(m, k); this.field.add(k); }
+    return m;
   }
   update(f: FrameInfo) {
-    const p = f.camera.position, lim = f.quality === 'low' ? FINE * 0.4 : f.quality === 'medium' ? FINE * 0.7 : FINE;
-    for (const g of this.near) { const b = g.userData.box as THREE.Box3, x = p.x - g.position.x, z = p.z - g.position.z, d = Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.y - p.y, 0, p.y - b.max.y), Math.max(b.min.z - z, 0, z - b.max.z)); for (const c of g.children) if (c.userData.all) ((c as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount = d < lim ? c.userData.all : c.userData.major; }
+    let host: THREE.Object3D | null = null, ground = Infinity; const p = f.camera.position;
+    for (const [m, k] of this.near) { if (!host && m.parent) { host = m.parent; while (host.parent) host = host.parent; } if (Math.abs(k.x - p.x) < 450 && Math.abs(k.z - p.z) < 450) ground = Math.min(ground, k.minY); }
+    const [a, b] = REACH[f.quality]; this.field.update(host, p.x, p.z, ground === Infinity ? 0 : Math.max(0, p.y - Math.max(ground, f.focus.y - 25) - 12), f.underground ? 0 : a, b);
   }
-  release(o: THREE.Object3D) {
-    this.near.delete(o as THREE.Group); o.traverse((c) => { const g = (c as THREE.Mesh).geometry as THREE.BufferGeometry | undefined; if (!g) return; if ((g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) { for (const k of ['position', 'normal']) g.deleteAttribute(k); g.setIndex(null); } g.dispose(); });
-  }
-  dispose() { this.pool.dispose(); this.atlas.texture.dispose(); }
+  get relief() { return { boxes: this.field.box.n, cylinders: this.field.cyl.n }; }
+  release(o: THREE.Object3D) { const k = this.near.get(o); if (k) { this.near.delete(o); this.field.remove(k); } (o as THREE.Mesh).geometry?.dispose(); }
+  dispose() { this.pool.dispose(); this.atlas.texture.dispose(); this.field.dispose(); }
 }

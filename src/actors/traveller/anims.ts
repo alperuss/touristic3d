@@ -45,10 +45,10 @@ export function walk(p: Float32Array, c: Ctx) {
   const v = clamp(c.v, 0.35, 7.6), r = smoothstep(1.95, 2.75, v), rv = clamp((v - 2.6) / 4.4, 0, 1), stride = strideOf(c.v), ph = c.phase, tan = Math.tan(clamp(c.slope, -0.6, 0.6)), brisk = clamp(v / 1.4, 0.3, 1.6);
   const duty = lerp(0.62 - 0.028 * (v - 1.35), lerp(0.36, 0.225, rv), r), S = duty * stride, zc = lerp(0.035, lerp(0.05, 0.1, rv), r), sw = (1 - duty) * stride, gy = (z: number) => -z * tan;
   p.fill(0); const lean = lerp(0.03 + 0.012 * v, lerp(0.12, 0.2, rv), r), hf = lerp(0.35, 0.45, r) * lean;
-  const low = lerp((duty - 0.5) / 2, duty / 2, r), amp = lerp(0.007 + 0.0105 * brisk, 0.034, r), bob = -amp * cos(2 * (ph - low));
+  const low = lerp((duty - 0.5) / 2, duty / 2, r), amp = lerp(0.007 + 0.0105 * brisk, 0.024 + 0.008 * rv, r), bob = -amp * cos(2 * (ph - low));
   const yawP = lerp(0.085 * Math.min(brisk, 1.3), 0.12, r) * cos(ph), latR = cos(ph - duty / 2);
   p[P.HX] = latR * lerp(0.02, 0.008, r); p[P.HZ] = lerp(0.008, 0.02, r) - 0.006 * cos(2 * (ph - low + 0.2)); p[P.HF] = hf + 0.012 * cos(2 * ph); p[P.HW] = yawP; p[P.HR] = lerp(0.062, 0.05, r) * cos(ph - duty * 0.4) * Math.min(1, brisk);
-  let hip = 0.94 - lerp(0.014 + 0.008 * v, 0.045, r) + bob;
+  let hip = 0.94 - lerp(0.014 + 0.008 * v, 0.036, r) + bob;
   for (const s of [0, 1] as const) {
     const u = frac(ph + s * 0.5), o = legAt(s), sg = s ? -1 : 1, width = lerp(0.078, 0.045, r), strike = lerp(0.3, 0.07, r) * Math.min(1, brisk), off = lerp(0.72 + 0.16 * brisk, 1.15, r); let pitch: number, z: number, y: number, toe = 0;
     if (u < duty) {
@@ -104,7 +104,7 @@ export function sit(p: Float32Array, c: Ctx) {
 export function stand(p: Float32Array, c: Ctx, scale: number) {
   idle(p, c, 0.35); const t = c.time, s1 = drift(t * 1.6, c.seed) * 0.016, s2 = drift(t * 1.3, c.seed + 5) * 0.014; p[P.HX] = -0.055 + s1; p[P.HZ] = 0.115 + s2; p[P.HY] = 0.918; p[P.HR] = 0.02 - s1; p[P.SR] = -0.03 + s1 * 1.5; p[P.SF] = 0.03 + s2; p[P.SW] = -0.1; head(p, 0.02, 0.08);
   foot(p, 0, 0.09, 0.095, 0.05, 0, 0.12, 0, 0.05); foot(p, 1, 0.19, 0.095, 0.15, 0, 0.3, 0, 0.1);
-  const px = 0.28 / scale, py = 1.45 / scale, f = [-0.42, 0.06, -0.9], n = [-0.9, 0, 0.42]; reach(p, 0, 1, [px - f[0] * 0.075 - n[0] * 0.034, py - 0.03, -f[2] * 0.075 - n[2] * 0.034], f, n, [0.75, -0.62, 0.3], [0.72, 0.74, 0.9]);
+  const px = 0.28 / scale, py = 1.45 / scale, f = [-0.42, 0.06, -0.9], n = [-0.9, 0, 0.42]; reach(p, 0, 1, [px - f[0] * 0.075 - n[0] * 0.034, py - 0.03, -f[2] * 0.075 - n[2] * 0.034], f, n, [0.42, -0.86, 0.3], [0.72, 0.74, 0.9]);
   arm(p, 1, 0.05, 0.13, 0.1, 0.28, 0.4, 0.36);
 }
 
@@ -114,10 +114,11 @@ export function tap(p: Float32Array, c: Ctx, scale: number) {
   const y = 1.15 / scale; reach(p, 0, k, [0.215, lerp(y - 0.12, y + 0.045, k) - dip * 0.012, lerp(-0.22, -0.335, k) - dip * 0.012], [-0.05, -0.12, -0.99], [-0.12, -0.99, 0.12], [0.55, -0.75, 0.35], [0.12, 0.42, 0.62]);
 }
 
-/** index finger on a button on the same pole, 1.3 m high */
+/** index finger on a stop button ahead on the right */
+export const PRESS = [0.28, 1.25, -0.27];
 export function press(p: Float32Array, c: Ctx, scale: number) {
-  idle(p, c, 0.3); const t = c.t, k = smoothstep(0, 0.38, t), push = smoothstep(0.42, 0.52, t) * (1 - smoothstep(0.72, 0.9, t)); p[P.HX] = -0.05; p[P.HZ] = 0.17; foot(p, 0, 0.09, 0.095, 0.17, 0, 0.12); foot(p, 1, 0.14, 0.095, 0.21, 0, 0.2); p[P.SW] = 0.12 * k; p[P.SF] = 0.05 + 0.03 * push; head(p, 0.12 * k, -0.42 * k);
-  const f = [0.42, 0.1, -0.9], w = 0.03 - push * 0.014, tip = 0.168; reach(p, 0, k, [0.28 / scale - f[0] * (tip + w), 1.3 / scale - 0.022 - f[1] * tip, 0.015 - f[2] * (tip + w)], f, [-0.42, -0.86, -0.29], [0.6, -0.78, 0.2], [0.02, 0.72, 0.75]);
+  idle(p, c, 0.3); const t = c.t, k = smoothstep(0, 0.38, t), push = smoothstep(0.42, 0.52, t) * (1 - smoothstep(0.72, 0.9, t)); p[P.HX] = -0.03; p[P.HZ] = 0.1; foot(p, 0, 0.1, 0.095, 0.09, 0, 0.12); foot(p, 1, 0.14, 0.095, 0.15, 0, 0.2); p[P.SW] = 0.12 * k; p[P.SF] = 0.05 + 0.03 * push; head(p, 0.12 * k, -0.42 * k);
+  const f = [0.3, 0.12, -0.95], w = 0.03 - push * 0.016, tip = 0.166; reach(p, 0, k, [PRESS[0] / scale - f[0] * (tip + w), PRESS[1] / scale - f[1] * tip, PRESS[2] / scale - f[2] * (tip + w)], f, [-0.3, -0.92, -0.2], [0.5, -0.84, 0.2], [0.02, 0.72, 0.75]);
 }
 
 /** both hands around a phone; `up` lifts it to eye level for a picture */
@@ -130,15 +131,15 @@ export const PHONE_TURN = 0.62;
 
 export function photo(p: Float32Array, c: Ctx) {
   idle(p, c, 0.25); const k = smoothstep(0, 0.5, c.t), t = c.time, n = drift(t, c.seed + 3) * 0.004, click = Math.exp(-((((c.t % 4.2) - 1.5) / 0.09) ** 2)); p[P.CAM] = k; p[P.SF] = -0.02 * k; head(p, -0.02 * k, 0, 0); p[P.HF] = 0.01; const eye = c.body.eye, cy = eye[1] - 0.012 + n, cz = eye[2] - 0.085; foot(p, 0, 0.12, 0.095, 0.06, 0, 0.3); foot(p, 1, 0.12, 0.095, -0.02, 0, 0.1);
-  reach(p, 0, k, [0.083, cy - 0.052, cz + 0.05], [-0.28, 0.62, -0.72], [-0.86, 0.1, 0.4], [0.72, -0.68, -0.15], [0.42 + click * 0.12, 0.5, 0.3]);
-  reach(p, 1, k, [-0.05, cy - 0.098, cz + 0.02], [0.38, 0.42, -0.82], [0.32, 0.86, 0.38], [-0.62, -0.78, -0.1], [0.38, 0.42, 0.3]);
+  reach(p, 0, k, [0.098, cy - 0.088, cz + 0.062], [-0.2, 0.66, -0.72], [-0.93, 0.05, 0.3], [0.5, -0.85, -0.1], [0.5 + click * 0.12, 0.62, 0.3]);
+  reach(p, 1, k, [-0.02, cy - 0.082, cz + 0.052], [0.2, 0.16, -0.95], [0.2, 0.93, 0.26], [-0.4, -0.9, -0.05], [0.16, 0.18, 0.35]);
 }
 
 /** taking in something tall */
 export function lookUp(p: Float32Array, c: Ctx) {
   idle(p, c, 0.5); const k = smoothstep(0, 0.6, c.t), n = drift(c.time * 0.7, c.seed); p[P.HF] = -0.04 * k; p[P.SF] = -0.12 * k; p[P.HZ] = -0.01; head(p, -0.42 * k + n * 0.04 * k, n * 0.16 * k);
   // thumbs hooked behind the shoulder straps
-  for (const s of [0, 1] as const) { const m = s ? -1 : 1; reach(p, s, k * 0.999, [m * 0.142, 1.168, -0.178], [-m * 0.3, 0.93, 0.12], [-m * 0.35, -0.14, 0.92], [m * 0.8, -0.58, 0.18], [0.55, 0.6, 0.35]); }
+  for (const s of [0, 1] as const) { const m = s ? -1 : 1; reach(p, s, k * 0.999, [m * 0.142, 1.168, -0.178], [-m * 0.3, 0.93, 0.12], [-m * 0.35, -0.14, 0.92], [m * 0.55, -0.72, 0.42], [0.55, 0.6, 0.35]); }
 }
 
 export function wave(p: Float32Array, c: Ctx) {

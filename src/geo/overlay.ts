@@ -23,8 +23,10 @@ class IntBuf {
 class PointIds {
   x: Int32Array; z: Int32Array; n = 0; private t: Int32Array; private m: number;
   constructor(cap: number) { let s = 1024; while (s < cap * 2) s *= 2; this.t = new Int32Array(s).fill(-1); this.m = s - 1; this.x = new Int32Array(cap + 16); this.z = new Int32Array(cap + 16); }
+  /** points close to each other share a stretch of the table: most lookups stay in the processor cache */
+  private slot(x: number, z: number) { let h = Math.imul(x >> 8, 73856093) ^ Math.imul(z >> 8, 19349663); h ^= h >>> 15; return ((h << 5) + (Math.imul(x, 5) ^ Math.imul(z, 11)) % 32) & this.m; }
   id(x: number, z: number): number {
-    let h = Math.imul(x, 73856093) ^ Math.imul(z, 19349663); h = (h ^ (h >>> 15)) & this.m;
+    let h = this.slot(x, z);
     for (;;) {
       const k = this.t[h];
       if (k < 0) break;
@@ -37,7 +39,7 @@ class PointIds {
   }
   private rehash() {
     const s = (this.m + 1) * 2; this.t = new Int32Array(s).fill(-1); this.m = s - 1;
-    for (let i = 0; i <= this.n; i++) { let h = Math.imul(this.x[i], 73856093) ^ Math.imul(this.z[i], 19349663); h = (h ^ (h >>> 15)) & this.m; while (this.t[h] >= 0) h = (h + 1) & this.m; this.t[h] = i; }
+    for (let i = 0; i <= this.n; i++) { let h = this.slot(this.x[i], this.z[i]); while (this.t[h] >= 0) h = (h + 1) & this.m; this.t[h] = i; }
   }
 }
 
@@ -139,22 +141,20 @@ export class Overlay {
         }
       }
     }
-    // --- vertex grid
-    const nP = P.n, X = P.x, Z = P.z, vc = new Int32Array(gw * gh + 1), cellOf = (i: number) => ((Z[i] >> SHIFT) - gz0) * gw + (X[i] >> SHIFT) - gx0;
+    // --- vertices renumbered in the order of the grid cells: vc[c]..vc[c+1] are those of cell c, and everything that follows walks through memory in small steps
+    const nP = P.n, vc = new Int32Array(gw * gh + 1), cellOf = (i: number) => ((P.z[i] >> SHIFT) - gz0) * gw + (P.x[i] >> SHIFT) - gx0, X = new Int32Array(nP), Z = new Int32Array(nP);
     for (let i = 0; i < nP; i++) vc[cellOf(i) + 1]++; for (let c = 0; c < gw * gh; c++) vc[c + 1] += vc[c];
-    const vi = new Int32Array(nP), vf = vc.slice(); for (let i = 0; i < nP; i++) vi[vf[cellOf(i)]++] = i;
+    { const rank = new Int32Array(nP), vf = vc.slice(); for (let i = 0; i < nP; i++) { const k = vf[cellOf(i)]++; rank[i] = k; X[k] = P.x[i]; Z[k] = P.z[i]; } for (let i = 0; i < nS; i++) { va[i] = rank[va[i]]; vb[i] = rank[vb[i]]; } }
     // --- route every segment through the hot pixels it meets, collecting unique edges with their winding steps
     let eCap = nS * 2 + 1024; let eu = new Int32Array(eCap), ev = new Int32Array(eCap), first = new Int32Array(eCap).fill(-1), nE = 0;
-    let hs = 1024; while (hs < eCap * 2) hs *= 2; let ht = new Int32Array(hs).fill(-1), hm = hs - 1;
+    const eAt = new Int32Array(nP).fill(-1); let eNext = new Int32Array(eCap); // edges by their lower vertex
     let dCap = nS * 2 + 1024, dNext = new Int32Array(dCap), dLay = new Int32Array(dCap), dVal = new Int32Array(dCap), nD = 0;
-    const slot = (u: number, v: number) => { let h = Math.imul(u, 73856093) ^ Math.imul(v, 83492791); return (h ^ (h >>> 14)) & hm; };
     const put = (a: number, b: number, layer: number) => {
-      const u = a < b ? a : b, v = a < b ? b : a, val = a < b ? 1 : -1; let h = slot(u, v), e = -1;
-      while ((e = ht[h]) >= 0 && (eu[e] !== u || ev[e] !== v)) h = (h + 1) & hm;
+      const u = a < b ? a : b, v = a < b ? b : a, val = a < b ? 1 : -1; let e = eAt[u];
+      while (e >= 0 && ev[e] !== v) e = eNext[e];
       if (e < 0) {
-        if (nE >= eCap) { eCap *= 2; const g = (o: Int32Array, f = 0) => { const n = new Int32Array(eCap).fill(f); n.set(o); return n; }; eu = g(eu); ev = g(ev); first = g(first, -1); }
-        if (nE * 1.7 > hm) { hs *= 2; hm = hs - 1; ht = new Int32Array(hs).fill(-1); for (let k = 0; k < nE; k++) { let g = slot(eu[k], ev[k]); while (ht[g] >= 0) g = (g + 1) & hm; ht[g] = k; } h = slot(u, v); while (ht[h] >= 0) h = (h + 1) & hm; }
-        e = nE++; eu[e] = u; ev[e] = v; ht[h] = e;
+        if (nE >= eCap) { eCap *= 2; const g = (o: Int32Array, f = 0) => { const n = new Int32Array(eCap).fill(f); n.set(o); return n; }; eu = g(eu); ev = g(ev); first = g(first, -1); eNext = g(eNext); }
+        e = nE++; eu[e] = u; ev[e] = v; eNext[e] = eAt[u]; eAt[u] = e;
       }
       for (let d = first[e]; d >= 0; d = dNext[d]) if (dLay[d] === layer) { dVal[d] += val; return; }
       if (nD >= dCap) { dCap *= 2; const g = (o: Int32Array) => { const n = new Int32Array(dCap); n.set(o); return n; }; dNext = g(dNext); dLay = g(dLay); dVal = g(dVal); }
@@ -166,7 +166,7 @@ export class Overlay {
       for (const pe = pn + cellN[i]; pn < pe; pn++) {
         const c = path[pn];
         for (let k = vc[c], ke = vc[c + 1]; k < ke; k++) {
-          const v = vi[k], vx = X[v]; if (vx < x0 || vx > x1) continue; const vz = Z[v]; if (vz < z0 || vz > z1 || v === a || v === b) continue;
+          const v = k, vx = X[v]; if (vx < x0 || vx > x1) continue; const vz = Z[v]; if (vz < z0 || vz > z1 || v === a || v === b) continue;
           const rx = vx - ax, rz = vz - az, cr = dx * rz - dz * rx; if (cr > lim || cr < -lim || ((cr === lim || cr === -lim) && cr * 2 !== dx - dz)) continue; // half-open pixels: of the corners only the north-western belongs to it
           const t = rx * dx + rz * dz; if (t <= 0 || t >= len2) continue;
           if (n >= on.length) { const p = new Int32Array(n * 2), r = new Float64Array(n * 2); p.set(on); r.set(ot); on = p; ot = r; }

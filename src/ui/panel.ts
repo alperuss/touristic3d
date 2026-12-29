@@ -26,7 +26,7 @@ export class Panel {
   dispose() { this.off.abort(); }
   private room() { return this.c.root.clientHeight; }
   private max() { return this.room() - 72; }
-  private height(s: Snap) { return s === 'full' ? this.max() : s === 'half' ? Math.min(this.max(), Math.max(280, Math.round(this.room() * 0.5))) : Math.max(96, this.lowH); }
+  private height(s: Snap) { return s === 'full' ? this.max() : s === 'half' ? Math.min(this.max(), Math.max(340, Math.round(this.room() * 0.5))) : Math.max(96, this.lowH); }
   /** height of the lowest position: normally the grip and the head, so the essential controls stay in reach */
   setLow(px: number) { this.lowH = px; if (this.snap === 'low') this.apply(); }
   get at() { return this.snap; }

@@ -3,12 +3,12 @@ import { BFlag, BType, Edge, GRID, Roof, type CellData } from '../../contracts';
 import { clamp, rng } from '../../core/math';
 import { pick, type StyleProfile } from '../../core/style';
 import { roofDetails, wallDetails, type Frame3 } from './details';
-import { design, layout, mixHex, RMat, Wall, type Layout } from './facade';
+import { design, layout, palette, mixHex, RMat, Wall, type Layout } from './facade';
 import { bakeBox, K, Kit, Shell, type KitData, type ShellData } from './mesh';
 import { RoofPlan, ringArea } from './roofs';
 
 export interface CellIn { w: number; d: number; height: Float32Array; b: Omit<CellData['buildings'], 'id'> }
-export interface BuildOpts { lod: number; style: StyleProfile; country: string; words: number; verticalSigns: boolean }
+export interface BuildOpts { lod: number; style: StyleProfile; country: string; words: number }
 export interface CellOut { shell: ShellData; kit: KitData | null; cyl: KitData | null; minY: number; maxY: number; stats: { buildings: number; walls: number; ms: number } }
 
 const GABLE_FRONT = new Set(['NL', 'BE', 'DE', 'DK', 'PL', 'CZ', 'EE', 'LV', 'LT', 'LU', 'NO', 'SE', 'CH', 'AT']);
@@ -42,7 +42,7 @@ function roofMaterial(rgb: number, flat: boolean, o: { style: StyleProfile; coun
 }
 
 export function buildCell(c: CellIn, o: BuildOpts): CellOut {
-  const t0 = performance.now(), b = c.b, s = new Shell(), lod = o.lod, near = lod === 0, kit = near ? new Kit() : null, cyl = near ? new Kit() : null, gy = sampler(c), st = o.style; let count = 0, walls = 0;
+  const t0 = performance.now(), b = c.b, s = new Shell(), lod = o.lod, near = lod === 0, kit = near ? new Kit() : null, cyl = near ? new Kit() : null, gy = sampler(c), st = o.style, pal = palette(st), upright = st.verticalSigns ?? 0; let count = 0, walls = 0;
   for (let i = 0; i < b.n; i++) {
     const fl = b.flags[i]; if (fl & BFlag.Hidden) continue;
     const r0 = b.ring[i], r1 = b.ring[i + 1]; if (r1 <= r0) continue;
@@ -58,10 +58,12 @@ export function buildCell(c: CellIn, o: BuildOpts): CellOut {
     const doorAt = [0.5, 0.5, 0.2, 0.8][(seed >> 3) & 3]; let y0 = b.groundMax[i];
     if (main >= 0) { const j = (main + 1) % n, t = 1 - doorAt; y0 = gy(outer[main * 2] + (outer[j * 2] - outer[main * 2]) * t, outer[main * 2 + 1] + (outer[j * 2 + 1] - outer[main * 2 + 1]) * t); }
     const shops = (fl & BFlag.HasShops) !== 0; if (!part) y0 += shops ? 0.1 : type === BType.House || type === BType.Residential ? 0.18 + 0.4 * r() * r() : 0.2; if (y0 > top - 1.8) y0 = b.groundMin[i]; if (floating) y0 = bottom;
-    const rise = clamp(b.roofHeight[i], 0, (top - y0) * (part ? 1 : 0.75)), pitched = roof !== Roof.Flat && rise > 0.25;
+    let rise = clamp(b.roofHeight[i], 0, (top - y0) * (part ? 1 : 0.75)), pitched = roof !== Roof.Flat && rise > 0.25, band = 0, floors = b.floors[i];
+    // deep blocks around courtyards get a steep zinc or slate attic all around instead of a plain flat top
+    if (!pitched && !part && st.mansard && area > 60 && top - y0 > 11 && top - y0 < 34 && floors >= 4 && (type === BType.Residential || type === BType.Generic || type === BType.Hotel || type === BType.Commercial || type === BType.Office || type === BType.Civic) && r() < st.mansard * 1.15) { band = 0.95; rise = 2.7; floors--; pitched = true; }
     const wallC = hexAt(b.color, i) || pick(st.walls, r()).hex, roofC = hexAt(b.roofColor, i) || pick(pitched ? st.roofs : st.flatRoofs ?? st.roofs, r()).hex;
-    const q = design({ type, flags: fl, H: top - (pitched ? rise : 0) - y0, floors: b.floors[i], area, color: wallC, seed, style: st, pitched, maxEdge, edges: n, country: o.country }), rm = roofMaterial(roofC, !pitched, { style: st, country: o.country, type, part, known: (fl & BFlag.ColorKnown) !== 0, r, nf: q.nf, roof, area });
-    const plan = new RoofPlan({ outer, outerFl, holes, roof, top, rise, axis: b.axis[i], rgb: rm.rgb, mat: rm.mat, age: q.age, lod, part, parapet: Math.min(q.parapet, (top - y0) * 0.2), trim: q.trim, wallRgb: q.rgb, seed, gableFront: GABLE_FRONT.has(o.country) && !!(fl & BFlag.Historic) || GABLE_FRONT.has(o.country) && o.country !== 'DE' && area < 180, overhang: type === BType.House ? 0.45 : q.old ? 0.38 : 0.3, canopy: type === BType.Roof });
+    const q = design({ type, flags: fl, H: top - (pitched ? rise : 0) - y0, floors, area, color: wallC, seed, style: st, pitched, maxEdge, edges: n, country: o.country, pal }), rm = roofMaterial(roofC, !pitched, { style: st, country: o.country, type, part, known: (fl & BFlag.ColorKnown) !== 0, r, nf: q.nf, roof, area });
+    const plan = new RoofPlan({ band, capRgb: pick(st.flatRoofs ?? st.roofs, 0.5).hex, outer, outerFl, holes, roof, top, rise, axis: b.axis[i], rgb: rm.rgb, mat: rm.mat, age: q.age, lod, part, parapet: Math.min(q.parapet, (top - y0) * 0.2), trim: q.trim, wallRgb: q.rgb, seed, gableFront: GABLE_FRONT.has(o.country) && !!(fl & BFlag.Historic) || GABLE_FRONT.has(o.country) && o.country !== 'DE' && area < 180, overhang: type === BType.House ? 0.45 : q.old ? 0.38 : 0.3, canopy: type === BType.Roof });
     const base = floating ? bottom : b.groundMin[i] - 0.6, H = plan.eave - y0, layouts = new Map<number, Layout>();
 
     if (type === BType.Roof && !part) { canopy(s, kit, cyl, plan, outer, y0, top, rm.rgb, gy); continue; }
@@ -76,7 +78,7 @@ export function buildCell(c: CellIn, o: BuildOpts): CellOut {
       }
       if (near && !part) for (let k = 0; k < frames.length; k++) { const g = frames[k], N = frames.length, prev = frames[(k + N - 1) % N], next = frames[(k + 1) % N], wrap = (a: typeof g, e: typeof g) => { const cr = a.f.tx * e.f.tz - a.f.tz * e.f.tx, dt = a.f.tx * e.f.tx + a.f.tz * e.f.tz; return cr <= 0 ? 0 : Math.min(1.2, cr / (1 + dt + 1e-3)); };
         // edges run right to left, so the next edge continues at the left end
-        wallDetails(kit!, cyl!, g.l, q, g.f, { endL: next.fl & Edge.Party ? 0 : wrap(g, next), endR: prev.fl & Edge.Party ? 0 : wrap(prev, g), words: o.words, type, pitched: plan.kind !== 'flat', party: (g.fl & Edge.Party) !== 0, wordsVertical: o.verticalSigns, r }); }
+        wallDetails(kit!, cyl!, g.l, q, g.f, { endL: next.fl & Edge.Party ? 0 : wrap(g, next), endR: prev.fl & Edge.Party ? 0 : wrap(prev, g), words: o.words, type, pitched: plan.kind !== 'flat', party: (g.fl & Edge.Party) !== 0, wordsVertical: upright, r, pal }); }
     };
     side(outer, outerFl, 0); holes.forEach((h, k) => side(h.p, h.fl, k + 1));
     if (floating && b.minHeight[i] > 1.5 && lod < 2) { s.plain(mixHex(q.rgb, 0, 0.1), Wall.Paint); plan.soffit(s, bottom); }
@@ -85,7 +87,7 @@ export function buildCell(c: CellIn, o: BuildOpts): CellOut {
       const id: number[] = []; for (let k = 0; k < m; k++) { const x = pts[k * 3], z = pts[k * 3 + 2]; id.push(s.v(x, pts[k * 3 + 1], z, nx, 0, nz, -((x - (ax + bx) / 2) * (bx - ax) + (z - (az + bz) / 2) * (bz - az)) / L, pts[k * 3 + 1] - y0)); }
       for (let k = 1; k + 1 < m; k++) s.t(id[0], id[k], id[k + 1]);
     });
-    if (lod < 2) roofDetails(s, kit, cyl, plan, q, { style: st, country: o.country, type, nf: q.nf, H, lod, seed, part, historic: (fl & BFlag.Historic) !== 0, layouts, groundY: y0 });
+    if (lod < 2) roofDetails(s, kit, cyl, plan, q, { pal, style: st, country: o.country, type, nf: q.nf, H, lod, seed, part, historic: (fl & BFlag.Historic) !== 0, layouts, groundY: y0 });
   }
   return { shell: s.done(), kit: kit ? kit.done() : null, cyl: cyl ? cyl.done() : null, minY: s.nv ? s.minY : 0, maxY: s.nv ? s.maxY : 0, stats: { buildings: count, walls, ms: performance.now() - t0 } };
 }

@@ -1,4 +1,5 @@
 /** Ambient traffic: cars that keep their lane, follow each other, obey signals, make room for the bus, plus parked cars. */
+import { signalAt } from '../props/signals';
 import type * as THREE from 'three';
 import { RoadClass, type NetBlock, type DriveNet } from '../../contracts';
 import { Polyline3, angleDelta, clamp, damp, rng } from '../../core/math';
@@ -10,8 +11,8 @@ export interface CarMix { kinds: { kind: number; w: number; len: number }[]; par
 interface Car { on: boolean; kind: number; len: number; color: number; e: GEdge; fwd: boolean; lane: number; path: Polyline3; s: number; v: number; vmax: number; nextE: GEdge | null; nextF: boolean; link: boolean; spin: number; h: number; brake: boolean; x: number; z: number; far: number }
 
 const DENS: Record<number, number> = { [RoadClass.Motorway]: 1 / 26, [RoadClass.Trunk]: 1 / 28, [RoadClass.Primary]: 1 / 32, [RoadClass.Secondary]: 1 / 42, [RoadClass.Tertiary]: 1 / 65, [RoadClass.Residential]: 1 / 190, [RoadClass.Service]: 1 / 700 };
-/** state of a signalised node for traffic arriving with a given heading: true = go. Shared with the traffic light props. */
-export const signalGo = (x: number, z: number, heading: number, time: number) => { const ns = Math.abs(Math.cos(heading)) > 0.707, t = (time + Math.abs(Math.round(x / 20) * 7 + Math.round(z / 20) * 13)) % 40; return ns ? t < 17 : t > 20 && t < 37; };
+/** true = traffic arriving with this heading may go. Same clock as the lamps drawn by the props. */
+export const signalGo = (x: number, z: number, heading: number, time: number) => signalAt(x, z, heading, time) === 'green';
 
 export class Traffic {
   private g = new LifeGraph(); private cars: Car[] = []; private r = rng(99); private lanes = new Map<string, Polyline3>(); private signals: Float32Array = new Float32Array(0); private sigNear = new Set<string>(); private parkedAt = { x: 1e9, z: 1e9 }; private parked: number[] = []; private on = true; private boss: { x: number; z: number; h: number; len: number; v: number } | null = null;

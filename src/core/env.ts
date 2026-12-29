@@ -70,6 +70,8 @@ export function installAtmosphere() {
         fc = toneMapping( fc );
       #endif
       gl_FragColor.rgb = mix( gl_FragColor.rgb, linearToOutputTexel( vec4( fc, 1.0 ) ).rgb, fa ); }`;
+  // sprites are labels: they have no `transformed` and must stay readable in the haze
+  const sp = THREE.ShaderLib.sprite; sp.vertexShader = sp.vertexShader.replace('#include <fog_vertex>', 'vFogW = cameraPosition;'); sp.fragmentShader = sp.fragmentShader.replace('#include <fog_fragment>', '');
   for (const lib of Object.values(THREE.ShaderLib)) Object.assign((lib as { uniforms: object }).uniforms, globalUniforms());
 }
 installAtmosphere();

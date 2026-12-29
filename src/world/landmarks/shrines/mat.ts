@@ -53,7 +53,7 @@ void surface( inout vec3 c ){
     vec2 s = k == ${K.Slate} ? vec2( 0.24, 0.17 ) : k == ${K.Shingle} ? vec2( 0.14, 0.24 ) : vec2( 0.2, 0.2 ), q = p / s; q.x += 0.5 * mod( floor( q.y ), 2.0 ); id = floor( q ); vec2 g = fract( q ); f = 1.0 - smoothstep( 0.04, 0.16, px );
     float e = min( g.x, 1.0 - g.x ) * s.x, lap = smoothstep( 0.0, 0.14, g.y ); if( k != ${K.Slate} ) lap = smoothstep( 0.0, 0.16, g.y - ( abs( g.x - 0.5 ) * abs( g.x - 0.5 ) * 1.1 ) );
     c *= ( 1.0 + ( sh2( id ) - 0.5 ) * 0.36 * f ) * mix( 0.9, ( 0.6 + 0.4 * lap ) * ( 0.7 + 0.3 * smoothstep( 0.0, max( 0.008, px ), e ) ), f ) * ( 0.88 + 0.24 * big ); sH = ( 1.0 - g.y ) * 0.02 * f;
-    sR = k == ${K.Slate} ? 0.62 : k == ${K.Scale} ? 0.3 : 0.9; }
+    sR = k == ${K.Slate} ? 0.74 : k == ${K.Scale} ? 0.3 : 0.9; }
   else if( k == ${K.Lead} || k == ${K.Copper} ){
     f = 1.0 - smoothstep( 0.06, 0.4, px ); float x = p.x / 0.66, g = abs( fract( x ) - 0.5 ) * 0.66, w = max( 0.028, px * 0.8 ); float seam = ( 1.0 - smoothstep( w * 0.5, w, g ) ) * min( 1.0, 0.036 / w );
     float ly = p.y / 1.5 + sh1( floor( x + 0.5 ) ) , lap = 1.0 - smoothstep( 0.0, max( 0.02, px ), fract( ly ) * 1.5 ); id = vec2( floor( x + 0.5 ), floor( ly ) );

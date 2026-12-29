@@ -9,7 +9,7 @@ const IN = { inside: true };
 export const M = {
   pole: surf(0xc4c8cc, 0.3, 0.75, { ...IN, occ: 0.7 }), yellow: surf(0xf0b52c, 0.45, 0, { ...IN, occ: 0.6 }), shell: surf(0x4a5058, 0.5, 0, { ...IN, occ: 0.5 }), dark: surf(0x23262a, 0.6, 0, { ...IN, occ: 0.45 }), red: surf(0xc8281f, 0.45, 0, { ...IN, occ: 0.6 }),
   strap: surf(0x2a2c2f, 0.7, 0, { ...IN, occ: 0.6 }), white: surf(0xe8e8e4, 0.5, 0, { ...IN, occ: 0.55 }), steel: surf(0x9aa0a5, 0.4, 0.7), frame: surf(0x43494f, 0.62, 0.15, { occ: 0.5 }), frameDark: surf(0x2a2d31, 0.75, 0.1, { occ: 0.35 }),
-  tread: surf(0xb4b8bb, 0.25, 0.9, { occ: 0.6 }), web: surf(0x5a5450, 0.7, 0.35, { occ: 0.45 }), copper: surf(0x8c6a4a, 0.4, 0.7), insul: surf(0x6e3a2a, 0.35), carbon: surf(0x1c1c1e, 0.6), roofBox: surf(0xc9ccce, 0.55, 0.1), roofDark: surf(0x3b4045, 0.6, 0.1), louvre: surf(0x7d8388, 0.5, 0.3, { pat: Pat.Louvre }),
+  tread: surf(0xb4b8bb, 0.25, 0.9, { occ: 0.6 }), web: surf(0x7a746d, 0.65, 0.3, { occ: 0.6 }), copper: surf(0x8c6a4a, 0.4, 0.7), insul: surf(0x6e3a2a, 0.35), carbon: surf(0x1c1c1e, 0.6), roofBox: surf(0xc9ccce, 0.55, 0.1), roofDark: surf(0x3b4045, 0.6, 0.1), louvre: surf(0x7d8388, 0.5, 0.3, { pat: Pat.Louvre }),
   lampW: surf(0xfff4e0, 0.4, 0, { lamp: Lamp.Cabin, ...IN }), screen: surf(0x9fd0e8, 0.2, 0, { lamp: Lamp.Screen }), green: surf(0x48e08a, 0.3, 0, { lamp: Lamp.Screen }), doorLamp: surf(0xff8a20, 0.3, 0, { lamp: Lamp.Door }),
 };
 /** Polyline with thickness as a closed outline. */
@@ -52,7 +52,7 @@ export function bogie(b: Builder, o: BogieOpt) {
     const f: V2[] = [[-h - 0.34, r + 0.17], [-h - 0.3, r + 0.26], [-h + 0.28, r + 0.26], [-0.42, r + 0.1], [0.42, r + 0.1], [h - 0.28, r + 0.26], [h + 0.3, r + 0.26], [h + 0.34, r + 0.17], [h - 0.22, r + 0.13], [0.46, r - 0.1], [-0.46, r - 0.1], [-h + 0.22, r + 0.13]];
     b.at(X, 0, 0, () => b.at(0, 0, 0, () => b.prism(roundPoly(f, 0.05, 2), -0.075, 0.075, M.frame, { bevel: 0.015 }), Math.PI / 2));
     for (const s of [-1, 1]) {
-      const z = s * h; b.box(X, r, z, 0.2, 0.25, 0.27, M.frame, 0.035); b.at(X + 0.1, r, z, () => b.lathe([[0, 0.05], [0.07, 0.045], [0.1, 0.02], [0.1, 0]], 12, M.steel), 0, 0, -Math.PI / 2);
+      const z = s * h; b.box(X, r, z, 0.2, 0.25, 0.27, M.frame, 0.035); b.at(X + 0.1, r, z, () => b.lathe([[0.1, 0], [0.1, 0.02], [0.07, 0.045], [0, 0.05]], 12, M.steel), 0, 0, -Math.PI / 2);
       b.tube([[X, r - 0.02, z - s * 0.12], [X, r - 0.04, z - s * 0.42], [X, r + 0.02, z - s * 0.5]], 0.045, 6, M.frame); // axle guide arm
       for (let k = 0; k < 4; k++) b.at(X, r + 0.13 + k * 0.03, z, () => b.lathe([[0.075, 0], [0.095, 0.011], [0.075, 0.022]], 10, k % 2 ? M.frameDark : M.frame)); // primary spring
       b.boxc(X - 0.42, r - 0.12, z + s * (r + 0.02), X - 0.2, r + 0.14, z + s * (r + 0.1), M.frameDark, 0.02); b.tube([[X - 0.3, r - 0.1, z + s * (r + 0.05)], [X - 0.3, 0.1, z + s * (r + 0.02)]], 0.018, 6, M.frameDark); // brake unit, sand pipe

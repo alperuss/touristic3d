@@ -36,7 +36,7 @@ export class Routes {
         return h('li', { class: on ? 'on' : null }, h('button', { class: 'route', a: 'route', p: r, 'aria-current': on ? 'true' : null, 'aria-expanded': on ? String(this.open) : null },
           h('span', 'r-top', h('b', 'r-time', i.dur(r.duration)), h('span', 'r-tags', r.tags.slice(0, 2).map((t) => h('span', { class: `rt ${t}` }, i.t(TAG_KEY[t]))))),
           strip(c, r),
-          h('span', 'r-facts', h('span', null, icon('walk', 16), i.t('onFoot', { d: i.dist(r.walk) })), r.modes.length > 0 && !r.modes.includes('taxi') && h('span', null, icon('transfer', 16), r.transfers ? i.n('transfersN', r.transfers) : i.t('direct')), r.climb >= 8 && h('span', null, icon('climb', 16), i.t('uphill', { n: i.metres(r.climb) })), wait > 90 && h('span', null, icon('clock', 16), i.t('wait', { t: i.minutes(wait) }))),
+          h('span', 'r-facts', r.walk >= 5 && h('span', null, icon('walk', 16), i.t('onFoot', { d: i.dist(r.walk) })), r.modes.length > 0 && !r.modes.includes('taxi') && h('span', null, icon('transfer', 16), r.transfers ? i.n('transfersN', r.transfers) : i.t('direct')), r.climb >= 8 && h('span', null, icon('climb', 16), i.t('uphill', { n: i.metres(r.climb) })), wait > 90 && h('span', null, icon('clock', 16), i.t('wait', { t: i.minutes(wait) }))),
           on && h('span', { class: `r-more${this.open ? ' open' : ''}` }, i.t('details'), icon('chevron', 16))),
           on && this.open && details(c, r));
       })), h('p', 'fine', i.t('estimate')));

@@ -36,7 +36,7 @@ export class App {
   private ribbons = new Ribbons(); private plates = new Plates(); private found = new Map<string, Found>(); private player: JourneyPlayer | null = null; private route: RouteOption | null = null; private picker: ((e: Endpoint | null) => void) | null = null; private camMode: CameraMode = 'tps'; private token = 0; private wasStreaming = false; private keys = new Set<string>(); private hour = 10; private platesT = 0; private subject: RigSubject | null = null; private ends: { from?: RouteEnd; to?: RouteEnd } = {}; private lang: Lang = 'en'; private sceneKey = '';
 
   constructor(private o: AppOptions) {
-    this.source = o.source ?? null; this.places = new PlacesWorld(o.base + 'world/places/', o.base + 'world/cities.bin'); this.transitW = new TransitWorld(o.base + 'world/transit/');
+    this.source = o.source ?? null; this.places = new PlacesWorld(o.base + 'world'); this.transitW = new TransitWorld(o.base + 'world/transit/');
     this.engine = new Engine(o.canvas, (dt) => this.frame(dt)); this.engine.scene.add(this.ribbons.object, this.plates.object);
     this.rig = new CameraRig(this.engine.camera, o.canvas, { ground: (x, z) => this.st?.world.terrain.at(x, z) ?? 0, clear: (a, b) => this.st?.world.obstacles.clear01(a.x, a.y, a.z, b.x, b.y, b.z) ?? 1 }); this.rig.onTap = (x, y) => this.tap(x, y); this.rig.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.engine.onQuality = (q) => { if (this.st) { this.st.world.quality = q; this.st.scenery.setQuality(q); } this.ui?.setQuality(q); };
@@ -47,11 +47,13 @@ export class App {
   private async src(): Promise<SourceDef> { return (this.source ??= { kind: 'live', release: await latestRelease() }); }
 
   // --- areas -----------------------------------------------------------------------------
+  /** for the screenshot tool */
+  booted = false; stage = '';
   private async goTo(t: City | LonLat, country?: string): Promise<void> {
-    const id = ++this.token, { lon, lat } = t, name = ('names' in t && t.names?.[this.lang]) || t.name || '', say = (f: number, s: 'data' | 'world' | 'transit' | 'finish') => { if (id === this.token) this.ui.loading(f, s, name || undefined); }; say(0.02, 'data');
+    const id = ++this.token; this.booted = false; const { lon, lat } = t, name = ('names' in t && t.names?.[this.lang]) || t.name || '', say = (f: number, s: 'data' | 'world' | 'transit' | 'finish') => { this.stage = `${s} ${Math.round(f * 100)}`; if (id === this.token) this.ui.loading(f, s, name || undefined); }; say(0.02, 'data');
     const [def, city] = await Promise.all([this.src(), 'pop' in t ? Promise.resolve(t) : this.places.nearestCity(lon, lat).catch(() => null)]), cc = country ?? ('country' in t ? t.country : city?.country) ?? ''; if (id !== this.token) return;
     const y0 = await this.baseline(def, lon, lat); if (id !== this.token) return; const area = makeArea(lon, lat, y0, cc, name || city?.name || ''), frame = new Frame(area), style = styleFor(cc, lat), left = driveLeft(cc);
-    this.leave(); this.engine.relocate(lat, lon); const nets = new Nets(frame), scenery = new Scenery({ style, left, quality: this.engine.quality, area, frame, source: def }), layers = buildLayers(style, left, area, this.engine.quality);
+    this.leave(); this.engine.relocate(lat, lon); const nets = new Nets(frame), scenery = new Scenery({ style, left, quality: this.engine.quality, area, frame, source: def, nets }), layers = buildLayers(style, left, area, this.engine.quality);
     const world = new World(area, def, layers, { add: (b: BlockData) => scenery.addBlock(b), remove: (k) => scenery.removeBlock(k), nets: (n) => nets.add(n) }, this.engine.quality);
     const st: AreaState = { area, frame, style, left, world, nets, shapes: null as never, scenery, transit: { stops: [], lines: [] }, sights: [], refined: new Set(), city, reach: REACH }; this.engine.scene.add(world.group, scenery.object); this.st = st; scenery.attach(world);
     const box = { x0: -REACH, z0: -REACH, x1: REACH, z1: REACH }, first = world.blocksAround(0, 0, 420); say(0.06, 'data'); this.rig.flyTo(0, 0, 760, { yaw: 0.35, pitch: 0.6, instant: true }); this.rig.setMode('free');
@@ -59,7 +61,7 @@ export class App {
     await world.needBlocks(first, (n, all) => say(0.08 + (0.62 * n) / Math.max(1, all), n ? 'world' : 'data')); if (id !== this.token) return; if (!first.some((k) => world.has(k))) throw new Error('no map data');
     say(0.74, 'transit'); const [transit, sights] = await data; if (id !== this.token) return; st.transit = transit; for (const p of sights) { p.x = frame.x(p.lon); p.z = frame.z(p.lat); } st.sights = sights; st.shapes = new ShapeBuilder(nets, world.terrain, area); this.refineLoaded();
     scenery.setTransit(transit); scenery.setSights(sights); say(0.84, 'finish'); this.mode = 'explore'; const t0 = performance.now(); while (id === this.token && performance.now() - t0 < 9000) { await new Promise((r) => setTimeout(r, 120)); const m = world.missing; say(0.84 + 0.15 * clamp(1 - m / 120, 0, 1), 'finish'); if (!m && performance.now() - t0 > 500) break; } if (id !== this.token) return;
-    this.found.clear(); this.ui.area({ city, country: cc, lon, lat, sights, hasTransit: transit.lines.length > 0 }); this.rig.flyTo(0, 0, 620, { yaw: -0.25, pitch: 0.52 }); this.refreshPlates();
+    this.found.clear(); this.ui.area({ city, country: cc, lon, lat, sights, hasTransit: transit.lines.length > 0 }); this.rig.flyTo(0, 0, 620, { yaw: -0.25, pitch: 0.52 }); this.refreshPlates(); this.booted = true;
   }
   /** the sea stays at 0; inland areas are lowered so that fog and shadows work with small numbers */
   private async baseline(def: SourceDef, lon: number, lat: number): Promise<number> { try { const z = 11, d = await demTile(makeSource(def), z, Math.floor(tileX(lon, z)), Math.floor(tileY(lat, z))); if (!d) return 0; let m = Infinity; for (let i = 0; i < d.length; i += 7) if (d[i] > -100 && d[i] < m) m = d[i]; return m > 25 ? Math.floor(m) : 0; } catch { return 0; } }

@@ -1,9 +1,15 @@
 /** Shared materials: `shell` (walls and roofs, near and far variant) and `kit` (instanced relief). */
 import * as THREE from 'three';
-import { extend, G, globalUniforms } from '../../core/env';
+import { extend } from '../../core/env';
+import type { Palette } from './facade';
 import { FACADE, NOISE, OPENINGS, PALETTES, SURFACES } from './glsl';
 
-export const signUniforms = { uSign: { value: null as THREE.Texture | null }, uAspect: { value: new Float32Array(32) } };
+const vecs = (n: number) => Array.from({ length: n }, () => new THREE.Vector3(0.5, 0.5, 0.5));
+/** regional look (set by setLook) and uKit = centre x,z of the relief and its radius for important and for small parts */
+export const looks = { uSign: { value: null as THREE.Texture | null }, uAspect: { value: new Float32Array(32) }, uTrim: { value: vecs(16) }, uShut: { value: vecs(8) }, uDoor: { value: vecs(8) }, uAwn: { value: vecs(8) }, uKit: { value: new THREE.Vector4(0, 0, 0, 0) } };
+export function setLook(p: Palette, sign: THREE.Texture, aspect: Float32Array) {
+  const c = new THREE.Color(), put = (u: { value: THREE.Vector3[] }, l: number[]) => u.value.forEach((v, i) => { c.set(l[i % l.length]); v.set(c.r, c.g, c.b); }); put(looks.uTrim, p.trim); put(looks.uShut, p.shut); put(looks.uDoor, p.door); put(looks.uAwn, p.awn); looks.uSign.value = sign; looks.uAspect.value.set(aspect);
+}
 
 /** adds the light hooks extend() has no slot for: analytic self shadow, occlusion of indirect light, own reflections */
 function lit<T extends THREE.Material>(m: T): T {
@@ -24,19 +30,16 @@ if (!THREE.ShaderChunk.lights_fragment_begin.includes('getDirectionalLightInfo( 
 
 const NORMAL = /* glsl */`{ vec3 n = bS.n; if( dot( bS.bump, bS.bump ) > 1e-6 ){ vec3 t = abs( n.y ) > 0.98 ? vec3( 1, 0, 0 ) : normalize( vec3( n.z, 0.0, -n.x ) ), b = cross( n, t ); n = normalize( n + t * bS.bump.x + b * bS.bump.y ); } normal = normalize( ( viewMatrix * vec4( n, 0.0 ) ).xyz ); }`;
 
-function shell(far: boolean): THREE.MeshStandardMaterial {
-  return lit(extend(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
-    key: `bld-shell-${far ? 'far' : 'near'}`, cutaway: true,
+export const shell = lit(extend(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
+    key: 'bld-shell', cutaway: true, uniforms: looks as unknown as Record<string, THREE.IUniform>,
     vertexPars: `attribute uvec4 aA; attribute uvec4 aB; attribute vec2 aUv; flat varying uvec4 vA; flat varying uvec4 vB; varying vec2 vP; varying vec3 vNw;`,
     vertex: `vA = aA; vB = aB; vP = vec2( aUv.x / 50.0, aUv.y / 50.0 + 300.0 ); vNw = normal;`,
-    fragmentPars: `${far ? '#define FAR_PAINT' : ''}\nflat varying uvec4 vA; flat varying uvec4 vB; varying vec2 vP; varying vec3 vNw;\n${PALETTES}\n${NOISE}\n${SURFACES}\n${OPENINGS}\n${FACADE}\nSurf bS;`,
+    fragmentPars: `flat varying uvec4 vA; flat varying uvec4 vB; varying vec2 vP; varying vec3 vNw;\n${PALETTES}\n${NOISE}\n${SURFACES}\n${OPENINGS}\n${FACADE}\nSurf bS;`,
     color: /* glsl */`{ vec2 fw = max( fwidth( vP ), vec2( 1e-4 ) ); vec3 N = normalize( vNw ); bS.sun = 1.0; bS.ao = 1.0; bS.env = 1.0; bS.emit = vec3( 0.0 ); bS.n = N;
       uint m = vA.x >> 24; if( m >= 16u ) roofSurface( m, vP, fw, srgb( vA.x ), float( vB.x >> 24 ) / 255.0, bS ); else if( abs( N.y ) > 0.9 ){ wallSurface( m, vP, fw, srgb( vA.x ), 0.3, -50.0, 0.0, vec2( 3.0 ), bS ); } else facade( bS, vP, fw, N );
       diffuseColor.rgb = bS.alb; }`,
     rough: `roughnessFactor = bS.rough; metalnessFactor = bS.metal;`, normalFrag: NORMAL, emissive: `totalEmissiveRadiance += bS.emit;`,
   }));
-}
-export const shellNear = shell(false), shellFar = shell(true);
 
 // --- instanced boxes and cylinders ----------------------------------------------------------
 const KIT_VERT = /* glsl */`
@@ -46,7 +49,7 @@ vec3 kitPos( vec3 p ){ return iPos + kitTurn( p * iSize.xyz * 0.004 ); }
 `;
 const KIT_FRAG = /* glsl */`
 uniform sampler2D uSign; uniform float uAspect[32];
-varying vec3 vL; flat varying vec3 vS; flat varying vec4 vC; flat varying int vK; varying vec3 vLn; flat varying vec4 vR; Surf bS;
+varying vec3 vL; flat varying vec3 vS; flat varying vec4 vC; flat varying int vK; varying vec3 vLn; flat varying vec4 vR; Surf bS; float bA = 1.0;
 vec3 kitTurn( vec3 q ){ q = vec3( q.x, q.y * vR.z - q.z * vR.w, q.y * vR.w + q.z * vR.z ); return vec3( vR.x * q.x - vR.y * q.z, q.y, vR.y * q.x + vR.x * q.z ); }
 void kitShade( bool cyl ){
   vec3 q = vL - vec3( 0.0, vS.y * 0.5, vS.z * 0.5 ), hs = vS * 0.5, ln = normalize( vLn ), an = abs( ln ), base = pow( vC.rgb / 255.0, vec3( 2.2 ) ); float par = vC.a;
@@ -66,7 +69,13 @@ void kitShade( bool cyl ){
     if( an.y > 0.7 || ln.z < -0.5 && vS.z > 0.1 ) discard;
     float px = wp.x; float bar = pulse( px + 0.007, 0.115, 0.016, max( fp.x, 0.001 ) ), y = wp.y; bar = max( bar, max( 1.0 - smoothstep( 0.012, 0.012 + f, abs( y - 0.07 ) ), 1.0 - smoothstep( 0.012, 0.012 + f, abs( y - ph.y * 2.0 + 0.16 ) ) ) );
     if( f < 0.02 ){ vec2 c = vec2( fract( px / 0.23 ) * 0.23 - 0.115, y - ph.y * 0.92 ); bar = max( bar, 1.0 - smoothstep( 0.009, 0.009 + f, abs( length( c ) - 0.055 ) ) ); }
-    float dth = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); if( bar < mix( 0.5, dth * 0.96 + 0.02, smoothstep( 0.004, 0.012, f ) ) ) discard; bS.rough = 0.45; bS.metal = 0.3; }
+    float dth = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+    #ifdef KIT_A2C
+    bar = clamp( bar * mix( 1.0, 1.7, smoothstep( 0.01, 0.05, f ) ), 0.0, 1.0 ); if( bar < 0.1 ) discard; bA = bar;
+    #else
+    if( bar < mix( 0.5, dth * 0.96 + 0.02, smoothstep( 0.004, 0.012, f ) ) ) discard;
+    #endif
+    bS.rough = 0.45; bS.metal = 0.3; }
   else if( k == 6 ){ // shop sign
     bool vert = par > 15.5; int id = int( par + 0.5 ); float th = vert ? min( ph.x * 1.25, 0.6 ) : ph.y * 1.24, asp = uAspect[ id & 31 ], room = ( vert ? ph.y : ph.x ) * 2.0 - 0.24; th = min( th, room / asp ); float edge = min( d.x, d.y ), ink = 0.0;
     if( an.z > 0.7 && ( front || vert ) ){ vec2 t = vert ? vec2( p.x / ( th * 1.333 ) + 0.5, 0.5 - p.y / ( th * 10.667 ) ) : vec2( p.x / ( th * 10.667 ) + 0.5, 0.5 - p.y / ( th * 1.333 ) ); if( t.x > 0.0 && t.x < 1.0 && t.y > 0.0 && t.y < 1.0 ){ vec2 a = vert ? vec2( ( float( id - 16 ) + t.x ) / 16.0, 0.5 + t.y * 0.5 ) : vec2( ( float( id & 1 ) + t.x ) * 0.5, ( float( id >> 1 ) + t.y ) / 16.0 ); a.y = 1.0 - a.y; ink = texture( uSign, a ).r; } if( edge > 0.03 && edge < 0.045 && k1 > 0.0 ) ink = max( ink, 0.35 * k1 ); }
@@ -78,7 +87,13 @@ void kitShade( bool cyl ){
   else if( k == 14 ){ bS.rough = 0.95; bS.alb = mix( base, vec3( 0.75 ), 0.3 + 0.4 * fract( par * 0.13 ) ); bS.bump.x = sin( p.x * 30.0 ) * 0.12; }
   else if( k == 15 ){ bS.emit = base * ( 0.05 + 2.4 * night ); bS.alb = vec3( 0.7 ); if( an.y > 0.7 || min( d.x, d.y ) < 0.012 ){ bS.emit *= 0.05; bS.alb = vec3( 0.03 ); } }
   else if( k == 16 ){ bS.alb *= ( 0.85 + 0.3 * hf( vec2( floor( vL.z / 0.38 ), 4.0 ) ) ) * ( 1.0 - 0.4 * pulse( vL.z, 0.38, 0.03, f ) ); }
-  else if( k == 17 ){ if( an.y > 0.7 || ln.z < -0.5 && vS.z > 0.1 ) discard; float dth = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); if( dth > 0.42 ) discard; bS.alb = base * 0.5; bS.rough = 0.12; }
+  else if( k == 17 ){ if( an.y > 0.7 || ln.z < -0.5 && vS.z > 0.1 ) discard; float dth = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); 
+    #ifdef KIT_A2C
+    bA = 0.5;
+    #else
+    if( dth > 0.42 ) discard;
+    #endif
+    bS.alb = base * 0.5; bS.rough = 0.12; }
   else if( k == 18 ){ vec2 B = vec2( 0.235, 0.076 ); float row = floor( wp.y / B.y ), x = wp.x + mod( row, 2.0 ) * 0.117, j = 1.0 - ( 1.0 - pulse( x, B.x, 0.011, fp.x ) ) * ( 1.0 - pulse( wp.y, B.y, 0.011, fp.y ) ); bS.alb = mix( base * ( 0.8 + 0.4 * hf( vec2( floor( x / B.x ), row ) ) ), vec3( 0.42, 0.39, 0.34 ), j * 0.6 ); }
   else if( k == 21 ){ bS.alb *= 0.85 + 0.3 * n1; }
   // sky occlusion next to the wall
@@ -87,18 +102,20 @@ void kitShade( bool cyl ){
 }
 `;
 function kitMaterial(cyl: boolean): THREE.MeshStandardMaterial {
-  return lit(extend(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
-    key: `bld-kit-${cyl ? 'cyl' : 'box'}`, cutaway: true, uniforms: signUniforms as unknown as Record<string, THREE.IUniform>,
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }); if (!cyl) { m.alphaToCoverage = true; m.defines = { ...m.defines, KIT_A2C: '' }; }
+  return lit(extend(m, {
+    key: `bld-kit-${cyl ? 'cyl' : 'box'}`, cutaway: true, uniforms: looks as unknown as Record<string, THREE.IUniform>,
     vertexPars: `${KIT_VERT}\nvarying vec3 vL; flat varying vec3 vS; flat varying vec4 vC; flat varying int vK; varying vec3 vLn; flat varying vec4 vR;`,
     normal: `objectNormal = kitTurn( normal );`, vertex: `transformed = kitPos( position ); vS = iSize.xyz * 0.004; vL = position * vS; vC = iCol; vK = int( iSize.w + 0.5 ); vLn = normal; vR = iRot;`,
     fragmentPars: `${PALETTES}\n${NOISE}\nstruct Surf { vec3 alb; vec2 bump; vec3 n; float rough; float metal; vec3 emit; float sun; float ao; float env; };\n${KIT_FRAG}`,
-    color: `kitShade( ${cyl} ); diffuseColor.rgb = bS.alb;`, rough: `roughnessFactor = bS.rough; metalnessFactor = bS.metal;`, normalFrag: NORMAL, emissive: `totalEmissiveRadiance += bS.emit;`,
+    color: `kitShade( ${cyl} ); diffuseColor = vec4( bS.alb, bA );`, rough: `roughnessFactor = bS.rough; metalnessFactor = bS.metal;`, normalFrag: NORMAL, emissive: `totalEmissiveRadiance += bS.emit;`,
   }));
 }
 export const kitBox = kitMaterial(false), kitCyl = kitMaterial(true);
+/** railings use alpha to coverage, which needs a multisampled target; without one they are dithered */
+export function setMsaa(on: boolean) { if (kitBox.alphaToCoverage === on) return; kitBox.alphaToCoverage = on; if (on) kitBox.defines!.KIT_A2C = ''; else delete kitBox.defines!.KIT_A2C; kitBox.needsUpdate = true; }
 /** shadow pass of the relief; thin railings and glass do not cast */
 export const kitDepth = (() => { const m = new THREE.MeshDepthMaterial(); m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${KIT_VERT}`).replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed = kitPos( position ); if( iSize.w > 4.5 && iSize.w < 5.5 || iSize.w > 16.5 && iSize.w < 17.5 ) transformed = iPos;`); }; m.customProgramCacheKey = () => 'bld-kit-depth'; return m; })();
-void G; void globalUniforms;
 
 export const unitBox = (() => { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0.5); g.deleteAttribute('uv'); return g; })();
 export const unitCyl = (() => { const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 12, 1); g.translate(0, 0.5, 0.5); g.deleteAttribute('uv'); return g; })();

@@ -24,9 +24,11 @@ export async function makeVehicle(kind: VehicleKind, _mode: Mode, o: VehicleOpti
     case 'ferry': return (await import('../actors/vehicles/ferry')).createFerry(o);
   }
 }
-let under: typeof import('../world/underground') | null = null;
+interface Underground { createStation(o: StationOptions): StationModel; createTunnel(path: Polyline3, from: number, to: number, o: { kind: VehicleKind }): THREE.Object3D; STATION_ANCHORS: StationAnchors }
+const halls = import.meta.glob<Underground>('../world/underground/index.ts');
+let under: Underground | null = null;
 /** station halls and tunnels are needed synchronously later on */
-export async function loadUnderground() { under ??= await import('../world/underground'); }
-export async function makeStation(o: StationOptions): Promise<StationModel> { await loadUnderground(); return under!.createStation(o) as StationModel; }
+export async function loadUnderground() { under ??= (await Object.values(halls)[0]?.()) ?? null; }
+export async function makeStation(o: StationOptions): Promise<StationModel> { await loadUnderground(); if (!under) throw new Error('no station model'); return under.createStation(o); }
 export function makeTunnel(path: Polyline3, from: number, to: number, kind: VehicleKind): THREE.Object3D | null { return under ? under.createTunnel(path, from, to, { kind }) : null; }
 export const stationAnchors = (): StationAnchors | undefined => under?.STATION_ANCHORS;

@@ -2,15 +2,15 @@
 import { BType, Edge, Roof } from '../../contracts';
 import { clamp, rng } from '../../core/math';
 import type { StyleProfile } from '../../core/style';
-import { AWNING, Balc, bayRect, bays, byteOf, colU, doorRect, floorV, Ground, groundAt, hasBalcony, ih, layout, mixHex, RMat, SHUTTER, TRIM, Wall, Win, windowRect, type Layout, type Spec } from './facade';
+import { AWNING, type Palette, Balc, bayRect, bays, byteOf, colU, doorRect, floorV, Ground, groundAt, hasBalcony, ih, layout, mixHex, RMat, TRIM, Wall, Win, windowRect, type Layout, type Spec } from './facade';
 import { bakeBox, K, type Kit, type Shell } from './mesh';
 import type { RoofPlan } from './roofs';
 
 /** local frame of a wall: centre, right vector seen from outside; outward = (-tz, tx) */
 export interface Frame3 { x: number; z: number; tx: number; tz: number; y0: number }
-export const signRgb = (h: number) => ((h & 7) < 2 ? TRIM[12] : (h & 7) === 2 ? TRIM[1] : mixHex(AWNING[(h >>> 3) & 7], 0, 0.1));
+export const signRgb = (h: number, p: Palette) => ((h & 7) < 2 ? p.trim[12] : (h & 7) === 2 ? p.trim[1] : mixHex(p.awn[(h >>> 3) & 7], 0, 0.1));
 
-export function wallDetails(kit: Kit, cyl: Kit, l: Layout, q: Spec, f: Frame3, o: { endL: number; endR: number /* how far mouldings run past the corner, in units of their depth */; words: number; type: BType; pitched: boolean; party: boolean; wordsVertical: boolean; r: () => number }) {
+export function wallDetails(kit: Kit, cyl: Kit, l: Layout, q: Spec, f: Frame3, o: { endL: number; endR: number /* how far mouldings run past the corner, in units of their depth */; words: number; type: BType; pitched: boolean; party: boolean; wordsVertical: number /* share of bays with an upright sign */; r: () => number; pal: Palette }) {
   const nx = -f.tz, nz = f.tx, L = l.L, r = o.r;
   const box = (rank: 0 | 1, u: number, v: number, d: number, w: number, h: number, dp: number, k: K, rgb: number, param = 0, pitch = 0) => kit.add(rank, f.x + f.tx * u + nx * d, f.y0 + v, f.z + f.tz * u + nz * d, f.tx, f.tz, w, h, dp, k, rgb, param, pitch);
   const tube = (rank: 0 | 1, u: number, v: number, d: number, w: number, h: number, k: K, rgb: number) => cyl.add(rank, f.x + f.tx * u + nx * d, f.y0 + v, f.z + f.tz * u + nz * d, f.tx, f.tz, w, h, w, k, rgb);
@@ -35,7 +35,7 @@ export function wallDetails(kit: Kit, cyl: Kit, l: Layout, q: Spec, f: Frame3, o
     const shut = q.shutters && l.w[3] >>> 8 & 4 ? byteOf(ih(h, 9, 2), 0) >= 0.2 : false;
     if (l.street && !door && l.win !== Win.Small) box(1, w.u, w.v0 - 0.07, 0, w.w + (q.surround ? 0.34 : 0.14), 0.075, q.surround ? 0.13 : 0.09, old ? stone : K.Zinc, old ? trim : 0x9a9d9c);
     if (l.street && q.surround === 3 && fl >= 1 && l.win !== Win.Arched) { box(1, w.u, w.v0 + w.h + 0.2, 0, w.w + 0.5, 0.1, 0.2, stone, trim); if (fl === 1) { box(1, w.u - w.w / 2 - 0.12, w.v0 + w.h - 0.05, 0, 0.12, 0.26, 0.14, stone, trim); box(1, w.u + w.w / 2 + 0.12, w.v0 + w.h - 0.05, 0, 0.12, 0.26, 0.14, stone, trim); } }
-    if (shut && l.street) for (const s of [-1, 1]) box(0, w.u + s * (w.w * 0.75 + 0.02), w.v0, 0.015, w.w / 2 - 0.01, w.h, 0.04, K.Louvre, SHUTTER[q.shutCol]);
+    if (shut && l.street) for (const s of [-1, 1]) box(0, w.u + s * (w.w * 0.75 + 0.02), w.v0, 0.015, w.w / 2 - 0.01, w.h, 0.04, K.Louvre, o.pal.shut[q.shutCol]);
     if (q.ac && l.street && fl > 0 && !bal && byteOf(ih(h, 21, 4), 0) < 0.34) { const u = w.u + (h & 256 ? 0.5 : -0.5) * (l.pitch - 0.9) * 0.6; box(0, u, w.v0 - 0.69, 0.08, 0.8, 0.54, 0.29, K.AcFront, 0xdcdad3); box(1, u - 0.3, w.v0 - 0.73, 0, 0.04, 0.04, 0.36, K.Iron, 0x6b6f70); box(1, u + 0.3, w.v0 - 0.73, 0, 0.04, 0.04, 0.36, K.Iron, 0x6b6f70); }
     if (l.street && old && fl > 0 && !bal && (h >>> 20 & 15) === 1) { box(1, w.u, w.v0, 0.02, w.w - 0.1, 0.16, 0.2, K.Paint, 0x9a5236); box(1, w.u, w.v0 + 0.14, 0.02, w.w - 0.16, 0.2, 0.22, K.Plant, (h >>> 24 & 1) ? 0x5d7f3f : 0xa8483a, h & 255); }
   }
@@ -59,10 +59,10 @@ export function wallDetails(kit: Kit, cyl: Kit, l: Layout, q: Spec, f: Frame3, o
   // --- shops
   if (shops) {
     bays(l).forEach((b, i) => {
-      const R = bayRect(l, b); if (!R) return; const h = ih(l.seed, i + 40, 3), bg = signRgb(h), word = (h >>> 12) % Math.max(1, o.words); box(0, R.u, l.gh - 0.8, 0, R.w + 0.06, 0.58, 0.1, K.Sign, bg, word);
+      const R = bayRect(l, b); if (!R) return; const h = ih(l.seed, i + 40, 3), bg = signRgb(h, o.pal), word = (h >>> 12) % Math.max(1, o.words); box(0, R.u, l.gh - 0.8, 0, R.w + 0.06, 0.58, 0.1, K.Sign, bg, word);
       box(1, R.u, l.gh - 0.22, 0, R.w + 0.14, 0.05, 0.15, K.Paint, mixHex(bg, 0, 0.3)); for (const s of [-1, 1]) box(1, R.u + s * (R.w / 2 + 0.08), groundAt(l, R.u + s * R.w / 2) - 0.2, 0, 0.17, l.gh - 0.8 - groundAt(l, R.u + s * R.w / 2) + 0.2, 0.06, K.Paint, mixHex(bg, 0xffffff, 0.06));
-      if (q.awn && (h >>> 9 & 3) !== 3 && l.gh > 3.2) { const p = 0.52, len = 1.35, w = R.w + 0.1, v = l.gh - 0.83, d = 0.1, c = AWNING[q.awnCol], stripes = l.seed & 1 ? K.FabricPlain : K.Fabric; box(0, R.u, v, d, w, 0.03, len, stripes, c, 0, p); const vx = v - Math.sin(p) * len, dx = d + Math.cos(p) * len; box(0, R.u, vx - 0.2, dx - 0.02, w, 0.23, 0.02, stripes, c, 1); for (const s of [-1, 1]) box(1, R.u + s * (w / 2 - 0.05), vx, 0.05, 0.03, 0.03, dx - 0.08, K.Iron, 0x4a4d4e); }
-      if ((h >>> 16 & 7) < (o.wordsVertical ? 5 : 2) && l.nf > 1) { const hh = o.wordsVertical ? Math.min(3.4, (l.nf - 1) * l.fh * 0.7) : Math.min(2.4, l.fh * 0.8), u = R.u + (h & 64 ? 1 : -1) * (R.w / 2 + 0.02), c = signRgb(h >>> 7); kit.add(0, f.x + f.tx * u + nx * 0.62, f.y0 + l.gh + 0.35, f.z + f.tz * u + nz * 0.62 - 0, nx, nz, 0.72, hh, 0.16, K.Sign, c, 16 + ((h >>> 20) % 16)); box(1, u, l.gh + 0.6, 0, 0.05, 0.05, 0.3, K.Iron, metal); box(1, u, l.gh + 0.2 + hh, 0, 0.05, 0.05, 0.3, K.Iron, metal); }
+      if (q.awn && (h >>> 9 & 3) !== 3 && l.gh > 3.2) { const p = 0.52, len = 1.35, w = R.w + 0.1, v = l.gh - 0.83, d = 0.1, c = o.pal.awn[q.awnCol], stripes = l.seed & 1 ? K.FabricPlain : K.Fabric; box(0, R.u, v, d, w, 0.03, len, stripes, c, 0, p); const vx = v - Math.sin(p) * len, dx = d + Math.cos(p) * len; box(0, R.u, vx - 0.2, dx - 0.02, w, 0.23, 0.02, stripes, c, 1); for (const s of [-1, 1]) box(1, R.u + s * (w / 2 - 0.05), vx, 0.05, 0.03, 0.03, dx - 0.08, K.Iron, 0x4a4d4e); }
+      if ((h >>> 16 & 15) < 2 + o.wordsVertical * 11 && l.nf > 1) { const hh = o.wordsVertical > 0.5 ? Math.min(3.4, (l.nf - 1) * l.fh * 0.7) : Math.min(2.4, l.fh * 0.8), u = R.u + (h & 64 ? 1 : -1) * (R.w / 2 + 0.02), c = signRgb(h >>> 7, o.pal); kit.add(0, f.x + f.tx * u + nx * 0.62, f.y0 + l.gh + 0.35, f.z + f.tz * u + nz * 0.62 - 0, nx, nz, 0.72, hh, 0.16, K.Sign, c, 16 + ((h >>> 20) % 16)); box(1, u, l.gh + 0.6, 0, 0.05, 0.05, 0.3, K.Iron, metal); box(1, u, l.gh + 0.2 + hh, 0, 0.05, 0.05, 0.3, K.Iron, metal); }
       box(1, R.u + R.w * 0.28, l.gh - 0.16, 0.1, 0.12, 0.05, 0.3, K.Lamp, 0xffe2b0);
     });
   }
@@ -80,7 +80,7 @@ export function wallDetails(kit: Kit, cyl: Kit, l: Layout, q: Spec, f: Frame3, o
 }
 
 // ---------------------------------------------------------------------------------------
-export interface RoofOpts { style: StyleProfile; country: string; type: BType; nf: number; H: number; lod: number; seed: number; part: boolean; historic: boolean; layouts: Map<number, Layout> /* ring*65536+edge */; groundY: number }
+export interface RoofOpts { pal: Palette; style: StyleProfile; country: string; type: BType; nf: number; H: number; lod: number; seed: number; part: boolean; historic: boolean; layouts: Map<number, Layout> /* ring*65536+edge */; groundY: number }
 type Put = (rank: 0 | 1, round: boolean, x: number, y: number, z: number, tx: number, tz: number, w: number, h: number, d: number, k: K, rgb: number, param?: number, pitch?: number) => void;
 
 export function roofDetails(s: Shell, kit: Kit | null, cyl: Kit | null, plan: RoofPlan, q: Spec, o: RoofOpts) {
@@ -92,9 +92,10 @@ export function roofDetails(s: Shell, kit: Kit | null, cyl: Kit | null, plan: Ro
   for (const f of plan.finials) { put(0, true, f[0], f[1], f[2] - f[3] / 2, 1, 0, f[3], f[3] * 9, f[3], K.Iron, 0xd0a040); }
   if (o.part || o.lod > 1 || o.type === BType.Roof || o.type === BType.Small && plan.area < 40) return;
   if (plan.kind === 'flat') { flatRoof(put, plan, q, o, r, tx, tz); return; }
+  if (plan.kind === 'band') flatRoof(put, plan, q, o, r, tx, tz);
   if (plan.kind === 'lathe') return;
   // --- pitched: dormers, chimneys, skylights, ridge tiles
-  const mans = plan.o.roof === Roof.Mansard, brick = q.mat === Wall.Brick || ['GB', 'IE', 'NL', 'BE', 'US', 'FR', 'DK'].includes(o.country);
+  const mans = plan.o.roof === Roof.Mansard || (plan.kind === 'band' && plan.o.band > 0), brick = q.mat === Wall.Brick || ['GB', 'IE', 'NL', 'BE', 'US', 'FR', 'DK'].includes(o.country);
   if (kit && cyl && !mans) for (const g of plan.ridges) { const dx = g.b[0] - g.a[0], dy = g.b[1] - g.a[1], dz = g.b[2] - g.a[2], L = Math.hypot(dx, dy, dz), H = Math.hypot(dx, dz); if (L < 0.5 || H < 0.2 || !(plan.o.mat === RMat.Clay || plan.o.mat === RMat.Kawara || plan.o.mat === RMat.Slate)) continue; const nx = dx / H, nz = dz / H; // local z along the ridge
     kit.add(1, g.a[0], g.a[1] - 0.03, g.a[2], nz, -nx, 0.24, 0.1, L, K.Clay, mixHex(plan.o.rgb, 0, plan.o.mat === RMat.Clay ? 0.05 : 0.2), 0, -Math.asin(dy / L)); }
   const pw = (e: { x: number; z: number; tx: number; tz: number }, u: number, inset: number): [number, number] => [e.x + e.tx * u + e.tz * inset, e.z + e.tz * u - e.tx * inset]; // outward = (-tz, tx)
@@ -102,7 +103,7 @@ export function roofDetails(s: Shell, kit: Kit | null, cyl: Kit | null, plan: Ro
     for (const e of plan.slopes) {
       const ang = Math.atan(e.k), l = o.layouts.get(e.ring * 65536 + e.src); if (e.fl & Edge.Party || !l || !l.n || e.L < 3) continue;
       const wantD = mans ? (l.street ? 1 : 0.35) : e.k > 0.75 && plan.rise > 2.6 ? (o.historic ? 0.6 : 0.32) : 0; if (r() < wantD) {
-        const every = l.n > 7 && !mans ? 3 : l.pitch < 2.1 ? 2 : l.n > 3 && !mans ? 2 : 1, w = Math.min(1.25, l.ww + 0.32), base = mans ? 0.28 : 0.55, h = Math.min(mans ? plan.rise * 0.72 - 0.35 : plan.rise * 0.55, 1.75);
+        const every = l.n > 7 && !mans ? 3 : l.pitch < 2.1 ? 2 : l.n > 3 && !mans ? 2 : 1, w = Math.min(1.25, l.ww + 0.32), base = mans ? 0.28 : 0.55, h = Math.min(mans ? plan.rise * (plan.kind === 'band' ? 0.92 : 0.72) - 0.35 : plan.rise * 0.55, 1.75);
         if (h > 1) for (let c = (every - 1) >> 1; c < l.n; c += every) { const u = colU(l, c) + e.L / 2; if (u < w / 2 + 0.25 || u > e.L - w / 2 - 0.25) continue; const df = -(base / e.k) + 0.06, db = -((base + h) / e.k) - 0.12; dormer(s, e, u, plan.eave + base - 0.05, df, db, w, h, q, l.seed + c, plan.o, o.lod); }
       } else if (kit && e.k < 1.7 && !mans && e.depth > 2.2 && r() < 0.35) { const u = e.L * (0.25 + 0.5 * r()), t = e.depth * 0.55, [x, z] = pw(e, u, t); put(1, false, x, plan.eave + e.k * t + 0.02, z, e.tx, e.tz, 0.78, 0.09, 1.1, K.Glass, 0x4a5a66, 0, ang); }
     }
@@ -130,7 +131,7 @@ function aerial(put: Put, x: number, z: number, y: number, r: () => number) {
 }
 
 function flatRoof(put: Put, plan: RoofPlan, q: Spec, o: RoofOpts, r: () => number, tx: number, tz: number) {
-  const st = o.style, p = plan.rings[0].p, hs = plan.rings.slice(1).map((h) => h.p), y = plan.deck, nx = -tz, nz = tx, n = p.length / 2, used: number[][] = []; if (plan.area < 22) return;
+  const st = o.style, deck = plan.kind === 'band' && plan.inner ? plan.inner : plan.rings.map((h) => h.p), p = deck[0], hs = deck.slice(1), y = plan.deck, nx = -tz, nz = tx, n = p.length / 2, used: number[][] = []; if (plan.area < 22) return;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
   const free = (x: number, z: number, m: number) => { let inn = false; for (const g of [p, ...hs]) for (let i = 0, j = g.length - 2; i < g.length; j = i, i += 2) { const ax = g[j], az = g[j + 1], bx = g[i], bz = g[i + 1]; if (az > z !== bz > z && x < ax + ((z - az) / (bz - az)) * (bx - ax)) inn = !inn; const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < m) return false; } return inn && used.every((u) => Math.hypot(u[0] - x, u[1] - z) > m + u[2]); };
   const spot = (m: number, tries = 9): [number, number] | null => { for (let i = 0; i < tries; i++) { const x = x0 + (x1 - x0) * r(), z = z0 + (z1 - z0) * r(); if (free(x, z, m)) { used.push([x, z, m]); return [x, z]; } } return null; };

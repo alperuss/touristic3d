@@ -123,7 +123,7 @@ export const createUi: CreateUi = (init) => {
     stopTapped(e) { if (picking || s.screen === 'journey' || s.screen === 'landing') return; if (s.screen !== 'explore') go('explore'); explore.openStop(e); },
     hint(k: TextKey, params) { const ico: Partial<Record<TextKey, IconName>> = { hintLocation: 'warn', hintFar: 'warn', hintDrag: 'eye', hintFree: 'free', hintPicked: 'check' }; c.toast(c.i.t(k, params), ico[k] ?? 'info'); },
     problem(k, retry) { if (s.screen !== 'landing') go('landing'); landing.problem(k, retry); },
-    setHour(v) { setHour(v, false); }, setQuality(q) { s.quality = q; if (dialogs.isOpen) dialogs.render(); },
+    setHour(v) { setHour(v, false); }, setQuality(q) { if (s.quality === 'auto') return; s.quality = q; if (dialogs.isOpen) dialogs.render(); },
     insets, get lang() { return c.i.lang; },
     dispose() { off.abort(); on.dispose(); journey.dispose(); panel.dispose(); clearTimeout(toastTimer); clearTimeout(sayTimer); root.remove(); },
   };

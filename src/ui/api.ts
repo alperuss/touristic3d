@@ -116,7 +116,9 @@ export interface UiHandle {
   stopTapped(stop: Extract<Endpoint, { kind: 'stop' }>): void;
   hint(key: TextKey, params?: Record<string, string | number>): void; // transient message
   problem(kind: Problem, retry?: () => void): void;    // blocking message on the poster
-  setHour(hour: number): void; setQuality(q: Quality | 'auto'): void;
+  setHour(hour: number): void;
+  /** the app changed the level itself. While the visitor's choice is 'auto' the settings keep showing 'auto'. */
+  setQuality(q: Quality | 'auto'): void;
   insets(): Insets;
   readonly lang: Lang;
   dispose(): void;

@@ -10,7 +10,7 @@ import { art, Art, WHITE_UV } from './propatlas-uv';
 import type { PropStyle } from './regions';
 
 /** what the shader does with a surface */
-export const enum Code { None, Red, Amber, Green, PedRed, PedGreen, Cloth, Tint /* takes the instance colour */, Water, Curtain, FlashAmber, TintCloth }
+export const enum Code { None, Red, Amber, Green, PedRed, PedGreen, Cloth, Tint /* takes the instance colour */, Water, Curtain, Always /* lit day and night */, TintCloth }
 export const PROP_KINDS = 27, PROP_VARIANTS = 8;
 /** variants that exist per kind; `propVariant` maps the 0..1 value of the data onto them */
 const COUNT: Record<number, number> = {
@@ -35,7 +35,7 @@ export function lampInfo(kind: Prop, v: number, st: PropStyle): LampInfo | null 
 
 const STEEL = 0xb4b9bc, GALV = 0x9da3a6, DARK = 0x26292b, RUBBER = 0x1b1c1e, STONE = 0xc4b8a2, CONC = 0xb0aca4, OAK = 0xa87a50, GLASSY = 0x8fb0b8;
 
-class P extends Mesh {
+export class P extends Mesh {
   constructor(readonly mid: boolean, readonly st: PropStyle, readonly v: number, seed: number) { super([...WHITE_UV]); this.r = rng(seed); }
   readonly r: () => number;
   m(hex: number, rough = 0.6, metal = 0, glow = 0, code: Code = Code.None) { return this.paint(hex).fx(rough, metal, glow, code); }
@@ -60,7 +60,7 @@ class P extends Mesh {
 }
 
 // --------------------------------------------------------------------------------------- lights
-function streetLamp(g: P) {
+export function streetLamp(g: P) {
   const { st, mid } = g, paint = st.lampPole;
   if (g.v === 1) { // post-top lamp for paths and squares: disc roof over a glowing ring
     g.m(st.fam === 'us' ? 0x2b3a35 : 0x34393c, 0.45, 0.5); if (!mid) g.lathe([[0.11, 0], [0.11, 0.05], [0.075, 0.09], [0.065, 0.9], [0.045, 1.0], [0.04, 4.1], [0.06, 4.14], [0.06, 4.24], [0, 4.24]], 12); else g.post(0.06, 0.045, 4.2);
@@ -112,7 +112,7 @@ function head(g: P, flat: boolean, k = 1, board = false) {
 function trafficLight(g: P) {
   const { st, mid } = g, pole = st.signal.pole, uk = st.fam === 'uk';
   if (st.signal.arm && g.v === 0) { // mast arm over the road
-    const L = st.signal.flat ? 3.6 : 5.6, Y = 5.7, q = st.left ? 1 : -1; // over the driver's side of the road g.m(pole, 0.45, 0.6); if (!mid) g.box(0.42, 0.04, 0.42, 0.01).lathe([[0.14, 0.02], [0.125, 1], [0.095, Y + 0.5], [0, Y + 0.55]], 14); else g.post(0.13, 0.095, Y + 0.5);
+    const L = st.signal.flat ? 3.6 : 5.6, Y = 5.7, q = st.left ? 1 : -1 /* over the driver's side of the road */; g.m(pole, 0.45, 0.6); if (!mid) g.box(0.42, 0.04, 0.42, 0.01).lathe([[0.14, 0.02], [0.125, 1], [0.095, Y + 0.5], [0, Y + 0.55]], 14); else g.post(0.13, 0.095, Y + 0.5);
     g.tube([[0, Y - 0.1, 0], [q * L * 0.5, Y + 0.12, 0], [q * L, Y + 0.16, 0]], [0.085, 0.065, 0.045], g.s(10)); for (const x of st.signal.flat ? [q * (L - 0.5)] : [q * L * 0.52, q * (L - 0.35)]) { g.push().move(x, st.signal.flat ? Y + 0.12 : Y - 0.32, 0.16); head(g, st.signal.flat, 1.05); g.pop(); if (!mid) g.metal(0x5c6164).push().move(x, Y + 0.13, 0.07).cube(0.08, 0.3, 0.08, 0.01).pop(); }
     if (!mid) { g.m(0x9aa0a4, 0.5, 0.5).push().move(0, 1.05, 0.12).cube(0.12, 0.2, 0.06, 0.012).pop(); g.m(st.signal.body, 0.5).push().move(0, 2.7, 0.13); g.pop(); }
     g.push().move(-0.02, 3.1, 0.24); head(g, false, 0.86); g.pop(); return;
@@ -132,7 +132,7 @@ function pedLight(g: P) {
 }
 
 // --------------------------------------------------------------------------------------- seats, bins, posts
-function slat(g: P, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, hex = OAK) { g.m(shade(hex, lerp(0.86, 1.1, g.r())), 0.72); const u = art(Art.Wood); g.push().move(x, y, z).rotX(rx); if (g.mid) g.cube(w, h, d); else { g.cube(w, h, d, 0.006); g.push().move(0, h / 2 + 0.0006, 0).rotX(-Math.PI / 2).panel(w - 0.012, d - 0.012, [u[0], u[1] + g.r() * 0.15, u[2], u[1] + 0.15 + g.r() * 0.05]).pop(); } g.pop(); }
+export function slat(g: P, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, hex = OAK) { g.m(shade(hex, lerp(0.86, 1.1, g.r())), 0.72); const u = art(Art.Wood); g.push().move(x, y, z).rotX(rx); if (g.mid) g.cube(w, h, d); else { g.cube(w, h, d, 0.006); g.push().move(0, h / 2 + 0.0006, 0).rotX(-Math.PI / 2).panel(w - 0.012, d - 0.012, [u[0], u[1] + g.r() * 0.15, u[2], u[1] + 0.15 + g.r() * 0.05]).pop(); } g.pop(); }
 function bench(g: P) {
   const { mid } = g, L = 1.8;
   if (g.v === 0) { // timber slats on cast iron sides
@@ -147,7 +147,7 @@ function bench(g: P) {
     if (mid) { slat(g, L, 0.035, 0.44, 0, 0.44, 0, 0, 0x9c6b42); slat(g, L, 0.3, 0.03, 0, 0.7, -0.27, -0.27, 0x9c6b42); } else { for (let i = 0; i < 4; i++) slat(g, L, 0.032, 0.1, 0, 0.445, 0.175 - i * 0.11, 0, 0x9c6b42); for (let i = 0; i < 3; i++) slat(g, L, 0.095, 0.028, 0, 0.56 + i * 0.112, -0.245 - i * 0.034, -0.29, 0x9c6b42); }
   }
 }
-function bin(g: P) {
+export function bin(g: P) {
   const { mid, st } = g, c = [0x2f3a3a, 0x3f4649, 0x2b4a3f][g.v];
   if (st.fam === 'us' && g.v !== 1) { // open wire basket
     g.m(0x2f4a3a, 0.5, 0.4); const R = 0.27, H = 0.86; if (mid) g.lathe([[R * 0.86, 0], [R, H], [R - 0.03, H], [R * 0.7, H * 0.5], [0, H * 0.5]], 8); else { for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU; g.bar([Math.cos(a) * R * 0.86, 0.03, Math.sin(a) * R * 0.86], [Math.cos(a) * R, H, Math.sin(a) * R], 0.018, 0.006); } for (const [y, r] of [[0.03, R * 0.86], [0.42, R * 0.93], [H, R]] as const) g.tube(arc([0, y, 0], [1, 0, 0], [0, 0, 1], r, 0, TAU, 20).slice(0, -1), 0.013, 6, false, true); g.m(0x20262a, 0.7).lathe([[0, 0.05], [R * 0.8, 0.05], [R * 0.92, H - 0.02], [R * 0.85, H - 0.02], [R * 0.7, 0.4], [0, 0.4]], 14); } return; }
@@ -194,7 +194,7 @@ function atm(g: P) {
   const { mid } = g; g.m(0x3a4145, 0.4, 0.4).box(0.92, 2.15, 0.62, mid ? 0 : 0.035); g.pic(0.8, 0.8 * 1.0, 0, 1.32, 0.315, art(Art.Atm), 0xffffff, 0.5); g.m(0x1f4e9e, 0.4, 0, 0.9).push().move(0, 2.15, 0.04).box(0.92, 0.2, 0.74, mid ? 0 : 0.03).pop(); g.pic(0.36, 0.17, 0, 2.25, 0.4125, [art(Art.Atm)[0] + 0.05, art(Art.Atm)[3] - 0.047, art(Art.Atm)[2] - 0.05, art(Art.Atm)[3] - 0.006], 0xffffff, 1.4);
   if (mid) return; g.m(0x2c3135, 0.5).push().move(0, 0.88, 0.37).rotX(0.12).cube(0.82, 0.03, 0.16, 0.01).pop(); for (const s of [-1, 1]) g.push().move(s * 0.44, 1.35, 0.36).cube(0.025, 0.8, 0.13, 0.008).pop(); g.m(0x9aa0a4, 0.4, 0.6).push().move(0, 0.05, 0.315).cube(0.9, 0.1, 0.01).pop();
 }
-function ticketMachine(g: P) {
+export function ticketMachine(g: P) {
   const { mid } = g; g.m(0x2c3338, 0.5, 0.3).box(0.74, 0.12, 0.46, 0); g.m(0xc9ced1, 0.4, 0.5).push().move(0, 0.1, 0).box(0.76, 1.68, 0.48, mid ? 0 : 0.03).pop(); g.pic(0.68, 0.9, 0, 1.24, 0.2435, art(Art.Ticket), 0xffffff, 0.55); g.m(0x1f4e9e, 0.45).push().move(0, 0.48, 0.242).panel(0.68, 0.5).pop();
   if (mid) return; g.m(0x101417, 0.6).push().move(0, 0.55, 0.25).cube(0.3, 0.16, 0.03, 0.01).pop(); g.m(0xc9ced1, 0.4, 0.5).push().move(0, 1.78, 0.06).box(0.8, 0.05, 0.66, 0.02).pop(); g.m(0xfff0d8, 0.4, 0, 2.2).push().move(0, 1.779, 0.32).rotX(Math.PI / 2).panel(0.6, 0.05).pop(); g.m(0xf2b91d, 0.4).push().move(0.24, 1.0, 0.25).cube(0.12, 0.14, 0.03, 0.012).pop();
 }

@@ -43,17 +43,17 @@ export function bodyFields(b: Body, W: ReturnType<typeof weights>) {
   parts.push(ell([0.085, 1.29, 0.075], [0.075, 0.1, 0.045])); // shoulder blades
   const torsoRaw = mirrored(union(0.05, ...parts)), torso: SDF = (x, y, z) => smin(trunk(x, y, z), torsoRaw(x, y, z), 0.045);
   // --- sleeve --------------------------------------------------------------------------
-  const L = b.upperArm, r0 = f ? 0.0535 : 0.061, end = L + (f ? 0.03 : 0.052);
-  const sk: Key[] = [[-0.09, 0, 0.0, r0 * 0.9, r0 * 0.9, r0], [0, 0, 0, r0 * 1.02, r0, r0 * 1.05], [0.07, 0, 0, r0 * 0.98, r0 * 0.95, r0], [0.16, 0, -0.001, r0 * 0.92, r0 * 0.88, r0 * 0.94], [L - 0.03, 0, -0.002, r0 * 0.89, r0 * 0.86, r0 * 0.9], [L + 0.01, 0, -0.002, r0 * 0.9, r0 * 0.88, r0 * 0.9], [end + 0.03, 0.001, -0.002, r0 * 0.91, r0 * 0.89, r0 * 0.9]];
+  const L = b.upperArm, r0 = f ? 0.0535 : 0.061, end = L - (f ? 0.05 : 0.036);
+  const sk: Key[] = [[-0.09, 0, 0.0, r0 * 0.9, r0 * 0.9, r0], [0, 0, 0, r0 * 1.02, r0, r0 * 1.05], [0.07, 0, 0, r0 * 0.98, r0 * 0.95, r0], [0.15, 0, -0.001, r0 * 0.935, r0 * 0.9, r0 * 0.95], [end - 0.02, 0, -0.002, r0 * 0.93, r0 * 0.9, r0 * 0.93], [end + 0.05, 0, -0.002, r0 * 0.95, r0 * 0.92, r0 * 0.94]];
   const sleeveFolds = drape(f ? 5 : 3, (a) => {
-    a(-1.3, L - 0.055, 0.9, L - 0.035, 0.0042, 0.011); a(-0.9, L - 0.012, 1.3, L - 0.02, 0.0045, 0.011); a(-1.2, L + 0.012, 0.8, L + 0.02, 0.0035, 0.01); a(1.9, L - 0.04, 3.5, L - 0.07, 0.003, 0.012);
+    a(-1.3, end - 0.055, 0.7, end - 0.075, 0.0036, 0.011); a(-0.7, end - 0.095, 1.3, end - 0.082, 0.0038, 0.012); a(1.9, end - 0.06, 3.5, end - 0.085, 0.003, 0.012);
     a(2.6, 0.06, 4.2, 0.1, 0.0045, 0.014); a(-0.6, 0.05, -1.6, 0.12, 0.0045, 0.013); a(0.3, 0.05, 0.9, 0.17, 0.0036, 0.013); a(2.2, 0.06, 1.9, 0.2, 0.003, 0.015); a(-0.2, 0.12, 0.5, 0.21, 0.003, 0.012); a(3.4, 0.14, 4.4, 0.2, 0.0035, 0.013);
   });
   const sleeve = solid(sh, ARM_DIR, ARM_THUMB, ARM_BACK, sk, 2, sleeveFolds);
   const sleeveFull: SDF = (x, y, z) => smin(torso(x, y, z), sleeve(x, y, z), 0.05);
   // --- skin of arm and hand, one loft from the elbow to the knuckles ----------------------
   const Fo = b.foreArm, k = f ? 0.88 : 1, hs = f ? 0.93 : 1, Wr = L + Fo;
-  const ak: Key[] = [[L - 0.06, 0, -0.002, 0.042 * k, 0.042 * k, 0.043 * k], [L + 0.03, 0.001, -0.001, 0.0445 * k, 0.041 * k, 0.043 * k], [L + 0.08, 0.002, 0, 0.0435 * k, 0.038 * k, 0.041 * k], [L + 0.15, 0.001, 0, 0.036 * k, 0.03 * k, 0.034 * k], [Wr - 0.045, 0, 0, 0.0285 * k, 0.0215 * k, 0.0225 * k], [Wr - 0.008, 0, 0, 0.0272 * k, 0.0195 * k, 0.0195 * k],
+  const ak: Key[] = [[L - 0.13, 0, -0.002, 0.0465 * k, 0.045 * k, 0.046 * k], [L - 0.05, 0, -0.002, 0.0435 * k, 0.041 * k, 0.042 * k], [L - 0.005, 0, 0.001, 0.0415 * k, 0.042 * k, 0.0415 * k], [L + 0.03, 0.001, -0.001, 0.0445 * k, 0.041 * k, 0.043 * k], [L + 0.08, 0.002, 0, 0.0435 * k, 0.038 * k, 0.041 * k], [L + 0.15, 0.001, 0, 0.036 * k, 0.03 * k, 0.034 * k], [Wr - 0.045, 0, 0, 0.0285 * k, 0.0215 * k, 0.0225 * k], [Wr - 0.008, 0, 0, 0.0272 * k, 0.0195 * k, 0.0195 * k],
     [Wr + 0.018, 0.003, 0, 0.0315 * hs, 0.0185 * hs, 0.0205 * hs], [Wr + 0.045, 0.004, 0.001, 0.0385 * hs, 0.0165 * hs, 0.019 * hs], [Wr + 0.075, 0.002, 0.001, 0.0415 * hs, 0.0145 * hs, 0.016 * hs], [Wr + 0.095, 0, 0, 0.0405 * hs, 0.012 * hs, 0.0125 * hs], [Wr + 0.108, 0, 0, 0.036 * hs, 0.0075, 0.0085]];
   const armSkin = solid(sh, ARM_DIR, ARM_THUMB, ARM_BACK, ak, 2.2);
   const H = (x: number, y: number, t: number) => onHand(b, x * hs, y * hs, t * hs), thenar = cone(H(0.026, -0.008, 0.024), 0.0145 * hs, H(0.05, -0.0155, 0.045), 0.0115 * hs), roots = union(0.003, ...FINGERS.map((q) => cone(H(q.x - 0.012, 0.0005, q.t), q.r * 1.04 * hs, H(q.x, 0.0005, q.t * 1.01), q.r * 1.06 * hs))), palm: SDF = (x, y, z) => smin(smin(armSkin(x, y, z), thenar(x, y, z), 0.016), roots(x, y, z), 0.007), palmNoRoots: SDF = (x, y, z) => smin(armSkin(x, y, z), thenar(x, y, z), 0.016);
@@ -90,10 +90,12 @@ export function buildShirt(m: MeshBuilder, b: Body, F: Fields, W: ReturnType<typ
   m.part('body');
   const down = rings([0, y1, 0], [0, hem, 0], 17, X).map((r) => ({ ...r, n: [0, -1, 0] as V3 }));
   // the hem dips at front and back and rises over the hips
-  m.wrap({ ...linen, rings: [...fan([0, y1, 0.012], [0, -1, 0], X, -1.32, -0.07, 9, (k) => Math.pow(k, 0.8)), ...down], seg: 34, sdf: F.shirt, rMax: 0.26, lip: 0.0035, lipDepth: 0.035, offset: undefined });
-  const linenArm: Surface = { ...linen, weight: W.torso() }, sEnd = F.sleeveEnd, at = (s: number) => add(b.shoulder, ARM_DIR, s);
+  m.wrap({ ...linen, rings: [...fan([0, y1, 0.012], [0, -1, 0], X, -1.32, -0.07, 9, (k) => Math.pow(k, 0.8)), ...down], seg: 32, sdf: F.shirt, rMax: 0.26, lip: 0.0035, lipDepth: 0.035, offset: undefined });
+  const T1 = W.torso(), T0 = W.torso(0.03, 0), inTorso = (p: V3): Weights => { const k = smoothstep(0.003, 0.022, -F.torso(p[0], p[1], p[2])); if (k <= 0) return T1(p); return [...T1(p).map((v, i) => (i % 2 ? v * (1 - k) : v)), ...T0(p).map((v, i) => (i % 2 ? v * k : v))]; };
+  // what hides inside the chest stays there when the arm goes up
+  const linenArm: Surface = { ...linen, weight: inTorso }, sEnd = F.sleeveEnd, at = (s: number) => add(b.shoulder, ARM_DIR, s);
   const mk = m.mark(); m.part('armsR');
-  m.wrap({ ...linenArm, rings: rings(at(-0.03), at(sEnd - 0.02), 14, ARM_THUMB), seg: 16, sdf: F.sleeve, rMax: 0.1 });
+  m.wrap({ ...linenArm, rings: rings(at(-0.03), at(sEnd - 0.02), 11, ARM_THUMB), seg: 16, sdf: F.sleeve, rMax: 0.082 }); m.cull('armsR', F.torso, 0.006);
   // rolled cuff: two turns of cloth
   const r0 = F.sleeveSolid, prof: [number, number][] = [[-0.052, -0.004], [-0.048, 0.0036], [-0.028, 0.005], [-0.0255, 0.0068], [-0.005, 0.0078], [0.001, 0.004], [-0.0, -0.004], [-0.022, -0.006]];
   m.loft(prof.map(([s, o]) => Array.from({ length: 16 }, (_, j) => { const a = -j / 16 * tau, d = add([ARM_THUMB[0] * Math.cos(a), ARM_THUMB[1] * Math.cos(a), ARM_THUMB[2] * Math.cos(a)], ARM_BACK, Math.sin(a)), ax = at(sEnd + s), wob = Math.sin(a * 3 + s * 60) * 0.0009; let lo = 0, hi = 0.09; for (let i = 0; i < 16; i++) { const t = (lo + hi) / 2, q = add(ax, d, t); if (r0(q[0], q[1], q[2]) > 0) hi = t; else lo = t; } return add(ax, d, lo + o + wob); })), { ...linenArm, paint: (p) => mixC(c.shirt, c.shirtTrim, clamp((dot(add(p, b.shoulder, -1), ARM_DIR) - sEnd + 0.0268) * 4000, 0, 1) * 0.55) });
@@ -134,7 +136,7 @@ export function buildArms(m: MeshBuilder, b: Body, F: Fields, W: ReturnType<type
   const at = (s: number) => add(b.shoulder, ARM_DIR, s), Wr = b.upperArm + b.foreArm, mk = m.mark(), s0 = F.sleeveEnd - 0.03, H = F.H, hs = F.hs;
   m.part('armsR');
   const skin: Surface = { paint: c.skin, mat: M.Skin, weight: W.arm };
-  m.wrap({ ...skin, rings: rings(at(s0), at(Wr + 0.1 * hs), 15, ARM_THUMB, (k) => k), seg: 14, sdf: F.arm, rMax: 0.07, capEnd: true });
+  m.wrap({ ...skin, rings: rings(at(s0), at(Wr + 0.1 * hs), 17, ARM_THUMB, (k) => k), seg: 14, sdf: F.arm, rMax: 0.07, capEnd: true });
   const rot = (v: V3, up: V3, a: number): V3 => norm(add([v[0] * Math.cos(a), v[1] * Math.cos(a), v[2] * Math.cos(a)], up, Math.sin(a)));
   FINGERS.forEach((fi, n) => {
     const root = H(fi.x - 0.012, 0.0005, fi.t), len = fi.len * hs, r = fi.r * hs, spread = (fi.t - 0.002) * 1.6, d0 = norm(add(ARM_DIR, ARM_THUMB, spread)), palmDir: V3 = [-ARM_BACK[0], -ARM_BACK[1], -ARM_BACK[2]];
