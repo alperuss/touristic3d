@@ -5,3 +5,4 @@ dist/
 shots/
 __pycache__/
 raw/
+.cache/
