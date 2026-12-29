@@ -49,7 +49,7 @@ export class JourneyPlayer {
     let x = a.x, y = a.y, z = a.z, h = a.heading; if (a.inVehicle && cur && a.local) { cur.toWorld(a.local, this.v); x = this.v.x; y = this.v.y; z = this.v.z; h = cur.headingAt(a.local[2]) + (a.localHeading ?? 0); }
     else if (!f.underground && !this.nearStation(f)) { const g = this.d.ground(x, z); if (y < g && g - y < 1.2 && f.phase !== 'descend' && f.phase !== 'ascend') y = g; }
     if (this.who) {
-      const w = this.who; w.group.position.set(x, y, z); w.group.rotation.y = -h; w.group.visible = a.visible && !(this.fps && !(a.anim === 'tap' || a.anim === 'phone' || a.anim === 'photo')); w.setFirstPerson(this.fps); w.setAnim(a.anim, a.speed * (rate || (a.speed ? 1 : 0))); w.update(this.playing ? dt : 0); w.headWorld(this.head); if (this.fps) this.head.set(x, y + (a.anim === 'sit' ? 1.2 : 1.6), z);
+      const w = this.who; w.group.position.set(x, y, z); w.group.rotation.y = -h; w.group.visible = a.visible && !(this.fps && !(a.anim === 'tap' || a.anim === 'phone' || a.anim === 'photo')); w.setFirstPerson(this.fps); w.setAnim(a.anim, Math.min(a.speed * (rate || (a.speed ? 1 : 0)), 2.8)); /* fast forward: the legs stay human */ w.update(this.playing ? dt : 0); w.headWorld(this.head); if (this.fps) this.head.set(x, y + (a.anim === 'sit' ? 1.2 : 1.6), z);
       const look = f.phase === 'arrive' ? this.subject.target ?? null : f.phase === 'wait' && cur?.group.visible ? this.w.copy(cur.group.position).setY(y + 1.6) : null; w.lookAt(look);
     } else this.head.set(x, y + 1.6, z);
     this.yaw = h; const s = this.subject; s.frame = f; s.heading = h; s.pace = this.pace * this.speed; return s;

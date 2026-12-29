@@ -85,6 +85,8 @@ export async function buildDem(src: TileSource, frame: Frame, key: number, sea: 
   // land smoothed without letting water pull it down; the source is a 25-30 m model with roof noise in dense quarters
   const land = new Uint8Array(S * S), w = new Float32Array(S * S), v = new Float32Array(S * S); let any = false, anySea = false, anyInland = false;
   for (let i = 0; i < S * S; i++) { if (wet[i] === 2) anySea = true; else if (wet[i] === 1) anyInland = true; if (!wet[i] && !(h[i] < -30)) { land[i] = 1; w[i] = 1; v[i] = h[i]; any = true; } }
+  // harbours and lakes carry depths (or plain rubbish, -1800 m in Sydney) in the source: water never lies below its lowest shores
+  if (anyInland) { const q: number[] = []; for (let i = 0; i < S * S; i += 7) if (!wet[i] && h[i] > -500) q.push(h[i]); q.sort((a, b) => a - b); const p = q.length > 50 ? q[Math.floor(q.length * 0.05)] : NaN, low = p > 0.3 ? 0 : p - 1.5; if (low < 0.1) for (let i = 0; i < S * S; i++) if (h[i] < low) h[i] = low; }
   const sig = 26 / sx, bw = blur(w, S, sig), bv = blur(v, S, sig), L = new Float32Array(S * S);
   const near = any ? distance(land, S).near : null;
   for (let i = 0; i < S * S; i++) L[i] = bw[i] > 0.03 ? bv[i] / bw[i] : NaN;

@@ -11,8 +11,10 @@ import pyarrow as pa, pyarrow.compute as pc, pyarrow.parquet as pq
 CATS = "mosque church temple palace castle museum tower monument market square bridge park viewpoint beach street stadium theatre zoo ruins station airport pier hotel building nature other".split()
 HUB = {"station", "airport", "pier"}
 EMBASSY = re.compile(r"büyükelçili|elçili|konsolos|embass|embaix|ambassa[dt]|botschaft|ambasciata|consul|konsulat|посольств|консульств|سفارت|سفارة|قنصلية|大使館|大使馆|領事館|领事馆|대사관|πρεσβεία|high commission|chanc[eo]ry", re.I)
+NEVER = re.compile(r"^(entry|exit|entrance|main entrance)( only)?$|^street art$|^(ingresso|eingang|giriş|çıkış|entrée|entrada|church|mosque|temple|museum|viewpoint|bridge|park|castle|chapel|kirche|cami|風景)$|^smotrova", re.I)
 JUNK = re.compile(r"\bparking\b|otopark|駐車場|停车场|停車場|toilet|wc\b|playground|dog park|hundewiese|spielplatz|minimarket|supermarket|headquarters|kindergarten|\bschool\b|okulu\b|schule\b|公民館|hospital\b|hastanesi|lisesi|\bclinic\b|dormitor|yurdu\b|police station|fire station|consulting|insurance|sigorta|\bbank\b", re.I)
 PALACE = re.compile(r"palace|palais|palast|palazzo|palacio|palácio|palau|saray|sarayı|дворец|палац|pałac|palác|palota|قصر|कोठी|महल|\bmahal\b|宫|宮殿|궁|παλάτι|ανάκτορ|schloss|residenz|keraton|istana", re.I)
+BRIDGE = re.compile(r"bridge|köprü|\bpont\b|ponte\b|puente|brück|\bmost\b|мост|міст|міс[тц]|جسر|قنطرة|پل|橋|桥|大橋|대교|교$|สะพาน|γέφυρα|γεφύρι|\bhíd|\bbro\b|bron\b|bru\b|broen|silta|\btilt|\bpod\b|podul|\bbrug|\bjembatan|\bcầu\b|पुल|সেতু|setu\b|viadu|viadotto|acued|aqued|ura\b|хид|ხიდი|կամուրջ|גשר|pasarela|footbridge|walkway|high line", re.I)
 TKEYS = ("tourism", "historic", "heritage", "building", "amenity", "man_made", "leisure", "place", "museum", "castle_type", "religion", "tower:type", "height", "office", "shop", "natural", "wikipedia", "wikimedia_commons", "fee", "iata", "railway", "station", "memorial", "attraction", "military", "landuse", "waterway", "highway", "ele", "bridge", "disused", "abandoned", "status", "tunnel", "government", "highspeed", "usage", "tomb", "website", "opening_hours", "boundary", "denomination", "aeroway", "artwork_type", "train", "subway", "usage")
 SEE = {"attraction", "museum", "gallery", "theme_park", "zoo", "aquarium"}
 REL = {"muslim": "mosque", "christian": "church", "jewish": "temple", "buddhist": "temple", "shinto": "temple", "hindu": "temple", "taoist": "temple", "sikh": "temple", "jain": "temple", "chinese_folk": "temple", "confucian": "temple"}
@@ -23,7 +25,7 @@ RUIN = {"archaeological_site", "ruins", "tomb_field", "roman_road", "roman_villa
 def kind(typ, sub, cls, T, L, wd, name):
     """(category, extra fame) or None"""
     g = T.get; to, hi, bu, am, ma, le = g("tourism"), g("historic"), g("building"), g("amenity"), g("man_made"), g("leisure"); see = to in SEE
-    if EMBASSY.search(name) or g("office") == "diplomatic" or am == "embassy" or g("disused") == "yes" and not hi: return None
+    if EMBASSY.search(name) or NEVER.search(name) or g("office") == "diplomatic" or am == "embassy" or g("disused") == "yes" and not hi: return None
     if to in ("hotel", "hostel", "guest_house", "motel", "apartment", "camp_site", "information", "chalet", "caravan_site", "picnic_site", "alpine_hut", "wilderness_hut"): return ("hotel", -8) if to == "hotel" and wd and L >= 4 else None
     # where trips start
     if typ == "infrastructure":
@@ -40,7 +42,7 @@ def kind(typ, sub, cls, T, L, wd, name):
     elif PALACE.search(name) and (see or hi) and am != "place_of_worship": c = "palace"
     elif am in ("place_of_worship", "monastery") or bu in ("mosque", "church", "cathedral", "chapel", "basilica", "temple", "shrine", "synagogue", "monastery", "pagoda") or hi in ("church", "mosque", "monastery", "cathedral", "chapel", "wayside_shrine", "wayside_cross"):
         if hi in ("wayside_shrine", "wayside_cross") and not (wd or L > 1): return None
-        c = REL.get(g("religion")) or BLD.get(bu) or BLD.get(hi) or BLD.get(cls) or "church"; x = -4 if to == "museum" else -5 if not (see or hi or g("heritage")) else 0
+        c = REL.get(g("religion")) or BLD.get(bu) or BLD.get(hi) or BLD.get(cls) or "church"; x = -4 if to == "museum" else -5 if not (see or hi or g("heritage")) and L < 8 else 0
     elif to in ("museum", "gallery"): c = "museum" if hi not in RUIN else "ruins"
     elif to in ("zoo", "aquarium"): c = "zoo"
     elif to == "theme_park": c = "park"
@@ -56,14 +58,14 @@ def kind(typ, sub, cls, T, L, wd, name):
     elif to == "viewpoint": c = "viewpoint"
     elif to == "artwork":
         if not (wd or L >= 2): return None
-        c = "monument"
+        c = "monument"; x = -10 if not hi else 0
     elif am == "fountain": c = "monument"
     if c is None:
         see2 = see or hi or g("heritage")
         if typ == "land_use":
             if cls in ("school", "kindergarten", "hospital", "clinic", "doctors", "cemetery", "grave_yard", "industrial", "commercial", "residential", "farmyard", "farmland", "allotments", "construction", "military", "base", "airfield", "pitch", "works", "railway", "institutional", "education", "college", "university", "garages", "quarry", "landfill", "retail", "resort", "brownfield", "track", "playground", "golf_course", "marina", "camp_site", "vineyard", "orchard", "meadow", "grass"):
                 if not see2 and not (cls in ("cemetery", "grave_yard") and wd and L >= 4 or cls == "university" and wd and L >= 25): return None
-                c = {"cemetery": "monument", "grave_yard": "monument", "university": "building", "college": "building", "school": "building", "education": "building", "marina": "pier", "retail": "market", "resort": "park", "grass": "park", "orchard": "park", "vineyard": "park", "meadow": "nature"}.get(cls, "other"); x = -14 if cls in ("university", "college", "school", "hospital") and not see else -2
+                c = {"cemetery": "monument", "grave_yard": "monument", "university": "building", "college": "building", "school": "building", "education": "building", "marina": "pier", "retail": "market", "resort": "park", "grass": "park", "orchard": "park", "vineyard": "park", "meadow": "nature"}.get(cls, "other"); x = -20 if cls in ("university", "college", "school", "hospital") and not see else -2
             elif sub == "park" or cls == "garden": c = "park"
             elif cls in ("theme_park", "water_park"): c = "park"
             elif cls == "zoo": c = "zoo"
@@ -76,6 +78,7 @@ def kind(typ, sub, cls, T, L, wd, name):
         elif typ == "infrastructure":
             if sub == "bridge":
                 if g("railway") and not (see2 or wd and L >= 4): return None
+                if not (see or ma == "bridge" or cls == "aqueduct" or BRIDGE.search(name)): return None   # the name of a road that happens to cross something
                 c = "bridge" if wd or see2 or L >= 8 else None; x = 0 if see2 else -6
             elif sub == "tower" or cls in ("communication_tower", "lighthouse", "water_tower"): c = "tower"; x = -4 if cls == "communication_tower" and not see else 0
             elif cls in ("sally_port", "city_wall"): c = "monument" if wd or see2 or L >= 4 else None
@@ -102,6 +105,7 @@ def kind(typ, sub, cls, T, L, wd, name):
             if c == "station": c = "building"
             if c is None: c = "building" if see2 or wd and L >= 3 else None; x = -10 if not see2 else 0
             if c and (am in ("university", "townhall", "courthouse", "library", "public_building", "conference_centre") or bu in ("university", "government", "office", "commercial", "public", "school", "hospital", "apartments", "residential", "house", "retail", "hotel", "industrial") or g("office") or am == "townhall"): x -= 5 if see2 else 8
+        elif typ == "outline": c = "nature" if g("natural") or g("boundary") in ("protected_area", "national_park") else "pier" if hi == "ship" else "bridge" if ma == "bridge" or g("bridge") else "tower" if hi == "tower" else "other" if see2 else None; x = 0 if see else -4
     if c is None: return None
     if JUNK.search(name) and not see: return None
     return c, x
@@ -124,6 +128,17 @@ def raw_rows(raw, typ, tag_of, batch=60000):
         if not keep: continue
         ix = pa.array([i for i, _, _ in keep]); com = pc.struct_field(b["names"], "common").take(ix).to_pylist(); box = b["bbox"].take(ix).to_pylist()
         for (i, k, w), c, x in zip(keep, com, box): yield prim[i], dict(c) if c else {}, int(L[i]), k, w, tags[i], x, h[i], cls[i]
+
+
+def outline_rows(raw):
+    """the same from fetch_outlines.py: OSM areas that Overture leaves out"""
+    if not os.path.exists(f"{raw}/outlines.txt.gz"): print("missing outlines.txt.gz"); return
+    for l in gzip.open(f"{raw}/outlines.txt.gz", "rt", encoding="utf8", errors="replace"):
+        i, lon, lat, size, *t = l.rstrip("\n").split("\t"); A = {k: v for k, _, v in (x.partition("=") for x in t)}; T = {k: v for k, v in A.items() if k in TKEYS}
+        com = {k[5:]: v for k, v in A.items() if re.fullmatch(r"name:[a-z]{2,3}(-[A-Z][a-z]{3})?", k)}; w = A.get("wikidata", "").split(";")[0].strip(); w = w if re.fullmatch(r"Q\d{1,10}", w) else None
+        if not A.get("name") or A.get("type") == "route" or "building" in T and T["building"] == "no" and False: continue
+        k = kind("outline", None, None, T, len(com), w, A["name"])
+        if k: h = float(size) / 111320 / 2; lo, la = float(lon), float(lat); c = max(0.05, math.cos(math.radians(la))); yield A["name"], com, len(com), k, w, T, {"xmin": lo - h / c, "xmax": lo + h / c, "ymin": la - h, "ymax": la + h}, None, None
 
 
 OPEN = {"plaza", "stadium", "zoo", "theme_park", "national_park", "natural_monument", "castle", "railway_station", "subway_station", "ferry_terminal", "bus_station", "international_airport", "airport", "beach", "volcano", "waterfall", "viewpoint", "lighthouse", "museum", "palace", "cathedral", "monastery", "basilica", "water_park", "clock_tower", "minaret", "observation"}

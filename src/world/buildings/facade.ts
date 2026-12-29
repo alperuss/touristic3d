@@ -37,9 +37,10 @@ export interface Spec {
   surround: 0 | 1 | 2 | 3; shutters: boolean; balc: Balc; balcD: number; glassRail: boolean; ac: boolean; awn: boolean; attic: boolean; quoins: boolean; cornice: 0 | 1 | 2 | 3;
   shutCol: number; awnCol: number; age: number; lit: 0 | 1 | 2 | 3; parapet: number; old: boolean; blind: boolean;
 }
-export interface BInfo { type: BType; flags: number; H: number /* eaves above ground-floor line */; floors: number; area: number; color: number; seed: number; style: StyleProfile; pitched: boolean; maxEdge: number; edges: number; country: string; pal: Palette }
+export interface BInfo { type: BType; flags: number; H: number /* eaves above ground-floor line */; floors: number; area: number; color: number; seed: number; style: StyleProfile; pitched: boolean; maxEdge: number; edges: number; country: string; pal: Palette; bulk?: number /* parts: height of the whole building they belong to */; floating?: boolean }
 
 const MONU = new Set<BType>([BType.Religious, BType.Mosque, BType.Church, BType.Temple, BType.Castle, BType.Tower]);
+const SACRED = new Set<BType>([BType.Religious, BType.Mosque, BType.Church, BType.Temple]);
 const BIG = new Set<BType>([BType.Office, BType.Commercial, BType.Hotel, BType.Generic, BType.Residential, BType.Medical, BType.Civic]);
 const lum = (c: number) => (0.3 * (c >> 16) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255)) / 255;
 export const mixHex = (a: number, b: number, t: number) => { const f = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t); return (f(16) << 16) | (f(8) << 8) | f(0); };
@@ -48,17 +49,17 @@ const brickish = (c: number) => { const r = c >> 16, g = (c >> 8) & 255, b = c &
 const BRICKS = [0x9a5a40, 0x8a4a35, 0xa8694c, 0xa9875e, 0x7a4336, 0xb08c68], STONES = [0xd8cbb3, 0xcdbd9f, 0xc4b499, 0xb9ab93, 0xd9d2c4], GLASSES = [0x6f8894, 0x5f7a80, 0x50606c, 0x8a9aa0, 0x6b7f78];
 
 export function design(b: BInfo): Spec {
-  const r = rng(b.seed * 7919 + 13), s = b.style, t = b.type, part = (b.flags & BFlag.Part) !== 0, known = (b.flags & BFlag.ColorKnown) !== 0, historic = (b.flags & BFlag.Historic) !== 0;
-  const monu = MONU.has(t) || ((b.flags & BFlag.Monument) !== 0 && b.H < 60 && t !== BType.Office), one = [...Array(12)].map(() => r());
-  const tall = b.H > 42, shops = (b.flags & BFlag.HasShops) !== 0, house = t === BType.House || (t === BType.Residential && b.H < 8.5 && b.area < 260);
+  const r = rng(b.seed * 7919 + 13), s = b.style, t = b.type, part = (b.flags & BFlag.Part) !== 0, known = (b.flags & BFlag.ColorKnown) !== 0, historic = (b.flags & BFlag.Historic) !== 0, bulk = Math.max(b.H, b.bulk ?? 0);
+  const monu = MONU.has(t) || ((b.flags & BFlag.Monument) !== 0 && bulk < 60 && t !== BType.Office), one = [...Array(12)].map(() => r());
+  const tall = bulk > 42, shops = (b.flags & BFlag.HasShops) !== 0, house = t === BType.House || (t === BType.Residential && bulk < 8.5 && b.area < 260);
   let mat: Wall;
   if (monu || t === BType.Military) mat = t === BType.Castle ? Wall.Rubble : t === BType.Temple && b.H < 12 ? Wall.Timber : Wall.Ashlar;
   else if (t === BType.Industrial) mat = one[0] < 0.45 ? Wall.Metal : one[0] < 0.7 ? Wall.Brick : Wall.Concrete;
   else if (t === BType.Small) mat = one[0] < 0.5 ? Wall.Plaster : one[0] < 0.75 ? Wall.Timber : Wall.Concrete;
   else if (tall && BIG.has(t)) mat = one[0] < (t === BType.Residential ? 0.18 : 0.5) ? Wall.Glass : one[0] < 0.75 ? Wall.Concrete : one[0] < 0.88 ? Wall.Ashlar : Wall.Brick;
-  else if (t === BType.Office && b.H > 14 && !historic) mat = one[0] < 0.28 ? Wall.Glass : one[0] < 0.62 ? Wall.Concrete : one[0] < 0.8 ? Wall.Ashlar : Wall.Brick;
+  else if (t === BType.Office && bulk > 14 && !historic) mat = one[0] < 0.28 ? Wall.Glass : one[0] < 0.62 ? Wall.Concrete : one[0] < 0.8 ? Wall.Ashlar : Wall.Brick;
   else {
-    const m = s.material, keys = [Wall.Plaster, Wall.Brick, Wall.Ashlar, Wall.Concrete, Wall.Glass, Wall.Timber, Wall.Tile], w = [m.plaster, m.brick, m.stone, m.concrete * (historic ? 0.2 : 1), b.H > 13 && !historic && !house ? m.glass : 0, b.H < 13 ? m.timber : 0, historic ? 0 : m.tile];
+    const m = s.material, keys = [Wall.Plaster, Wall.Brick, Wall.Ashlar, Wall.Concrete, Wall.Glass, Wall.Timber, Wall.Tile], w = [m.plaster, m.brick, m.stone, m.concrete * (historic ? 0.2 : 1), bulk > 13 && !historic && !house ? m.glass : 0, bulk < 13 ? m.timber : 0, historic ? 0 : m.tile];
     mat = pick(keys.map((k, i) => ({ k, w: Math.max(w[i], 1e-4) })), one[0]).k;
   }
   let rgb = b.color;
@@ -88,6 +89,7 @@ export function design(b: BInfo): Spec {
   const fhOf = (n: number) => (b.H - top - gExtra) / n; if (fhOf(nf) > 4.6 || fhOf(nf) < 2.35) nf = Math.max(1, Math.round((b.H - top - gExtra) / want));
   while (nf > 1 && fhOf(nf) < 2.3) nf--; while (fhOf(nf) > 5) nf++;
   q.nf = Math.min(nf, 250); q.fh = Math.floor(clamp(fhOf(nf), 2.2, 5.08) * 50) / 50; q.gh = Math.round((q.fh + gExtra) * 25) / 25;
+  if (part) { q.nf = nf = Math.max(1, Math.min(250, Math.floor((b.H - 0.3 - gExtra) / want + 0.12))); q.fh = Math.floor(want * 50) / 50; q.gh = Math.round((q.fh + gExtra) * 25) / 25; } // one storey height for the whole building, so rows run through
   if (nf === 1) q.gh = Math.round(clamp(b.H - top, 2.2, 10) * 25) / 25;
 
   // windows
@@ -118,10 +120,11 @@ export function design(b: BInfo): Spec {
   if (tall && q.balc !== Balc.None && t !== BType.Residential && t !== BType.Hotel) q.balc = Balc.None;
   q.ground = shops ? Ground.Shops : t === BType.Office || t === BType.Hotel || (tall && BIG.has(t)) ? Ground.Lobby : t === BType.Commercial || t === BType.Retail ? Ground.Shops : house && s.window === 'wide' && r() < 0.35 ? Ground.Garage : old && !house && nf >= 3 && r() < 0.6 ? Ground.Base : Ground.Same;
   if (part) {
-    // pieces of landmarks: only honest big blocks get a window grid
-    const block = b.H > 7 && b.area > 90 && b.maxEdge > 8 && b.edges <= 14 && !monu && BIG.has(t) && !historic;
+    // pieces of ordinary buildings get the same facade as whole ones; spires, piers, arches, stands and the like stay plain
+    const nave = SACRED.has(t) && !b.floating && b.H < 30 && b.H < Math.sqrt(b.area) * 1.6, block = b.H > 5.5 && b.area > 45 && b.maxEdge > 4.5 && (nave || !(MONU.has(t) || t === BType.Roof || t === BType.Small || (t === BType.Entertainment && historic)));
     if (!block) { q.blind = true; if (mat !== Wall.Glass && mat !== Wall.Metal) q.mat = known && sat(rgb) > 0.45 ? Wall.Paint : known && sat(rgb) < 0.08 && lum(rgb) < 0.62 && lum(rgb) > 0.3 ? Wall.Metal : Wall.Ashlar; q.cornice = 0; q.balc = Balc.None; q.shutters = q.ac = false; q.parapet = 0; }
-    q.ground = Ground.Same;
+    else if (nave) { q.nf = 1; q.gh = Math.round(clamp(b.H - 0.4, 3, 10) * 25) / 25; q.sill = clamp(b.H * 0.26, 1.6, 4.6); q.wh = clamp(b.H * 0.42, 1.6, 5); q.ww = 1.5; q.cornice = 1; q.parapet = 0; }
+    if (!block || nave || b.floating) q.ground = Ground.Same;
   }
   if (b.area < 14 || b.H < 2.1 || t === BType.Roof) { q.blind = true; q.cornice = 0; }
   if (monu && !part && b.H < 5) q.blind = true;

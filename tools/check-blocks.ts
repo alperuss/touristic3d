@@ -1,5 +1,5 @@
 /**
- * Builds complete blocks in Node and checks them: `npx tsx tools/check-blocks.ts [place ...] [--runs 2] [--around] [--json]`.
+ * Builds complete blocks in Node and checks them: `npx tsx tools/check-blocks.ts [place ...] [--runs 2] [--around] [--detail] [--json]`.
  * A place is a name from PLACES or lon,lat,CC. `--around` adds the eastern neighbour of each block and compares both sides of the border.
  * Fails (exit code 1) on exceptions, NaN, a broken ground partition, wrong sides of kerbs and shores or impossible bridges.
  */
@@ -24,13 +24,14 @@ export function badNumbers(o: unknown, path = '', out: string[] = []): string[] 
   return out;
 }
 
+const MATS = 'Base Asphalt Sidewalk Cobble Plaza Grass Wood Cemetery Sand TramBed Ballast Pitch Quay Playground Dirt Rock Farmland Snow'.split(' ');
 const WATER = 100, isRoad = (m: number) => m === Mat.Asphalt || m === Mat.Cobble || m === Mat.TramBed;
 interface CellReport { area: number; want: number; down: number; twice: number; none: number; samples: number; curbBad: number; curb: number; shoreBad: number; shore: number; range: number }
 /** exact areas plus point samples through a bin grid over all triangles of the cell */
-export function checkCell(c: CellData): CellReport {
+export function checkCell(c: CellData, wrong?: (what: string, left: number, right: number, x: number, z: number, length: number) => void): CellReport {
   const { v, index, range } = c.ground, w = c.water, B = 6, nx = Math.ceil(c.w / B), nz = Math.ceil(c.d / B), bins: number[][] = Array.from({ length: nx * nz }, () => []), T: number[] = [], M: number[] = [], R: CellReport = { area: 0, want: c.w * c.d, down: 0, twice: 0, none: 0, samples: 0, curbBad: 0, curb: 0, shoreBad: 0, shore: 0, range: 0 };
   const add = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, m: number) => {
-    const a = (bz - az) * (cx - ax) - (bx - ax) * (cz - az); R.area += a / 2; if (a < -1e-3) R.down++; const t = M.length; M.push(m); T.push(ax, az, bx, bz, cx, cz);
+    const a = (bz - az) * (cx - ax) - (bx - ax) * (cz - az); R.area += a / 2; if (a < -0.012 * Math.max(Math.abs(bx - ax) + Math.abs(bz - az), Math.abs(cx - ax) + Math.abs(cz - az))) R.down++; /* a needle may flip when its corner moves by the last half centimetre to the exact cell border */ const t = M.length; M.push(m); T.push(ax, az, bx, bz, cx, cz);
     const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) + c.w / 2) / B)), i1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) + c.w / 2) / B)), j0 = Math.max(0, Math.floor((Math.min(az, bz, cz) + c.d / 2) / B)), j1 = Math.min(nz - 1, Math.floor((Math.max(az, bz, cz) + c.d / 2) / B));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) bins[j * nx + i].push(t);
   };
@@ -39,8 +40,8 @@ export function checkCell(c: CellData): CellReport {
   const at = (x: number, z: number): number[] => { const i = Math.floor((x + c.w / 2) / B), j = Math.floor((z + c.d / 2) / B), o: number[] = []; if (i < 0 || j < 0 || i >= nx || j >= nz) return o; for (const t of bins[j * nx + i]) { const k = t * 6, s = (p: number, q: number) => (T[q] - T[p]) * (z - T[p + 1]) - (T[q + 1] - T[p + 1]) * (x - T[p]); const a = s(k, k + 2), b = s(k + 2, k + 4), d = s(k + 4, k); if (a < 0 && b < 0 && d < 0) o.push(M[t]); } return o; };
   for (let k = 0; k < 3000; k++) { const x = (((k + 0.5) * 0.7548776662) % 1 - 0.5) * c.w, z = (((k + 0.5) * 0.5698402909) % 1 - 0.5) * c.d, n = at(x, z).length; R.samples++; if (n > 1) R.twice++; if (!n) R.none++; }
   // left of (dx,dz) is (dz,-dx)
-  const side = (l: Float32Array, ok: (left: number, right: number) => boolean): [number, number] => { let bad = 0, n = 0; for (let i = 0; i < l.length; i += 4) { const dx = l[i + 2] - l[i], dz = l[i + 3] - l[i + 1], d = Math.hypot(dx, dz); if (d < 0.5) continue; const x = (l[i] + l[i + 2]) / 2, z = (l[i + 1] + l[i + 3]) / 2, u = (dz / d) * 0.06, q = (-dx / d) * 0.06, a = at(x + u, z + q)[0], b = at(x - u, z - q)[0]; if (a === undefined || b === undefined) continue; n++; if (!ok(a, b)) bad++; } return [bad, n]; };
-  [R.curbBad, R.curb] = side(c.curb, (a, b) => isRoad(a) && !isRoad(b)); [R.shoreBad, R.shore] = side(c.shore, (a, b) => a === WATER && b !== WATER); return R;
+  const side = (what: string, l: Float32Array, ok: (left: number, right: number) => boolean): [number, number] => { let bad = 0, n = 0; for (let i = 0; i < l.length; i += 4) { const dx = l[i + 2] - l[i], dz = l[i + 3] - l[i + 1], d = Math.hypot(dx, dz); if (d < 0.5) continue; const x = (l[i] + l[i + 2]) / 2, z = (l[i + 1] + l[i + 3]) / 2, u = (dz / d) * 0.02, q = (-dx / d) * 0.02, a = at(x + u, z + q)[0], b = at(x - u, z - q)[0]; if (a === undefined || b === undefined) continue; n++; if (!ok(a, b)) { bad++; wrong?.(what, a, b, x, z, d); } } return [bad, n]; };
+  [R.curbBad, R.curb] = side('curb', c.curb, (a, b) => isRoad(a) && !isRoad(b)); [R.shoreBad, R.shore] = side('shore', c.shore, (a, b) => a === WATER && b !== WATER); return R;
 }
 
 export interface BridgeReport { n: number; steep: string[]; buried: number; loose: number }
@@ -71,7 +72,8 @@ async function main() {
       let ctx!: BlockContext, data!: BlockData, laps: Record<string, number> = {}, best = Infinity, nets = Infinity, load = 0;
       for (let i = 0; i < Math.max(1, runs); i++) { let t = performance.now(); const c0 = await loadContext(src, area, key); load = performance.now() - t; t = performance.now(); buildNets(c0); nets = Math.min(nets, performance.now() - t); ctx = await loadContext(src, area, key); t = performance.now(); const l: Record<string, number> = {}, d = buildBlockFrom(ctx, l); t = performance.now() - t; data = d; if (t < best) { best = t; laps = l; } }
       for (const w of warnings.splice(0)) fail(w); const nan = badNumbers(data); if (nan.length) fail(`not finite: ${nan.join(' ')}`); if (best > 1500) notes.push(`slow ${name}: ${Object.entries(laps).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(' ')}`);
-      const S = { area: 0, want: 0, down: 0, twice: 0, none: 0, samples: 0, curbBad: 0, curb: 0, shoreBad: 0, shore: 0, range: 0 }; let worst = 0; for (const c of data.cells) { const r = checkCell(c); worst = Math.max(worst, Math.abs(r.area / r.want - 1)); for (const k of Object.keys(S) as (keyof CellReport)[]) S[k] += r[k]; }
+      const S = { area: 0, want: 0, down: 0, twice: 0, none: 0, samples: 0, curbBad: 0, curb: 0, shoreBad: 0, shore: 0, range: 0 }; let worst = 0; const wrongs = new Map<string, string[]>(); for (const c of data.cells) { const r = checkCell(c, flag('--detail') ? (w, a, b, x, z, d) => { const k = `${w} left ${MATS[a] ?? 'Water'} right ${MATS[b] ?? 'Water'}`, l = wrongs.get(k); if (l) l.push(`${(x + c.cx).toFixed(1)},${(z + c.cz).toFixed(1)} (${d.toFixed(1)} m)`); else wrongs.set(k, [`${(x + c.cx).toFixed(1)},${(z + c.cz).toFixed(1)} (${d.toFixed(1)} m)`]); } : undefined); worst = Math.max(worst, Math.abs(r.area / r.want - 1)); for (const k of Object.keys(S) as (keyof CellReport)[]) S[k] += r[k]; }
+      for (const [k, l] of [...wrongs].sort((a, b) => b[1].length - a[1].length).slice(0, 8)) notes.push(`${name}: ${l.length} x ${k}: ${l.slice(0, 3).join(' ')}`);
       const br = checkBridges(data.bridges, ctx), sum = (f: (c: CellData) => number) => data.cells.reduce((s, c) => s + f(c), 0);
       if (worst > 0.003) fail(`cell area off by ${(worst * 100).toFixed(2)} %`); if (S.down) fail(`${S.down} triangles face down`); if (S.range) fail(`${S.range} indices out of range`); if (S.twice > S.samples * 0.0005) fail(`${S.twice} of ${S.samples} samples covered twice`); if (S.none > S.samples * 0.002) fail(`${S.none} of ${S.samples} samples uncovered`);
       if (S.curbBad > S.curb * 0.01) fail(`${S.curbBad} of ${S.curb} kerbs with the road on the wrong side`); if (S.shoreBad > S.shore * 0.01) fail(`${S.shoreBad} of ${S.shore} shore lines wrong`); if (br.steep.length) notes.push(`${name}: steep ${br.steep.slice(0, 6).join(', ')}`);

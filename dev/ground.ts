@@ -9,6 +9,7 @@ import type { AreaDef, BlockData, CellData } from '../src/contracts';
 import type { TileSource } from '../src/geo/tiles';
 import { Water, type BlockPart } from '../src/world/ground/Water';
 import { GroundLayer } from '../src/world/ground/GroundLayer';
+import { Bridges } from '../src/world/ground/Bridges';
 
 const S = createStage({ cam: [8, 1.7, 14], look: [0, 0.6, 0], ground: false }), q = S.q, num = (k: string, d: number) => Number(q.get(k) ?? d), country = q.get('country') ?? 'TR', lat = num('lat', 41), lon = num('lon', 28.977);
 const stat: Record<string, unknown> = {}; (window as never as { stat: unknown }).stat = stat;
@@ -28,7 +29,7 @@ for (const c of cells) {
   const d = Math.hypot(Math.max(0, Math.abs(cam.x - c.cx) - c.w / 2), cam.y - g0, Math.max(0, Math.abs(cam.z - c.cz) - c.d / 2)), lod = q.has('lod') ? num('lod', 0) : layer.lods.findIndex((l) => d <= l.radius), t = performance.now();
   const o = await layer.build(c, lod); ms += performance.now() - t; if (o) { S.scene.add(o); o.traverse((m) => { if (m instanceof THREE.Mesh) tris += m.geometry.index!.count / 3; }); }
 }
-const parts: BlockPart[] = [new Water(lat)], data: BlockData = block ?? { key: 1, cells, nets: null as never, bridges: [], rails: [], shrines: [] };
+const parts: BlockPart[] = [new Water(lat), new Bridges(country, lat)], data: BlockData = block ?? { key: 1, cells, nets: null as never, bridges: [], rails: [], shrines: [] };
 for (const p of parts) { const t = performance.now(); S.scene.add(p.object); await p.addBlock(data); stat[p.object.name] = Math.round(performance.now() - t); }
 stat.groundMs = Math.round(ms); stat.groundTris = tris;
 
@@ -47,4 +48,6 @@ function plainBuildings() {
   }
 }
 if (q.get('plain') !== '0') plainBuildings();
+/** several pictures from one page load: view('x,y,z', 'x,y,z', hour); heights are above the ground there */
+(window as never as { view: unknown }).view = (a: string, b: string, hour?: number) => { const v = (t: string) => t.split(',').map(Number), c = v(a), l = v(b); cam.set(c[0], c[1] + yAt(c[0], c[2]), c[2]); tgt.set(l[0], l[1] + yAt(l[0], l[2]), l[2]); S.controls.update(); if (hour !== undefined) S.env.setHour(hour); S.ready(); };
 S.ready();

@@ -14,7 +14,7 @@ const T = {
 /** mosaic band with its waves centred at height y */
 const mosaic = (y: number) => usurf(0xffffff, U.Mosaic, y / 8);
 
-export interface HallGeometry { solid: THREE.BufferGeometry; glass: THREE.BufferGeometry; prints: THREE.BufferGeometry; step: THREE.BufferGeometry; vault: Vault; track: number; half: number; floor: number; rows: [number, number]; triangles: number }
+export interface HallGeometry { solid: THREE.BufferGeometry; glass: THREE.BufferGeometry; prints: THREE.BufferGeometry; step: THREE.BufferGeometry; vault: Vault; track: number; half: number; floor: number; rows: [number, number]; benches: number[]; triangles: number }
 const store = new Map<string, HallGeometry>();
 export function hallGeometry(kind: VehicleKind, length: number): HallGeometry { const k = `${kind}|${length.toFixed(1)}`; let g = store.get(k); if (!g) store.set(k, g = build(kind, length)); return g; }
 
@@ -31,7 +31,7 @@ function build(kind: VehicleKind, length: number): HallGeometry {
     up(-h, z < 0 ? z0 : PLATFORM, h, z < 0 ? 0 : z1, bed, T.bed); for (const e of [-1, 1]) up(e < 0 ? a : h, z - 2.4, e < 0 ? -h : c, z + 2.4, bed - 0.02, T.void);
     for (const q of [-0.755, 0.755]) { b.boxc(-h, yr - 0.045, z + q - 0.036, h, yr, z + q + 0.036, T.steel, 0.006, '-y-x+x'); b.boxc(-h, bed + 0.03, z + q - 0.02, h, yr - 0.045, z + q + 0.02, T.web, 0, '-y-x+x+y'); b.boxc(-h, bed, z + q - 0.075, h, bed + 0.03, z + q + 0.075, T.web, 0, '-y-x+x'); }
     // dark sleeves behind the portals: the running tunnel is drawn inside them, the other bore has nothing else
-    const A = boreArc(B, 20, 0.35); for (const e of [-1, 1]) b.ribbon(A.map((q): V3 => [e * h, yr + q[1], z + q[0]]), A.map((q): V3 => [e * (h + 14), yr + q[1], z + q[0]]), T.void, { to: [e * (h + 7), yr + B.cy, z] });
+    const A = boreArc(B, 20, 0.35); for (const e of [-1, 1]) b.ribbon(A.map((q): V3 => [e * h, yr + q[1], z + q[0]]), A.map((q): V3 => [e * (h + 14), yr + q[1], z + q[0]]), T.void, { to: [e * (h + 7), yr + B.cy, z] }); if (z > 0) for (const e of [-1, 1]) b.patch(A.map((q): V2 => [z + q[0], yr + q[1]]), [], (a, y) => [e * (h + 14), y, a], [-e, 0, 0], T.void);
   }
   // --- platform ---
   for (const [z, d] of [[0, 1], [PLATFORM, -1]] as const) {
@@ -98,7 +98,7 @@ function build(kind: VehicleKind, length: number): HallGeometry {
   // --- ticket machines, plans ---
   for (const z of [9.15, 10.1, 11.05]) { b.boxc(X1 - 0.5, D + 0.08, z - 0.41, X1, D + 1.86, z + 0.41, T.accent, 0.03); b.boxc(X1 - 0.46, D, z - 0.38, X1, D + 0.08, z + 0.38, T.dark); const x = X1 - 0.5; b.boxc(x - 0.012, D + 0.95, z - 0.33, x + 0.01, D + 1.72, z + 0.33, T.dark, 0.004); b.boxc(x - 0.016, D + 1.16, z - 0.29, x, D + 1.58, z + 0.12, T.blue, 0); b.boxc(x - 0.03, D + 1.2, z + 0.17, x, D + 1.34, z + 0.3, T.green, 0.004); b.boxc(x - 0.02, D + 1.42, z + 0.19, x, D + 1.45, z + 0.28, T.steel); b.boxc(x - 0.05, D + 0.42, z - 0.2, x, D + 0.62, z + 0.2, T.dark, 0.012); b.boxc(x - 0.03, D + 1.76, z - 0.38, x, D + 1.82, z + 0.38, T.glow, 0); }
   const frame = (x: number, y: number, z: number, w: number, hh: number, k: Parameters<PrintQuads['add']>[0], f: '+x' | '-x' | '+z' | '-z', m: Surf = T.steel) => { const d = f[0] === '+' ? 1 : -1; if (f[1] === 'z') b.boxc(x - w / 2 - 0.05, y - hh / 2 - 0.05, z, x + w / 2 + 0.05, y + hh / 2 + 0.05, z + d * 0.05, m, 0.012); else b.boxc(x, y - hh / 2 - 0.05, z - w / 2 - 0.05, x + d * 0.05, y + hh / 2 + 0.05, z + w / 2 + 0.05, m, 0.012); s.add(k, f[1] === 'z' ? [x, y, z + d * 0.054] : [x + d * 0.054, y, z], w, hh, f); };
-  frame(X1, D + 1.7, -0.75, 2.9, 1.0, 'map', '-x'); s.add('word', [X1 - 0.03, eh + 0.75, ZC], 3.0, 0.78, '-x'); s.add('badge', [X1 - 0.03, eh + 0.75, ZC + 2.2], 0.78, 0.78, '-x');
+  frame(X1, D + 1.7, -0.75, 2.9, 1.0, 'map', '-x'); s.add('word', [X1 - 0.03, eh + 0.46, ZC + 0.29], 2.12, 0.55, '-x'); s.add('badge', [X1 - 0.03, eh + 0.46, ZC - 1.06], 0.55, 0.55, '-x');
 
   // --- street stairs, daylight at the top ---
   const n2 = Math.round(EXIT.rise / rise), sx = X1 + 0.35, x2 = sx + (n2 + 0.5) * run, yt = D + n2 * rise, x3 = x2 + 1.2; up(X1 - 0.02, e0, sx + 0.5 * run + 0.01, e1, D, T.floor); flight(sx, D, n2, e0, e1); up(x2, e0, x3, e1, yt + 0.001, T.floor);
@@ -108,12 +108,12 @@ function build(kind: VehicleKind, length: number): HallGeometry {
   for (const f of [0.18, 0.5, 0.82]) { const x = X1 + (x3 - X1) * f, y = eh + (yt - D) * f - 0.08; b.at(x, y, ZC, () => b.box(0, 0, 0, 0.9, 0.06, 0.24, T.lamp, 0.01), 0, 0, Math.atan2(yt - D, x3 - X1)); }
 
   // --- furniture on the platform: a service beam on slim columns, benches, boards ---
-  const cols: number[] = []; for (let x = 6; x > -h + 4; x -= 12) cols.push(x); const bx0 = Math.max(-h + 2.5, cols[cols.length - 1] - 5), bx1 = Math.min(14.5, h - 4);
+  const cols: number[] = [], benches: number[] = []; for (let x = 6; x > -h + 4; x -= 12) cols.push(x); const bx0 = Math.max(-h + 2.5, cols[cols.length - 1] - 5), bx1 = Math.min(14.5, h - 4);
   b.boxc(bx0, 3.3, ZC - 0.26, bx1, 3.62, ZC + 0.26, T.white, 0.03); b.boxc(bx0 + 0.1, 3.288, ZC - 0.07, bx1 - 0.1, 3.302, ZC + 0.07, T.lamp, 0, '+y'); for (const d of [-1, 1]) b.boxc(bx0 + 0.02, 3.31, ZC + d * 0.262, bx1 - 0.02, 3.35, ZC + d * 0.266, T.accent, 0);
   for (const [i, x] of cols.entries()) {
     b.at(x, 0, ZC, () => b.lathe([[0.24, 0], [0.24, 0.12], [0.15, 0.14], [0.14, 3.0], [0.24, 3.3]], 20, (k) => k < 2 ? T.dark : T.white)); s.add('name', [x + 6 > bx1 ? x : x + 6, 3.02, ZC + 0.062], 2.9, 0.425, '+z'); s.add('name', [x + 6 > bx1 ? x : x + 6, 3.02, ZC - 0.062], 2.9, 0.425, '-z'); { const c = x + 6 > bx1 ? x : x + 6; b.boxc(c - 1.47, 2.79, ZC - 0.06, c + 1.47, 3.25, ZC + 0.06, T.dark, 0.012); for (const o of [-1.1, 1.1]) b.boxc(c + o - 0.02, 3.2, ZC - 0.02, c + o + 0.02, 3.31, ZC + 0.02, T.steel); }
-    const cx = x - 3.1; if (cx > -h + 3) { for (const [f, k] of [['+x', 'outL'], ['-x', 'outR']] as const) for (const z of [ZC - 2.05, ZC + 2.05]) s.add(f === '+x' ? 'outR' : k === 'outR' ? 'outL' : k, [cx + (f === '+x' ? 0.052 : -0.052), 2.98, z], 2.3, 0.413, f); for (const d of [-1, 1]) { b.boxc(cx - 0.05, 2.76, ZC + d * 2.05 - 1.17, cx + 0.05, 3.2, ZC + d * 2.05 + 1.17, T.dark, 0.012); b.boxc(cx - 0.05, 3.42, ZC, cx + 0.05, 3.5, ZC + d * 3.1, T.white, 0.01); for (const o of [1.1, 3.0]) b.boxc(cx - 0.015, 3.18, ZC + d * o - 0.015, cx + 0.015, 3.44, ZC + d * o + 0.015, T.steel); } }
-    const q = x - 8.6; if (q > -h + 4) { for (const d of [-1, 1]) { for (let k = 0; k < 4; k++) b.boxc(q - 1.1, 0.43, ZC + d * (0.12 + k * 0.105), q + 1.1, 0.465, ZC + d * (0.21 + k * 0.105), T.wood, 0.01); for (let k = 0; k < 3; k++) b.at(q, 0.56 + k * 0.11, ZC + d * (0.085 - k * 0.012), () => b.box(0, 0, 0, 2.2, 0.085, 0.03, T.wood, 0.01), 0, -d * 0.12); } for (const o of [-0.95, 0, 0.95]) { b.boxc(q + o - 0.03, 0, ZC - 0.5, q + o + 0.03, 0.04, ZC + 0.5, T.steel, 0.01); b.boxc(q + o - 0.03, 0.03, ZC - 0.05, q + o + 0.03, 0.84, ZC + 0.05, T.steel, 0.01); b.boxc(q + o - 0.03, 0.38, ZC - 0.53, q + o + 0.03, 0.43, ZC + 0.53, T.steel, 0.01); } b.at(q + 1.9, 0, ZC, () => { b.lathe([[0.2, 0.03], [0.21, 0.8], [0.19, 0.84], [0.13, 0.845], [0.12, 0.7], [0, 0.7]], 20, (k) => k > 2 ? T.black : T.steel); }); }
+    const cx = x - 3.1; if (cx > -h + 3) { for (const [f, k] of [['+x', 'outL'], ['-x', 'outR']] as const) for (const z of [ZC - 2.05, ZC + 2.05]) s.add(k, [cx + (f === '+x' ? 0.052 : -0.052), 2.98, z], 2.3, 0.413, f); for (const d of [-1, 1]) { b.boxc(cx - 0.05, 2.76, ZC + d * 2.05 - 1.17, cx + 0.05, 3.2, ZC + d * 2.05 + 1.17, T.dark, 0.012); b.boxc(cx - 0.05, 3.42, ZC, cx + 0.05, 3.5, ZC + d * 3.1, T.white, 0.01); for (const o of [1.1, 3.0]) b.boxc(cx - 0.015, 3.18, ZC + d * o - 0.015, cx + 0.015, 3.44, ZC + d * o + 0.015, T.steel); } }
+    const q = x - 8.6; if (q > -h + 4) { benches.push(q); for (const d of [-1, 1]) { for (let k = 0; k < 4; k++) b.boxc(q - 1.1, 0.43, ZC + d * (0.12 + k * 0.105), q + 1.1, 0.465, ZC + d * (0.21 + k * 0.105), T.wood, 0.01); for (let k = 0; k < 3; k++) b.at(q, 0.56 + k * 0.11, ZC + d * (0.085 - k * 0.012), () => b.box(0, 0, 0, 2.2, 0.085, 0.03, T.wood, 0.01), 0, -d * 0.12); } for (const o of [-0.95, 0, 0.95]) { b.boxc(q + o - 0.03, 0, ZC - 0.5, q + o + 0.03, 0.04, ZC + 0.5, T.steel, 0.01); b.boxc(q + o - 0.03, 0.03, ZC - 0.05, q + o + 0.03, 0.84, ZC + 0.05, T.steel, 0.01); b.boxc(q + o - 0.03, 0.38, ZC - 0.53, q + o + 0.03, 0.43, ZC + 0.53, T.steel, 0.01); } b.at(q + 1.9, 0, ZC, () => { b.lathe([[0.2, 0.03], [0.21, 0.8], [0.19, 0.84], [0.13, 0.845], [0.12, 0.7], [0, 0.7]], 20, (k) => k > 2 ? T.black : T.steel); }); }
     if (i === 0) { frame(x - 0.0, 1.62, ZC + 0.2, 1.5, 0.52, 'map', '+z'); frame(x, 1.62, ZC - 0.2, 1.5, 0.52, 'map', '-z'); }
   }
   // --- walls across the tracks: name, line diagram, posters ---
@@ -122,5 +122,5 @@ function build(kind: VehicleKind, length: number): HallGeometry {
   { const x = xd - 0.056; for (const z of [ZC - 4.9, ZC + 4.9]) s.add('next', [x, 4.8, z], 1.5, 0.39, '-x'); }
   // escalator step, top at the origin
   const st = new Builder(); st.boxc(-0.21, -0.3, -0.42, 0.21, 0, 0.42, T.rubber, 0.008); for (const d of [-1, 1]) st.boxc(-0.205, 0, d * 0.42, 0.2, 0.004, d * 0.38, T.tactile); st.boxc(-0.212, -0.02, -0.42, -0.17, 0.004, 0.42, usurf(0xd9a52a), 0);
-  return { solid: b.build(), glass: g.build(), prints: s.build(), step: st.build(), vault: V, track: t, half: h, floor: spec.floor, rows: [rowY, rowZ], triangles: Math.round(b.triangles + g.triangles) };
+  return { solid: b.build(), glass: g.build(), prints: s.build(), step: st.build(), vault: V, track: t, half: h, floor: yr, rows: [rowY, rowZ], benches, triangles: Math.round(b.triangles + g.triangles) };
 }

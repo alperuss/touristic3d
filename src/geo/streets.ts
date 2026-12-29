@@ -5,7 +5,7 @@
  */
 import type { BlockContext } from './context';
 import { Place } from './decks';
-import { lengths, sector, soften, strip, valueAt, type Profile } from './polyops';
+import { hyp, lengths, sector, soften, strip, type Profile, valueAt } from './polyops';
 import type { Rect } from './frame';
 import { isFootClass, type RoadEdge } from './roads';
 
@@ -56,7 +56,7 @@ export const rankOf = (c: Chain) => RANK[c.runs[0].e.cls] ?? 0;
 export function buildChains(edges: RoadEdge[], paving: (e: RoadEdge) => Paving, same: (a: RoadEdge, b: RoadEdge) => boolean): { chains: Chain[]; nodes: Map<string, Node> } {
   const at = new Map<string, { i: number; end: 0 | 1 }[]>(), link = (k: string, i: number, end: 0 | 1) => { const l = at.get(k); if (l) l.push({ i, end }); else at.set(k, [{ i, end }]); };
   edges.forEach((e, i) => { link(e.a, i, 0); link(e.b, i, 1); });
-  const dir = (e: RoadEdge, end: 0 | 1) => { const p = e.pts, n = p.length, dx = end ? p[n - 4] - p[n - 2] : p[2] - p[0], dz = end ? p[n - 3] - p[n - 1] : p[3] - p[1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
+  const dir = (e: RoadEdge, end: 0 | 1) => { const p = e.pts, n = p.length, dx = end ? p[n - 4] - p[n - 2] : p[2] - p[0], dz = end ? p[n - 3] - p[n - 1] : p[3] - p[1], l = hyp(dx, dz) || 1; return [dx / l, dz / l]; };
   /** the edge that continues `i` beyond its end, or -1 */
   const onward = (i: number, end: 0 | 1): { i: number; end: 0 | 1 } | null => {
     const l = at.get(end ? edges[i].b : edges[i].a)!; if (l.length !== 2) return null; const o = l[0].i === i && l[0].end === end ? l[1] : l[0]; if (o.i === i || !same(edges[i], edges[o.i])) return null;
@@ -69,7 +69,7 @@ export function buildChains(edges: RoadEdge[], paving: (e: RoadEdge) => Paving, 
     for (;;) { used[i] = 1; list.push({ e: edges[i], rev: end === 0 }); b = end ? edges[i].b : edges[i].a; const o = onward(i, end); if (!o || used[o.i]) break; i = o.i; end = (1 - o.end) as 0 | 1; }
     const raw: number[] = [], runs: Run[] = []; let acc = 0;
     for (const { e, rev } of list) {
-      const p = e.pts, n = p.length; let l = 0; for (let k = 0; k < n; k += 2) { const q = rev ? n - 2 - k : k, x = p[q], z = p[q + 1], m = raw.length; if (k) l += Math.hypot(x - raw[m - 2], z - raw[m - 1]); if (!m || Math.hypot(x - raw[m - 2], z - raw[m - 1]) > 1e-3) raw.push(x, z); }
+      const p = e.pts, n = p.length; let l = 0; for (let k = 0; k < n; k += 2) { const q = rev ? n - 2 - k : k, x = p[q], z = p[q + 1], m = raw.length; if (k) l += hyp(x - raw[m - 2], z - raw[m - 1]); if (!m || hyp(x - raw[m - 2], z - raw[m - 1]) > 1e-3) raw.push(x, z); }
       runs.push({ e, rev, s0: acc, s1: acc + l, hw: e.hw, l: rev ? e.sr : e.sl, r: rev ? e.sl : e.sr }); acc += l;
     }
     if (raw.length < 4 || acc < 0.3) continue;
@@ -81,7 +81,7 @@ export function buildChains(edges: RoadEdge[], paving: (e: RoadEdge) => Paving, 
     const mk = (id: string, end: 0 | 1): Node => {
       const p = c.pts, n = p.length, x = end ? p[n - 2] : p[0], z = end ? p[n - 1] : p[1]; let N = nodes.get(id); if (!N) nodes.set(id, (N = { id, x, z, arms: [], signal: false }));
       // direction over the first metres, short first pieces are mostly digitising noise
-      let k = end ? n - 4 : 2; while (Math.hypot(p[k] - x, p[k + 1] - z) < 1.5 && (end ? k > 1 : k < n - 2)) k += end ? -2 : 2; const l = Math.hypot(p[k] - x, p[k + 1] - z) || 1, dx = (p[k] - x) / l, dz = (p[k + 1] - z) / l, r = c.runs[end ? c.runs.length - 1 : 0];
+      let k = end ? n - 4 : 2; while (hyp(p[k] - x, p[k + 1] - z) < 1.5 && (end ? k > 1 : k < n - 2)) k += end ? -2 : 2; const l = hyp(p[k] - x, p[k + 1] - z) || 1, dx = (p[k] - x) / l, dz = (p[k + 1] - z) / l, r = c.runs[end ? c.runs.length - 1 : 0];
       N.arms.push({ c, end, dx, dz, ang: Math.atan2(dz, dx), hw: r.hw, cw: end ? r.l : r.r, ccw: end ? r.r : r.l }); return N;
     };
     c.ends = [mk(c.a, 0), mk(c.b, 1)];
@@ -126,7 +126,7 @@ export function junction(n: Node, road: (ring: number[], a: Arm, b: Arm) => void
     if (!a.c.minor || b.c.minor) b.c.set[b.end] = Math.max(b.c.set[b.end], Math.min(db, lb, 30)); if (!b.c.minor || a.c.minor) a.c.set[a.end] = Math.max(a.c.set[a.end], Math.min(da, la, 30));
     if (!a.c.minor && (rankOf(a.c) > 1 || rankOf(b.c) < 2)) b.c.paint[b.end] = b.c.set[b.end]; if (!b.c.minor && (rankOf(b.c) > 1 || rankOf(a.c) < 2)) a.c.paint[a.end] = a.c.set[a.end];
     const hw = Math.min(ha, hb); let r = hw > 3.4 ? 4 : hw > 2.4 ? 2.4 : 1.2; if (pavement) { const w = Math.min(a.cw, b.ccw); r = Math.min(r, w > 0 ? 0.8 + 1.3 * w : r); } r = Math.min(r, (la - da) * tn, (lb - db) * tn); if (r < 0.35) continue;
-    const px = n.x + a.dx * da - a.dz * ha, pz = n.z + a.dz * da + a.dx * ha, t = r / tn, bx = a.dx + b.dx, bz = a.dz + b.dz, bl = Math.hypot(bx, bz) || 1, cd = r / Math.sin(ph / 2), cx = px + (bx / bl) * cd, cz = pz + (bz / bl) * cd, q = 0.35;
+    const px = n.x + a.dx * da - a.dz * ha, pz = n.z + a.dz * da + a.dx * ha, t = r / tn, bx = a.dx + b.dx, bz = a.dz + b.dz, bl = hyp(bx, bz) || 1, cd = r / Math.sin(ph / 2), cx = px + (bx / bl) * cd, cz = pz + (bz / bl) * cd, q = 0.35;
     // arc around C from the tangent point on a to the one on b; the polygon reaches a little into both carriageways
     const ring = [px - (bx / bl) * q, pz - (bz / bl) * q, px + a.dx * t + a.dz * q, pz + a.dz * t - a.dx * q], a0 = Math.atan2(-a.dx, a.dz), sweep = Math.PI - ph, ns = Math.max(2, Math.ceil(sweep / 0.3));
     for (let j = 0; j <= ns; j++) { const w = a0 - (sweep * j) / ns; ring.push(cx + Math.cos(w) * r, cz + Math.sin(w) * r); }

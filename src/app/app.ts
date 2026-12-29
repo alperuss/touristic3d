@@ -15,25 +15,24 @@ import { ShapeBuilder } from '../geo/shapes';
 import { latestRelease } from '../geo/tiles';
 import { TransitWorld } from '../geo/transit';
 import { makeSource, type SourceDef } from '../geo/worker';
-import { Router, type Itinerary, type RouteEnd } from '../routing/router';
-import { walkView } from '../routing/view';
+import type { RouteEnd } from '../routing/router';
 import type { AppActions, AppMode, CreateUi, Endpoint, LonLat, Playback, UiHandle } from '../ui/api';
 import type { FrameInfo } from '../world/layer';
 import { Scenery, buildLayers } from '../world/scenery';
 import { World } from '../world/world';
 import { loadUnderground } from './actors';
+import { Planner } from './planner';
 import { Engine } from './engine';
 import { Plates, Ribbons, type Plate } from './overlay';
 import { JourneyPlayer } from './player';
 
 export interface AppOptions { root: HTMLElement; canvas: HTMLCanvasElement; createUi: CreateUi; base: string /* folder with world/ */; source?: SourceDef; start?: { lon: number; lat: number; country?: string; name?: string } }
-interface AreaState { area: AreaDef; frame: Frame; style: StyleProfile; left: boolean; world: World; nets: Nets; shapes: ShapeBuilder; scenery: Scenery; transit: TransitData; sights: Place[]; refined: Set<number>; city: City | null; reach: number }
-interface Found { option: RouteOption; itinerary: Itinerary; from: RouteEnd; to: RouteEnd; ready: boolean }
+interface AreaState { area: AreaDef; frame: Frame; style: StyleProfile; left: boolean; world: World; nets: Nets; plan: Planner; scenery: Scenery; transit: TransitData; sights: Place[]; city: City | null; reach: number }
 const REACH = 14000; // metres around the centre that belong to an area
 
 export class App {
   readonly engine: Engine; readonly rig: CameraRig; readonly audio = new CityAudio(); ui!: UiHandle; private st: AreaState | null = null; private places: PlacesWorld; private transitW: TransitWorld; private source: SourceDef | null; private mode: AppMode = 'landing';
-  private ribbons = new Ribbons(); private plates = new Plates(); private found = new Map<string, Found>(); private player: JourneyPlayer | null = null; private route: RouteOption | null = null; private picker: ((e: Endpoint | null) => void) | null = null; private camMode: CameraMode = 'tps'; private token = 0; private wasStreaming = false; private keys = new Set<string>(); private hour = 10; private platesT = 0; private subject: RigSubject | null = null; private ends: { from?: RouteEnd; to?: RouteEnd } = {}; private lang: Lang = 'en'; private sceneKey = '';
+  private ribbons = new Ribbons(); private plates = new Plates(); private player: JourneyPlayer | null = null; private route: RouteOption | null = null; private picker: ((e: Endpoint | null) => void) | null = null; private camMode: CameraMode = 'tps'; private token = 0; private wasStreaming = false; private keys = new Set<string>(); private hour = 10; private platesT = 0; private subject: RigSubject | null = null; private ends: { from?: RouteEnd; to?: RouteEnd } = {}; private lang: Lang = 'en'; private sceneKey = '';
 
   constructor(private o: AppOptions) {
     this.source = o.source ?? null; this.places = new PlacesWorld(o.base + 'world'); this.transitW = new TransitWorld(o.base + 'world/transit/');
@@ -55,18 +54,18 @@ export class App {
     const y0 = await this.baseline(def, lon, lat); if (id !== this.token) return; const area = makeArea(lon, lat, y0, cc, name || city?.name || ''), frame = new Frame(area), style = styleFor(cc, lat), left = driveLeft(cc);
     this.leave(); this.engine.relocate(lat, lon); const nets = new Nets(frame), scenery = new Scenery({ style, left, quality: this.engine.quality, area, frame, source: def, nets }), layers = buildLayers(style, left, area, this.engine.quality);
     const world = new World(area, def, layers, { add: (b: BlockData) => scenery.addBlock(b), remove: (k) => scenery.removeBlock(k), nets: (n) => nets.add(n) }, this.engine.quality);
-    const st: AreaState = { area, frame, style, left, world, nets, shapes: null as never, scenery, transit: { stops: [], lines: [] }, sights: [], refined: new Set(), city, reach: REACH }; this.engine.scene.add(world.group, scenery.object); this.st = st; scenery.attach(world);
+    const st: AreaState = { area, frame, style, left, world, nets, plan: null as never, scenery, transit: { stops: [], lines: [] }, sights: [], city, reach: REACH }; this.engine.scene.add(world.group, scenery.object); this.st = st; scenery.attach(world);
     const box = { x0: -REACH, z0: -REACH, x1: REACH, z1: REACH }, first = world.blocksAround(0, 0, 420); say(0.06, 'data'); this.rig.flyTo(0, 0, 760, { yaw: 0.35, pitch: 0.6, instant: true }); this.rig.setMode('free');
     const data = Promise.all([this.transitW.load(area, frame, box).catch((e: unknown) => { console.warn('transit', e); return { stops: [], lines: [] } as TransitData; }), this.places.near(lon, lat, REACH / 1000).catch(() => [] as Place[])]);
     await world.needBlocks(first, (n, all) => say(0.08 + (0.62 * n) / Math.max(1, all), n ? 'world' : 'data')); if (id !== this.token) return; if (!first.some((k) => world.has(k))) throw new Error('no map data');
-    say(0.74, 'transit'); const [transit, sights] = await data; if (id !== this.token) return; st.transit = transit; for (const p of sights) { p.x = frame.x(p.lon); p.z = frame.z(p.lat); } st.sights = sights; st.shapes = new ShapeBuilder(nets, world.terrain, area); this.refineLoaded();
+    say(0.74, 'transit'); const [transit, sights] = await data; if (id !== this.token) return; st.transit = transit; for (const p of sights) { p.x = frame.x(p.lon); p.z = frame.z(p.lat); } st.sights = sights; st.plan = new Planner({ frame, nets, transit, shapes: new ShapeBuilder(nets, world.terrain, area), needNets: (p, f) => world.needNets(p, f) }); st.plan.refine();
     scenery.setTransit(transit); scenery.setSights(sights); say(0.84, 'finish'); this.mode = 'explore'; const t0 = performance.now(); while (id === this.token && performance.now() - t0 < 9000) { await new Promise((r) => setTimeout(r, 120)); const m = world.missing; say(0.84 + 0.15 * clamp(1 - m / 120, 0, 1), 'finish'); if (!m && performance.now() - t0 > 500) break; } if (id !== this.token) return;
-    this.found.clear(); this.ui.area({ city, country: cc, lon, lat, sights, hasTransit: transit.lines.length > 0 }); this.rig.flyTo(0, 0, 620, { yaw: -0.25, pitch: 0.52 }); this.refreshPlates(); this.booted = true;
+    this.ui.area({ city, country: cc, lon, lat, sights, hasTransit: transit.lines.length > 0 }); this.rig.flyTo(0, 0, 620, { yaw: -0.25, pitch: 0.52 }); this.refreshPlates(); this.booted = true;
   }
   /** the sea stays at 0; inland areas are lowered so that fog and shadows work with small numbers */
   private async baseline(def: SourceDef, lon: number, lat: number): Promise<number> { try { const z = 11, d = await demTile(makeSource(def), z, Math.floor(tileX(lon, z)), Math.floor(tileY(lat, z))); if (!d) return 0; let m = Infinity; for (let i = 0; i < d.length; i += 7) if (d[i] > -100 && d[i] < m) m = d[i]; return m > 25 ? Math.floor(m) : 0; } catch { return 0; } }
   private leave() { this.stopJourney(); const s = this.st; if (!s) return; s.world.dispose(); s.scenery.dispose(); this.engine.scene.remove(s.world.group, s.scenery.object); this.ribbons.clear(); this.plates.clear(); this.st = null; }
-  private refineLoaded() { const s = this.st; if (!s?.shapes) return; s.transit.stops.forEach((q, i) => { if (s.refined.has(i) || !s.world.terrain.has(q.x, q.z) && !s.nets.has(s.frame.blockAt(q.x, q.z)) || !q.lines.length) return; s.refined.add(i); const l = s.transit.lines.find((x) => x.id === q.lines[0]), p = l?.patterns.find((x) => x.stops.includes(i)); if (p) try { s.shapes.refineStop(q, p); } catch (e) { console.warn('stop', q.name, e); } }); }
+  private refineLoaded() { this.st?.plan?.refine(40); }
 
   // --- interface actions -------------------------------------------------------------------
   private actions(): AppActions {
@@ -96,10 +95,8 @@ export class App {
   }
 
   // --- routes ------------------------------------------------------------------------------
-  private router(): Router { const s = this.st!; return new Router({ walk: walkView(s.nets), transit: s.transit, nearest: (x, z, m) => s.nets.nearestWalk(x, z, m)?.node ?? -1, drive: (a, b) => s.nets.routeDrive([a.x, a.y, a.z], [b.x, b.y, b.z]) }); }
   private async search(from: RouteEnd, to: RouteEnd): Promise<RouteOption[]> {
-    const s = this.st!, d = Math.hypot(from.x - to.x, from.z - to.z), pts = [{ x: from.x, z: from.z, r: 900 }, { x: to.x, z: to.z, r: 900 }]; if (d < 4500) for (let t = 0.2; t < 0.85; t += 0.2) pts.push({ x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t, r: 350 }); this.ends = { from, to };
-    await s.world.needNets(pts); if (this.st !== s) return []; this.refineLoaded(); const list = this.router().options(from, to); this.found.clear(); for (const { option, itinerary } of list) this.found.set(option.id, { option, itinerary, from, to, ready: false }); this.mode = 'routes'; this.refreshPlates(); return list.map((l) => l.option);
+    const s = this.st!; this.ends = { from, to }; const list = await s.plan.search(from, to); if (this.st !== s) return []; this.mode = 'routes'; this.refreshPlates(); return list;
   }
   private legLines(r: RouteOption, live = false) {
     const s = this.st!; return r.legs.map((l) => {
@@ -112,19 +109,11 @@ export class App {
     this.route = r; if (!this.st || !r) { this.ribbons.clear(); this.refreshPlates(); return; } const lines = this.legLines(r); this.ribbons.set(lines, 2.5); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const l of lines) for (let i = 0; i < l.pts.length; i += 3) { x0 = Math.min(x0, l.pts[i]); x1 = Math.max(x1, l.pts[i]); z0 = Math.min(z0, l.pts[i + 2]); z1 = Math.max(z1, l.pts[i + 2]); }
     if (x1 > x0) { this.rig.setMode('free'); const asp = this.engine.camera.aspect; this.rig.flyTo((x0 + x1) / 2, (z0 + z1) / 2, clamp(Math.max((x1 - x0) / Math.min(asp, 1.4), z1 - z0) * 1.55 + 160, 260, 7000), { yaw: 0, pitch: 0.95 }); } this.refreshPlates();
   }
-  /** streets and vehicle paths along the whole route, then the final legs */
-  private async prepare(r: RouteOption, progress: (f: number) => void): Promise<Found | null> {
-    const s = this.st!, f = this.found.get(r.id); if (!f) return null; if (f.ready) return f; const pts: { x: number; z: number; r: number }[] = [];
-    for (const l of r.legs) { if (l.kind === 'walk') { const p = l.path ?? []; for (let i = 0; i < p.length; i += 30) pts.push({ x: p[i], z: p[i + 2], r: 150 }); } else if (l.mode === 'taxi') { const n = Math.ceil(Math.hypot(f.from.x - f.to.x, f.from.z - f.to.z) / 700); for (let i = 0; i <= n; i++) pts.push({ x: f.from.x + ((f.to.x - f.from.x) * i) / n, z: f.from.z + ((f.to.z - f.from.z) * i) / n, r: 650 }); } else { const p = s.transit.lines.find((x) => x.id === l.line)!.patterns.find((x) => x.id === l.pattern)!, q = p.stops.slice(l.fromIdx!, l.toIdx! + 1).map((i) => s.transit.stops[i]); q.forEach((a, i) => { const b = q[i + 1]; const n = b ? Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 600)) : 1; for (let k = 0; k < n; k++) pts.push({ x: b ? a.x + ((b.x - a.x) * k) / n : a.x, z: b ? a.z + ((b.z - a.z) * k) / n : a.z, r: 260 }); }); } }
-    await s.world.needNets(pts, (n, all) => progress(all ? n / all : 1)); if (this.st !== s) return null; this.refineLoaded();
-    for (const l of r.legs) if (l.kind === 'ride' && l.line) { const line = s.transit.lines.find((x) => x.id === l.line)!, p = line.patterns.find((x) => x.id === l.pattern)!; try { s.shapes.build(line, p, s.transit.stops, l.fromIdx!, l.toIdx!); } catch (e) { console.warn('shape', line.ref, e); } }
-    const again = this.router().realize(f.itinerary, f.from, f.to); if (again) { again.id = r.id; again.tags = r.tags; f.option = again; } f.ready = true; return f;
-  }
 
   // --- journey ------------------------------------------------------------------------------
   private async begin(r: RouteOption, leg: number) {
     const s = this.st; if (!s) return; const id = ++this.token; void this.audio.start(); this.stopJourney(); this.mode = 'journey'; this.ui.streaming(true); try {
-      const f = await this.prepare(r, () => {}); if (id !== this.token || !f) return; const place = s.sights.find((p) => p.id === f.to.place), h = place ? s.world.terrain.at(place.x, place.z) + clamp((place.height ?? 24) * 0.55, 6, 90) : 0, target: Vec3 | undefined = place ? [place.x, h, place.z] : undefined; if (f.option.legs.some((l) => l.kind === 'ride' && ((l.from.stop !== undefined && s.transit.stops[l.from.stop].underground) || (l.to.stop !== undefined && s.transit.stops[l.to.stop].underground)))) await loadUnderground();
+      const f = await s.plan.prepare(r); if (id !== this.token) return; if (!f) throw new Error('no drivable way'); const place = s.sights.find((p) => p.id === f.to.place), h = place ? s.world.terrain.at(place.x, place.z) + clamp((place.height ?? 24) * 0.55, 6, 90) : 0, target: Vec3 | undefined = place ? [place.x, h, place.z] : undefined; if (f.option.legs.some((l) => l.kind === 'ride' && ((l.from.stop !== undefined && s.transit.stops[l.from.stop].underground) || (l.to.stop !== undefined && s.transit.stops[l.to.stop].underground)))) await loadUnderground();
       const p = new JourneyPlayer(f.option, { scene: this.engine.scene, transit: s.transit, style: s.style, driveLeft: s.left, ground: (x, z) => s.world.terrain.at(x, z), target, onEvent: (e) => this.audio.event(e), onEnd: () => this.ui.finished(f.option) }, leg);
       const a = p.frame.avatar; await Promise.all([p.prepare(), s.world.needBlocks(s.world.blocksAround(a.x, a.z, 260))]); if (id !== this.token) { p.dispose(); return; } this.player = p; this.route = f.option; this.ribbons.set(this.legLines(f.option, true), 0.35); this.rig.setMode(this.camMode); this.rig.cut(2.2); this.refreshPlates(); p.play();
     } catch (e) { console.error(e); this.ui.hint('error' as never); this.exit(); } finally { this.ui.streaming(false); }
@@ -173,6 +162,6 @@ export class App {
   /** what the trip will need in the next moments gets loaded first */
   private lead = 0; private ahead(p: JourneyPlayer) { if ((this.lead -= 1) > 0) return; this.lead = 20; const list = []; let t = p.t; for (let k = 1; k <= 9 && t < p.timeline.duration; k++) { t += Math.max(4, p.timeline.pace(t) * 5 * Math.max(1, p.speed)); const f = p.timeline.sample(t), ug = f.underground; list.push({ x: f.avatar.x, z: f.avatar.z, r: ug ? 60 : 420, w: 0.4 + k * 0.35 }); } this.st!.world.setFocus(list); }
   /** test hook */
-  get debug() { return { st: this.st, player: this.player, found: this.found, search: (a: Endpoint, b: Endpoint) => this.actions().search(a, b), begin: (r: RouteOption, l = 0) => this.begin(r, l), info: this.engine.renderer.info }; }
+  get debug() { return { st: this.st, player: this.player, search: (a: Endpoint, b: Endpoint) => this.actions().search(a, b), begin: (r: RouteOption, l = 0) => this.begin(r, l), info: this.engine.renderer.info }; }
 }
 const norm = (s: string) => s.replace(/[İIı]/g, 'i').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');

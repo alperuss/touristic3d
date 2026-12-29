@@ -17,10 +17,11 @@ export interface RailBlock extends RailNet { water?: WaterMask }
 
 export function buildRail(ctx: BlockContext, decks: DeckLike | null): RailBlock {
   const P = new PartBuilder(ctx.rect), H = new Heights(ctx, decks), use = ctx.edges.filter((e) => e.kind === 'rail' || e.kind === 'water'), rail = use.filter((e) => e.kind === 'rail'), down = rail.filter(railUnder);
-  // shallow cover for trams, deep tubes for the rest; the slope limit makes the ramps
-  const tram = down.filter((e) => e.cls === 'tram'), deep = down.filter((e) => e.cls !== 'tram'), water = down.length ? new WaterTest(ctx) : null, prof = new Map([
+  // shallow cover for trams and cable railways, deep tubes for the rest; the slope limit makes the ramps
+  const tram = down.filter((e) => e.cls === 'tram'), cable = down.filter((e) => e.cls === 'funicular'), deep = down.filter((e) => e.cls !== 'tram' && e.cls !== 'funicular'), water = down.length ? new WaterTest(ctx) : null, prof = new Map([
     ...tunnelHeights(tram, rail, H, water, { depth: 7, underWater: 14, slope: 0.06 }),
-    ...tunnelHeights(deep, rail, H, water, { depth: 16, underWater: 30, slope: 0.05, free: (e) => e.cls === 'funicular' }),
+    ...tunnelHeights(deep, rail, H, water, { depth: 16, underWater: 30, slope: 0.05 }),
+    ...tunnelHeights(cable, rail, H, water, { depth: 8, underWater: 14, slope: 0.6, free: () => true }),
   ]);
   const at = new Map<string, number>(), nodeY = new Map<string, number>(), node = (k: string, x: number, z: number, y: number) => { if (!at.has(k)) { at.set(k, P.node(x, y, z)); nodeY.set(k, y); } return at.get(k)!; };
   const key = (e: RoadEdge, k: string) => (e.kind === 'water' ? 'w' : 'r') + k;

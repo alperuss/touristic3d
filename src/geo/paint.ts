@@ -4,7 +4,7 @@ import { headingOf } from '../core/math';
 import { yellowCentre } from '../core/region';
 import type { BlockContext } from './context';
 import type { Streets } from './ground';
-import { arc } from './polyops';
+import { arc, hyp } from './polyops';
 import { SegGrid } from './roads';
 import { Looks, Paving, rankOf, type Chain, type Node } from './streets';
 import type { Feat } from './tiles';
@@ -17,8 +17,8 @@ interface Hit { c: Chain; s: number; x: number; z: number; dx: number; dz: numbe
 export function offsetLine(c: Chain, s0: number, s1: number, o: number | ((s: number) => number)): number[] {
   const p = c.pts, n = p.length / 2, out: number[] = [], f = typeof o === 'number' ? () => o : o;
   const at = (s: number, i: number, x: number, z: number) => { // i = segment ending at vertex i
-    const ax = p[i * 2] - p[i * 2 - 2], az = p[i * 2 + 1] - p[i * 2 - 1], la = Math.hypot(ax, az) || 1; let nx = az / la, nz = -ax / la;
-    if (i < n - 1 && Math.abs(c.cum[i] - s) < 1e-6) { const bx = p[i * 2 + 2] - p[i * 2], bz = p[i * 2 + 3] - p[i * 2 + 1], lb = Math.hypot(bx, bz) || 1, mx = bz / lb, mz = -bx / lb, k = 1 / Math.max(0.4, 1 + nx * mx + nz * mz); nx = (nx + mx) * k; nz = (nz + mz) * k; }
+    const ax = p[i * 2] - p[i * 2 - 2], az = p[i * 2 + 1] - p[i * 2 - 1], la = hyp(ax, az) || 1; let nx = az / la, nz = -ax / la;
+    if (i < n - 1 && Math.abs(c.cum[i] - s) < 1e-6) { const bx = p[i * 2 + 2] - p[i * 2], bz = p[i * 2 + 3] - p[i * 2 + 1], lb = hyp(bx, bz) || 1, mx = bz / lb, mz = -bx / lb, k = 1 / Math.max(0.4, 1 + nx * mx + nz * mz); nx = (nx + mx) * k; nz = (nz + mz) * k; }
     out.push(x + nx * f(s), z + nz * f(s));
   };
   s0 = Math.max(0, s0); s1 = Math.min(c.len, s1); if (s1 - s0 < 0.05) return out;
@@ -33,16 +33,16 @@ export function paintStreets(ctx: BlockContext, st: Streets, kerb: ArrayLike<num
   for (const c of main) for (let i = 1; i < c.cum.length; i++) { g.add(c.pts[i * 2 - 2], c.pts[i * 2 - 1], c.pts[i * 2], c.pts[i * 2 + 1], at.length); at.push([c, i]); }
   const near = (x: number, z: number, R: number): { c: Chain; s: number; d: number; side: number } | null => {
     let b: { c: Chain; s: number; d: number; side: number } | null = null, bd = R;
-    for (const id of g.query(x - R, z - R, x + R, z + R)) { const k = id * 4, ax = g.s[k], az = g.s[k + 1], ex = g.s[k + 2] - ax, ez = g.s[k + 3] - az, l2 = ex * ex + ez * ez || 1e-9, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / l2)), d = Math.hypot(ax + ex * t - x, az + ez * t - z); if (d < bd) { bd = d; const [c, i] = at[g.owner[id]]; b = { c, s: c.cum[i - 1] + t * Math.sqrt(l2), d, side: (x - ax) * ez - (z - az) * ex > 0 ? 1 : -1 }; } }
+    for (const id of g.query(x - R, z - R, x + R, z + R)) { const k = id * 4, ax = g.s[k], az = g.s[k + 1], ex = g.s[k + 2] - ax, ez = g.s[k + 3] - az, l2 = ex * ex + ez * ez || 1e-9, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / l2)), d = hyp(ax + ex * t - x, az + ez * t - z); if (d < bd) { bd = d; const [c, i] = at[g.owner[id]]; b = { c, s: c.cum[i - 1] + t * Math.sqrt(l2), d, side: (x - ax) * ez - (z - az) * ex > 0 ? 1 : -1 }; } }
     return b;
   };
   // --- signals ---------------------------------------------------------------------------
   const lights = ctx.infra.filter((f) => f.cls === 'traffic_signals' && f.type === 1 && f.tags.highway !== 'traffic_sign'), marked = ctx.infra.filter((f) => f.cls === 'crossing' && f.type === 1), bucket = new Map<number, Feat[]>(), key = (x: number, z: number) => Math.floor(x / 8) * 65536 + Math.floor(z / 8);
   for (const f of marked) { const k = key(f.parts[0][0], f.parts[0][1]), l = bucket.get(k); if (l) l.push(f); else bucket.set(k, [f]); }
-  const info = (x: number, z: number, R: number): Feat | null => { let b: Feat | null = null, bd = R; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const f of bucket.get(key(x + i * 8, z + j * 8)) ?? []) { const d = Math.hypot(f.parts[0][0] - x, f.parts[0][1] - z); if (d < bd) { bd = d; b = f; } } return b; };
+  const info = (x: number, z: number, R: number): Feat | null => { let b: Feat | null = null, bd = R; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const f of bucket.get(key(x + i * 8, z + j * 8)) ?? []) { const d = hyp(f.parts[0][0] - x, f.parts[0][1] - z); if (d < bd) { bd = d; b = f; } } return b; };
   const isSignal = (f: Feat) => f.tags.crossing === 'traffic_signals' || f.tags['crossing:signals'] === 'yes', noPaint = (f: Feat) => f.tags.crossing === 'unmarked' || f.tags.crossing === 'no' || f.tags.crossing === 'informal' || f.tags['crossing:markings'] === 'no', painted = (f: Feat | null) => !!f && (f.tags.crossing === 'marked' || f.tags.crossing === 'zebra' || f.tags.crossing_ref === 'zebra' || (!!f.tags['crossing:markings'] && f.tags['crossing:markings'] !== 'no'));
   const nodeAt = new Map<number, Node[]>(), nk = (x: number, z: number) => Math.floor(x / 30) * 65536 + Math.floor(z / 30); for (const n of st.nodes.values()) if (n.arms.filter((a) => !a.c.minor).length > 2) { const k = nk(n.x, n.z), l = nodeAt.get(k); if (l) l.push(n); else nodeAt.set(k, [n]); }
-  const flag = (x: number, z: number, R: number) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const n of nodeAt.get(nk(x + i * 30, z + j * 30)) ?? []) if (Math.hypot(n.x - x, n.z - z) < R) n.signal = true; };
+  const flag = (x: number, z: number, R: number) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const n of nodeAt.get(nk(x + i * 30, z + j * 30)) ?? []) if (hyp(n.x - x, n.z - z) < R) n.signal = true; };
   for (const f of lights) flag(f.parts[0][0], f.parts[0][1], 24); for (const f of marked) if (isSignal(f)) flag(f.parts[0][0], f.parts[0][1], 20);
 
   // --- crossings -------------------------------------------------------------------------
@@ -58,9 +58,9 @@ export function paintStreets(ctx: BlockContext, st: Streets, kerb: ArrayLike<num
   for (const p of st.paths) {
     if (p.runs[0].e.sub !== 'crosswalk') continue;
     for (let i = 1; i < p.cum.length; i++) {
-      const ax = p.pts[i * 2 - 2], az = p.pts[i * 2 - 1], dx = p.pts[i * 2] - ax, dz = p.pts[i * 2 + 1] - az, l = Math.hypot(dx, dz); if (l < 0.3) continue; const ux = dx / l, uz = dz / l, e = 0.6;
+      const ax = p.pts[i * 2 - 2], az = p.pts[i * 2 - 1], dx = p.pts[i * 2] - ax, dz = p.pts[i * 2 + 1] - az, l = hyp(dx, dz); if (l < 0.3) continue; const ux = dx / l, uz = dz / l, e = 0.6;
       for (const id of g.query(Math.min(ax, ax + dx) - e, Math.min(az, az + dz) - e, Math.max(ax, ax + dx) + e, Math.max(az, az + dz) + e).slice()) {
-        const k = id * 4, vx = g.s[k + 2] - g.s[k], vz = g.s[k + 3] - g.s[k + 1], det = vx * uz - vz * ux, m = Math.hypot(vx, vz); if (Math.abs(det) < 0.25 * m) continue; const px = g.s[k] - ax, pz = g.s[k + 1] - az, t = (vx * pz - vz * px) / det, u = (ux * pz - uz * px) / det; if (t < -e || t > l + e || u < -0.05 || u > 1.05) continue;
+        const k = id * 4, vx = g.s[k + 2] - g.s[k], vz = g.s[k + 3] - g.s[k + 1], det = vx * uz - vz * ux, m = hyp(vx, vz); if (Math.abs(det) < 0.25 * m) continue; const px = g.s[k] - ax, pz = g.s[k + 1] - az, t = (vx * pz - vz * px) / det, u = (ux * pz - uz * px) / det; if (t < -e || t > l + e || u < -0.05 || u > 1.05) continue;
         const [c, j] = at[g.owner[id]], s = Math.min(c.len, Math.max(0, c.cum[j - 1] + u * m)), f = info(ax + ux * t, az + uz * t, 4); if (f && noPaint(f)) continue; if (c.paving === Paving.Cobble && !painted(f) && !(f && isSignal(f))) continue;
         add(c, s, ux, uz, f && isSignal(f) ? 1 : 0);
       }
@@ -69,12 +69,12 @@ export function paintStreets(ctx: BlockContext, st: Streets, kerb: ArrayLike<num
   for (const f of marked) {
     if (noPaint(f)) continue; const [x, z] = f.parts[0], q = near(x, z, 2.6); if (!q || (q.c.paving === Paving.Cobble && !painted(f) && !isSignal(f))) continue; const sig = isSignal(f);
     // stop position of a light shared by several mapped nodes: one zebra is enough
-    let i = 1; while (i < q.c.cum.length - 1 && q.c.cum[i] < q.s) i++; const tx = q.c.pts[i * 2] - q.c.pts[i * 2 - 2], tz = q.c.pts[i * 2 + 1] - q.c.pts[i * 2 - 1], l = Math.hypot(tx, tz) || 1; add(q.c, q.s, -tz / l, tx / l, sig ? 1 : 0);
+    let i = 1; while (i < q.c.cum.length - 1 && q.c.cum[i] < q.s) i++; const tx = q.c.pts[i * 2] - q.c.pts[i * 2 - 2], tz = q.c.pts[i * 2 + 1] - q.c.pts[i * 2 - 1], l = hyp(tx, tz) || 1; add(q.c, q.s, -tz / l, tx / l, sig ? 1 : 0);
   }
   // big junctions in towns that have none in the data
   for (const n of st.nodes.values()) {
     const A = n.arms.filter((a) => !a.c.minor); if (A.length < 3) continue; const top = Math.max(...A.map((a) => rankOf(a.c))); if (top > 4 || (!n.signal && (top < 3 || A.filter((a) => rankOf(a.c) >= 2).length < 3))) continue;
-    if (marked.length && [...by.values()].some((l) => l.some((h) => !h.soft && Math.hypot(h.x - n.x, h.z - n.z) < 40)) || marked.some((f) => Math.hypot(f.parts[0][0] - n.x, f.parts[0][1] - n.z) < 40)) continue;
+    if (marked.length && [...by.values()].some((l) => l.some((h) => !h.soft && hyp(h.x - n.x, h.z - n.z) < 40)) || marked.some((f) => hyp(f.parts[0][0] - n.x, f.parts[0][1] - n.z) < 40)) continue;
     for (const a of A) { const c = a.c, r = a.end ? c.runs[c.runs.length - 1] : c.runs[0], d = c.set[a.end] + width(c) / 2 + 1.4; if (r.l < 0.5 || r.r < 0.5 || c.paving !== Paving.Asphalt || c.len < d + 14 || rankOf(c) > 4) continue; add(c, a.end ? c.len - d : d, -a.dz, a.dx, n.signal ? 1 : 0, true); }
   }
   for (const l of by.values()) for (const h of l) if (h.x >= R.x0 && h.x < R.x1 && h.z >= R.z0 && h.z < R.z1) out.crossings.push({ x: h.x, z: h.z, heading: headingOf(h.dx, h.dz), length: Math.max(1.5, h.len - 0.1), width: h.w, kind: h.kind });
@@ -87,7 +87,7 @@ export function paintStreets(ctx: BlockContext, st: Streets, kerb: ArrayLike<num
     const rank = rankOf(c), e = c.runs[0].e, dir = e.oneway * (c.runs[0].rev ? -1 : 1), hits = (by.get(c) ?? []).sort((a, b) => a.s - b.s), no: [number, number][] = [];
     const line = (kind: Mark, s0: number, s1: number, o: number | ((s: number) => number)) => { const p = offsetLine(c, s0, s1, o); if (p.length >= 4) out.marks.push({ kind, p }); };
     // stop lines: before the crossing at a light, or before the junction itself
-    const stop = (s: number, fwd: boolean) => { if (s < 1 || s > c.len - 1) return; const hw = hwAt(c, s) - 0.3, near = fwd !== left ? -1 : 1, a = dir ? -hw : near < 0 ? -hw : 0.12, b = dir ? hw : near < 0 ? -0.12 : hw; const [x, z] = arc(c.cum, c.pts, s), [x2, z2] = arc(c.cum, c.pts, Math.min(c.len, s + 0.5)), [x1, z1] = arc(c.cum, c.pts, Math.max(0, s - 0.5)), l = Math.hypot(x2 - x1, z2 - z1) || 1, nx = (z2 - z1) / l, nz = -(x2 - x1) / l; out.marks.push({ kind: Mark.StopLine, p: [x + nx * a, z + nz * a, x + nx * b, z + nz * b] }); };
+    const stop = (s: number, fwd: boolean) => { if (s < 1 || s > c.len - 1) return; const hw = hwAt(c, s) - 0.3, near = fwd !== left ? -1 : 1, a = dir ? -hw : near < 0 ? -hw : 0.12, b = dir ? hw : near < 0 ? -0.12 : hw; const [x, z] = arc(c.cum, c.pts, s), [x2, z2] = arc(c.cum, c.pts, Math.min(c.len, s + 0.5)), [x1, z1] = arc(c.cum, c.pts, Math.max(0, s - 0.5)), l = hyp(x2 - x1, z2 - z1) || 1, nx = (z2 - z1) / l, nz = -(x2 - x1) / l; out.marks.push({ kind: Mark.StopLine, p: [x + nx * a, z + nz * a, x + nx * b, z + nz * b] }); };
     const end: [number, number] = [c.paint[0] > 0.5 ? c.paint[0] + 0.6 : 0, c.len - (c.paint[1] > 0.5 ? c.paint[1] + 0.6 : 0)];
     for (const k of [0, 1] as const) {
       if (!c.ends[k].signal || c.set[k] < 0.5) continue; const fromEnd = (s: number) => (k ? c.len - s : s), h = hits.filter((q) => fromEnd(q.s) < c.set[k] + 14).sort((a, b) => fromEnd(b.s) - fromEnd(a.s))[0], d = h ? fromEnd(h.s) + h.w / 2 + 1.1 : c.set[k] + 1; if (d > c.len * 0.6 || d > c.set[k] + 20) continue;

@@ -9,6 +9,8 @@ import { area2 } from './tiles';
 
 export type Ring = number[];
 export const UNIT = 100; // per metre
+/** length of a flat vector; the built-in Math.hypot is ten times slower and allocates */
+export const hyp = (x: number, z: number) => Math.sqrt(x * x + z * z);
 
 /** metres <-> integer units around an origin, so that a block stays far inside the exact range */
 export class Scale {
@@ -55,13 +57,13 @@ export function valueAt(p: Profile, s: number): number {
 export function arc(cum: ArrayLike<number>, p: ArrayLike<number>, s: number): [number, number] {
   let i = 1; const n = p.length / 2; while (i < n - 1 && cum[i] < s) i++; const a = cum[i - 1], t = Math.min(1, Math.max(0, (s - a) / (cum[i] - a || 1e-9))); return [p[i * 2 - 2] + (p[i * 2] - p[i * 2 - 2]) * t, p[i * 2 - 1] + (p[i * 2 + 1] - p[i * 2 - 1]) * t];
 }
-export function lengths(p: ArrayLike<number>): Float64Array { const n = p.length / 2, c = new Float64Array(n); for (let i = 1; i < n; i++) c[i] = c[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]); return c; }
+export function lengths(p: ArrayLike<number>): Float64Array { const n = p.length / 2, c = new Float64Array(n); for (let i = 1; i < n; i++) c[i] = c[i - 1] + hyp(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]); return c; }
 
 /** Replaces corners by short curves where the line bends 8..40 degrees, so kerbs and paint do not look like a polygon. */
 export function soften(p: number[], cut = 4): number[] {
   const n = p.length / 2; if (n < 3) return p; const o = [p[0], p[1]];
   for (let i = 1; i < n - 1; i++) {
-    const x = p[i * 2], z = p[i * 2 + 1], ax = x - p[i * 2 - 2], az = z - p[i * 2 - 1], bx = p[i * 2 + 2] - x, bz = p[i * 2 + 3] - z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz), th = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)), d = Math.min(cut, la * 0.42, lb * 0.42);
+    const x = p[i * 2], z = p[i * 2 + 1], ax = x - p[i * 2 - 2], az = z - p[i * 2 - 1], bx = p[i * 2 + 2] - x, bz = p[i * 2 + 3] - z, la = hyp(ax, az), lb = hyp(bx, bz), th = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)), d = Math.min(cut, la * 0.42, lb * 0.42);
     if (th < 0.12 || th > 0.72 || d < 0.8) { o.push(x, z); continue; }
     const px = x - (ax / la) * d, pz = z - (az / la) * d, qx = x + (bx / lb) * d, qz = z + (bz / lb) * d, k = th > 0.35 ? 3 : 2;
     for (let j = 0; j <= k; j++) { const t = j / k, u = 1 - t; o.push(u * u * px + 2 * u * t * x + t * t * qx, u * u * pz + 2 * u * t * z + t * t * qz); }
@@ -87,12 +89,12 @@ export function strip(p: ArrayLike<number>, cum: ArrayLike<number>, hi: Profile,
   const breaks = (q: Profile, s: number, i: number) => { for (let k = Math.max(0, i - 2); k < q.length && q[k] <= s + 5e-3; k += 2) if (q[k] >= s - 5e-3) { const a = k ? (q[k + 1] - q[k - 1]) / (q[k] - q[k - 2] || 1e-9) : 0, b = k < q.length - 2 ? (q[k + 3] - q[k + 1]) / (q[k + 2] - q[k] || 1e-9) : 0; if (Math.abs(a - b) > 1e-6) return true; } return false; };
   for (const s of st) {
     while (seg < n - 1 && cum[seg] < s - 5e-3) seg++; while (ih < hi.length - 2 && hi[ih] < s) ih += 2; while (il < lo.length - 2 && lo[il] < s) il += 2;
-    const h = val(hi, s, ih), l = val(lo, s, il), j = seg * 2, dx = p[j] - p[j - 2], dz = p[j + 1] - p[j - 1], len = Math.hypot(dx, dz) || 1e-9, nx = dz / len, nz = -dx / len, corner = seg < n - 1 && Math.abs(cum[seg] - s) <= 5e-3;
+    const h = val(hi, s, ih), l = val(lo, s, il), j = seg * 2, dx = p[j] - p[j - 2], dz = p[j + 1] - p[j - 1], len = hyp(dx, dz) || 1e-9, nx = dz / len, nz = -dx / len, corner = seg < n - 1 && Math.abs(cum[seg] - s) <= 5e-3;
     if (!corner) { // on a straight piece only the side that changes its offset needs a point
       const t = (s - cum[seg - 1]) / (cum[seg] - cum[seg - 1] || 1e-9), x = p[j - 2] + dx * t, z = p[j - 1] + dz * t, end = s < 5e-3 || s > L - 5e-3 || !up.length;
       if (end || breaks(hi, s, ih)) up.push(x + nx * h, z + nz * h); if (end || breaks(lo, s, il)) dn.push(x + nx * l, z + nz * l); continue;
     }
-    const x = p[j], z = p[j + 1], ex = p[j + 2] - x, ez = p[j + 3] - z, le = Math.hypot(ex, ez) || 1e-9, mx = ez / le, mz = -ex / le, c = nx * mx + nz * mz, turn = nx * mz - nz * mx; // turn > 0: to the right
+    const x = p[j], z = p[j + 1], ex = p[j + 2] - x, ez = p[j + 3] - z, le = hyp(ex, ez) || 1e-9, mx = ez / le, mz = -ex / le, c = nx * mx + nz * mz, turn = nx * mz - nz * mx; // turn > 0: to the right
     const inner = turn > 0 ? Math.max(0, -Math.min(h, l)) : Math.max(0, h, l), th = Math.abs(Math.atan2(turn, c)), reach = inner * Math.tan(th / 2);
     if (th > 0.05 && (th > 2.6 || reach > 0.92 * Math.min(len, le))) {
       up.push(x + nx * h, z + nz * h); dn.push(x + nx * l, z + nz * l); flush();

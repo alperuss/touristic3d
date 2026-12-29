@@ -11,6 +11,7 @@ import type { LodCam } from './treemat';
 export interface Batch {
   n: number; key: Uint16Array /* model */; mat: Float32Array /* 16n */; col: Float32Array /* 3n linear tint */; fx: Float32Array /* 4n, x = range factor */;
   x0: number; z0: number; x1: number; z1: number; kmin: number /* smallest range factor */; owner: THREE.Object3D;
+  hidden?: Uint8Array /* 1 = stands in a clearing */; cleared?: number /* version of the clearings `hidden` was made for */;
 }
 export interface Model { near: THREE.BufferGeometry; mid: THREE.BufferGeometry | null }
 export interface PoolLevels { near: number; mid: number /* metres at quality "high" */; band: number /* width of the cross-fade as a share of the range */ }
@@ -19,6 +20,15 @@ export function toGeometry(g: Geo): THREE.BufferGeometry {
   const b = new THREE.BufferGeometry(), A = (n: string, a: Float32Array, s: number) => b.setAttribute(n, new THREE.BufferAttribute(a, s));
   A('position', g.position, 3); A('normal', g.normal, 3); A('color', g.color, 3); A('uv', g.uv, 2); A('aFx', g.fx, 4);
   b.setIndex(new THREE.BufferAttribute(g.position.length / 3 < 65535 ? new Uint16Array(g.index) : g.index, 1)); b.computeBoundingSphere(); return b;
+}
+
+/** Oriented rectangles kept free of scattered furniture and trees (stops, stairs, platforms): r = metres to the right, f = metres ahead of heading h. */
+export interface Clearing { x: number; z: number; h: number; r0: number; r1: number; f0: number; f1: number }
+export const clearings = { version: 0, list: [] as Clearing[] };
+export function inClearing(q: Clearing, x: number, z: number): boolean { const dx = x - q.x, dz = z - q.z, c = Math.cos(q.h), s = Math.sin(q.h), r = dx * c + dz * s, f = dx * s - dz * c; return r > q.r0 && r < q.r1 && f > q.f0 && f < q.f1; }
+function hide(b: Batch) {
+  b.cleared = clearings.version; b.hidden = undefined; const m = 70, near = clearings.list.filter((q) => q.x > b.x0 - m && q.x < b.x1 + m && q.z > b.z0 - m && q.z < b.z1 + m); if (!near.length) return;
+  for (let i = 0; i < b.n; i++) { const x = b.mat[i * 16 + 12], z = b.mat[i * 16 + 14]; for (const q of near) if (Math.abs(q.x - x) < m && Math.abs(q.z - z) < m && inClearing(q, x, z)) { (b.hidden ??= new Uint8Array(b.n))[i] = 1; break; } }
 }
 
 interface Slot { mesh: THREE.InstancedMesh; fx: THREE.InstancedBufferAttribute; cap: number; n: number }
@@ -42,7 +52,7 @@ export class Pool {
 
   /** @returns true when the instances were redistributed */
   update(cam: THREE.Vector3, scale: number, force = false): boolean {
-    let sig = 0; for (const b of this.batches) sig = (sig * 31 + (b.owner.parent && b.owner.visible ? b.owner.id : 0)) | 0;
+    let sig = clearings.version; for (const b of this.batches) sig = (sig * 31 + (b.owner.parent && b.owner.visible ? b.owner.id : 0)) | 0;
     const L = this.last, moved = Math.hypot(cam.x - L.x, cam.y - L.y, cam.z - L.z), step = 1.2 + Math.max(0, cam.y - 40) * 0.05;
     if (!force && moved < step && L.w === scale && sig === this.sig) return false;
     this.sig = sig; L.set(cam.x, cam.y, cam.z, scale);
@@ -51,8 +61,9 @@ export class Pool {
     for (const b of this.batches) {
       if (!b.owner.parent || !b.owner.visible) continue; if (!this.object.parent) { let top: THREE.Object3D = b.owner.parent; while (top.parent) top = top.parent; top.add(this.object); } // not into the cell group: that one is hidden when culled
       const dx = Math.max(b.x0 - cam.x, 0, cam.x - b.x1), dz = Math.max(b.z0 - cam.z, 0, cam.z - b.z1); if (Math.hypot(dx, dz) * b.kmin > max) continue;
+      if (b.cleared !== clearings.version) hide(b);
       for (let i = 0; i < b.n; i++) {
-        const j = i * 16, d = (Math.hypot(b.mat[j + 12] - cam.x, b.mat[j + 13] - cam.y, b.mat[j + 14] - cam.z) * b.fx[i * 4]) / scale; if (d > mid) continue;
+        if (b.hidden?.[i]) continue; const j = i * 16, d = (Math.hypot(b.mat[j + 12] - cam.x, b.mat[j + 13] - cam.y, b.mat[j + 14] - cam.z) * b.fx[i * 4]) / scale; if (d > mid) continue;
         for (const lod of [0, 1] as const) if (lod ? d > inn : d < near) { const id = b.key[i] * 2 + lod; count.set(id, (count.get(id) ?? 0) + 1); hit.push([b, i, lod]); }
       }
     }

@@ -19,6 +19,8 @@ function fit(c: Ctx, s: string, x: number, y: number, w: number, px: number, wei
   let f = px; c.font = `${weight} ${f}px ${FONT}`; let m = c.measureText(s).width; if (m > w) { f = Math.max(px * 0.62, (px * w) / m); c.font = `${weight} ${f}px ${FONT}`; m = c.measureText(s).width; }
   if (m > w * 1.22) { while (s.length > 3 && c.measureText(s + '…').width > w * 1.22) s = s.slice(0, -1); s = s.trimEnd() + '…'; } c.fillText(s, x, y, w);
 }
+/** a long name in two lines, broken at the blank nearest to the middle */
+function split(s: string): [string, string] | null { let best = -1; for (let i = s.indexOf(' '); i >= 0; i = s.indexOf(' ', i + 1)) if (best < 0 || Math.abs(i - s.length / 2) < Math.abs(best - s.length / 2)) best = i; return best < 0 ? null : [s.slice(0, best), s.slice(best + 1)]; }
 const rr = (c: Ctx, x: number, y: number, w: number, h: number, r: number) => { c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
 /** front view of the vehicle in a square of side s */
 function picto(c: Ctx, mode: Mode, x: number, y: number, s: number, fg: string, bg: string) {
@@ -37,7 +39,7 @@ const plate = (c: Ctx, p: PlateInfo, x: number, y: number, w: number, h: number)
 export function drawSign(c: Ctx, s: SignInfo) {
   const main = css(s.main), fg = luma(s.main) > 0.62 ? INK : WHITE, area = (p: Part, f: (w: number, h: number) => void) => { const [x, y, w, h] = PARTS[p]; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); f(w, h); c.restore(); };
   c.textBaseline = 'middle'; c.lineJoin = 'round'; c.clearRect(0, 0, SIGN_W, SIGN_H); const station = s.mode === 'metro' || s.mode === 'taxi';
-  area(Part.Name, (w, h) => { c.fillStyle = main; c.fillRect(0, 0, w, h); picto(c, s.mode, 12, 12, 72, fg, main); c.fillStyle = fg; c.globalAlpha = 0.45; c.fillRect(97, 16, 2, h - 32); c.globalAlpha = 1; c.textAlign = 'left'; const x = 113, W = w - 128; if (s.latin) { fit(c, s.name, x, h * 0.36, W, 45); fit(c, s.latin, x, h * 0.77, W, 25, 500); } else fit(c, s.name, x, h * 0.53, W, 54); });
+  area(Part.Name, (w, h) => { c.fillStyle = main; c.fillRect(0, 0, w, h); picto(c, s.mode, 12, 12, 72, fg, main); c.fillStyle = fg; c.globalAlpha = 0.45; c.fillRect(97, 16, 2, h - 32); c.globalAlpha = 1; c.textAlign = 'left'; const x = 113, W = w - 128; if (s.latin) { fit(c, s.name, x, h * 0.36, W, 45); fit(c, s.latin, x, h * 0.77, W, 25, 500); } else { c.font = `700 36px ${FONT}`; const half = c.measureText(s.name).width > W ? split(s.name) : null; if (half) { fit(c, half[0], x, h * 0.31, W, 36); fit(c, half[1], x, h * 0.72, W, 36); } else fit(c, s.name, x, h * 0.53, W, 54); } });
   area(Part.Flag, (w, h) => { c.fillStyle = main; c.fillRect(0, 0, w, h); picto(c, s.mode, 14, 8, 100, fg, main); c.fillStyle = fg; c.fillRect(0, h - 44, w, 44); c.fillStyle = fg === WHITE ? main : WHITE; c.textAlign = 'center'; fit(c, s.word, w / 2, h - 21, w - 12, 32, 800); });
   if (!station) area(Part.Lines, (w, h) => {
     c.fillStyle = WHITE; c.fillRect(0, 0, w, h); const n = s.lines.length; if (!n) { picto(c, s.mode, w / 2 - 55, h / 2 - 55, 110, main, WHITE); return; }

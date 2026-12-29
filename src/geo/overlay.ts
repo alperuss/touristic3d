@@ -9,6 +9,7 @@
  */
 import earcut from 'earcut';
 
+const hyp = (x: number, z: number) => Math.sqrt(x * x + z * z);
 const SHIFT = 10, HALF = 0.5; // grid cells of 1024 units
 
 class IntBuf {
@@ -146,7 +147,7 @@ export class Overlay {
     for (let i = 0; i < nP; i++) vc[cellOf(i) + 1]++; for (let c = 0; c < gw * gh; c++) vc[c + 1] += vc[c];
     { const rank = new Int32Array(nP), vf = vc.slice(); for (let i = 0; i < nP; i++) { const k = vf[cellOf(i)]++; rank[i] = k; X[k] = P.x[i]; Z[k] = P.z[i]; } for (let i = 0; i < nS; i++) { va[i] = rank[va[i]]; vb[i] = rank[vb[i]]; } }
     // --- route every segment through the hot pixels it meets, collecting unique edges with their winding steps
-    let eCap = nS * 2 + 1024; let eu = new Int32Array(eCap), ev = new Int32Array(eCap), first = new Int32Array(eCap).fill(-1), nE = 0;
+    let eCap = Math.ceil(nS * 2.6) + 1024; let eu = new Int32Array(eCap), ev = new Int32Array(eCap), first = new Int32Array(eCap).fill(-1), nE = 0;
     const eAt = new Int32Array(nP).fill(-1); let eNext = new Int32Array(eCap); // edges by their lower vertex
     let dCap = nS * 2 + 1024, dNext = new Int32Array(dCap), dLay = new Int32Array(dCap), dVal = new Int32Array(dCap), nD = 0;
     const put = (a: number, b: number, layer: number) => {
@@ -204,7 +205,10 @@ export class Overlay {
     const parent = new Int32Array(nC); for (let i = 0; i < nC; i++) parent[i] = i;
     const find = (i: number) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
     if (left.length > 1) {
-      for (let e = 0; e < nE; e++) eHit(e, (c) => { eg[c + 1]++; }); for (let c = 0; c < gw * gh; c++) eg[c + 1] += eg[c]; const ei = new Int32Array(eg[gw * gh]), ef = eg.slice(); for (let e = 0; e < nE; e++) eHit(e, (c) => { ei[ef[c]++] = e; });
+      // most edges lie in a single cell
+      const cell = (e: number) => { const u = eu[e], w = ev[e], c = ((Z[u] >> SHIFT) - gz0) * gw + (X[u] >> SHIFT) - gx0; return Z[u] === Z[w] ? -1 : c === ((Z[w] >> SHIFT) - gz0) * gw + (X[w] >> SHIFT) - gx0 ? c : -2; };
+      for (let e = 0; e < nE; e++) { const c = cell(e); if (c >= 0) eg[c + 1]++; else if (c < -1) eHit(e, (k) => { eg[k + 1]++; }); } for (let c = 0; c < gw * gh; c++) eg[c + 1] += eg[c];
+      const ei = new Int32Array(eg[gw * gh]), ef = eg.slice(); for (let e = 0; e < nE; e++) { const c = cell(e); if (c >= 0) ei[ef[c]++] = e; else if (c < -1) eHit(e, (k) => { ei[ef[k]++] = e; }); }
       for (let id = 0; id < left.length; id++) {
         const v = left[id], px = X[v], pz = Z[v] + 0.5, row = Math.min(gh - 1, (Z[v] >> SHIFT) - gz0); let bx = -Infinity, be = -1;
         for (let c = (px >> SHIFT) - gx0; c >= 0 && be < 0; c--) for (let k = eg[row * gw + c]; k < eg[row * gw + c + 1]; k++) {
@@ -254,7 +258,7 @@ export function regionsOf(A: Arrangement, label: Int32Array): { of: Int32Array; 
   for (let f = 0; f < nF; f++) { const r = find(f); if (of[r] < 0) { of[r] = list.length; list.push({ label: label[f], area: 0, perimeter: 0, near: new Map(), x: 0, z: 0 }); } of[f] = of[r]; }
   for (let e = 0; e < nE; e++) {
     const a = of[face[cyc[2 * e]]], b = of[face[cyc[2 * e + 1]]]; if (a === b) continue;
-    const u = eu[e], v = ev[e], c = (x[u] * z[v] - x[v] * z[u]) / 2, l = Math.hypot(x[v] - x[u], z[v] - z[u]), A1 = list[a], B1 = list[b];
+    const u = eu[e], v = ev[e], c = (x[u] * z[v] - x[v] * z[u]) / 2, l = hyp(x[v] - x[u], z[v] - z[u]), A1 = list[a], B1 = list[b];
     A1.area += c; B1.area -= c; A1.x = B1.x = x[u]; A1.z = B1.z = z[u]; if (A1.label < 0 || B1.label < 0) continue; // the rim of the block is nobody's neighbour
     A1.perimeter += l; B1.perimeter += l; A1.near.set(B1.label, (A1.near.get(B1.label) ?? 0) + l); B1.near.set(A1.label, (B1.near.get(A1.label) ?? 0) + l);
   }
@@ -284,7 +288,7 @@ export function dissolve(A: Arrangement, label: Int32Array, tol: number): Dissol
     const n = vs.length, keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1; const st: number[] = [];
     if (vs[0] === vs[n - 1]) { let b = 0, bd = -1; for (let i = 1; i < n - 1; i++) { const d = (x[vs[i]] - x[vs[0]]) ** 2 + (z[vs[i]] - z[vs[0]]) ** 2; if (d > bd) { bd = d; b = i; } } keep[b] = 1; let c = 0, cd = -1; for (let i = 1; i < n - 1; i++) { const d = Math.abs((x[vs[b]] - x[vs[0]]) * (z[vs[i]] - z[vs[0]]) - (z[vs[b]] - z[vs[0]]) * (x[vs[i]] - x[vs[0]])); if (d > cd) { cd = d; c = i; } } keep[c] = 1; const s = [0, Math.min(b, c), Math.max(b, c), n - 1]; for (let i = 0; i < 3; i++) if (s[i + 1] > s[i]) st.push(s[i], s[i + 1]); } else st.push(0, n - 1);
     while (st.length) {
-      const b = st.pop()!, a = st.pop()!, ax = x[vs[a]], az = z[vs[a]], dx = x[vs[b]] - ax, dz = z[vs[b]] - az, l = Math.hypot(dx, dz) || 1; let m = -1, md = tol;
+      const b = st.pop()!, a = st.pop()!, ax = x[vs[a]], az = z[vs[a]], dx = x[vs[b]] - ax, dz = z[vs[b]] - az, l = hyp(dx, dz) || 1; let m = -1, md = tol;
       for (let i = a + 1; i < b; i++) { const ex = x[vs[i]] - ax, ez = z[vs[i]] - az, d = Math.abs(ex * dz - ez * dx) / l; if (d > md) { md = d; m = i; } }
       if (m > 0) { keep[m] = 1; st.push(a, m, m, b); }
     }

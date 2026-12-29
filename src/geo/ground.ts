@@ -11,7 +11,7 @@ import { Place, STREAM, decksOf, wetOf, type DeckIndex } from './decks';
 import { tileKey } from './frame';
 import { Overlay, dissolve, regionsOf, triangulate, type Arrangement } from './overlay';
 import { paintStreets, type Paint } from './paint';
-import { Scale, UNIT, inRings, lengths, ribbon, strip } from './polyops';
+import { hyp, inRings, lengths, ribbon, Scale, strip, UNIT } from './polyops';
 import type { RoadEdge } from './roads';
 import { Looks, Paving, type Around, buildChains, junction, pave, pavePath, type Chain, type Node } from './streets';
 import { area2, polygons, type Feat } from './tiles';
@@ -100,7 +100,7 @@ export function buildGround(ctx: BlockContext, dbg?: GroundDebug): { cells: Map<
   areas(ctx, put, putPoly); lap('areas');
 
   const A = O.run(); lap('overlay');
-  const label = labels(A); const isl = merge(A, label, ctx); lap('regions');
+  const label = labels(A); shave(A, label); const isl = merge(A, label, ctx); lap('regions');
   const D = dissolve(A, label, 2.2); lap('dissolve');
   const kerb: number[][] = []; for (const a of D.arcs) if (isRoad(a.left) !== isRoad(a.right)) kerb.push(a.v.flatMap((v) => [S.x(A.x[v]), S.z(A.z[v])]));
   const paint = paintStreets(ctx, st, kerb); lap('paint');
@@ -185,6 +185,18 @@ function labels(A: Arrangement): Int32Array {
     if (lo) o[f] = MAT[31 - Math.clz32(lo & -lo)]; else { const h = hi & ((1 << (L.COUNT - H)) - 1); o[f] = h ? MAT[31 - Math.clz32(h & -h) + H] : Mat.Base; }
   }
   return o;
+}
+
+/** Faces thinner than a hand's breadth that stick out of their area (where two outlines nearly coincide) take the material next to them; otherwise a pair of kerbs would run along nothing. */
+function shave(A: Arrangement, label: Int32Array) {
+  const { start, next, cyc, face, eu, ev, x, z } = A, one = new Int32Array(A.nF).fill(-1), len = new Float64Array(W.Pool + 1), MIN = 0.28 * UNIT; for (let c = 0; c < A.nC; c++) one[face[c]] = one[face[c]] === -1 ? c : -2;
+  for (let pass = 0; pass < 2; pass++) for (let f = 0; f < A.nF; f++) {
+    const l = label[f], c = one[f]; if (l < 0 || c < 0) continue; let s = 0, P = 0, n = 0, own = 0, best = -1, h = start[c];
+    do { const e = h >> 1, u = h & 1 ? ev[e] : eu[e], v = h & 1 ? eu[e] : ev[e]; s += x[u] * z[v] - x[v] * z[u]; P += hyp(x[v] - x[u], z[v] - z[u]); h = next[h]; } while (h !== start[c] && ++n < 400);
+    if (h !== start[c] || s >= MIN * P) continue; // width = 2 * area / perimeter
+    do { const e = h >> 1, g = label[face[cyc[h ^ 1]]], d = hyp(x[ev[e]] - x[eu[e]], z[ev[e]] - z[eu[e]]); if (g >= 0) len[g] += d; if (g < 0) own += d; h = next[h]; } while (h !== start[c]);
+    own += len[l]; for (let g = 0; g <= W.Pool; g++) { if (g !== l && len[g] > 0 && (best < 0 || len[g] > len[best])) best = g; } if (best >= 0 && own < P * 0.45) label[f] = best; len.fill(0);
+  }
 }
 
 /** Tidies the partition by whole areas: slivers join their neighbour, leftovers between carriageways become islands. Returns the labels whose edges get a kerb although they are not pavement. */

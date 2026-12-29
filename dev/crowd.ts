@@ -10,9 +10,10 @@ import type { Quality } from '../src/contracts';
 import { hash2 } from '../src/core/math';
 import { styleFor } from '../src/core/style';
 import { Crowd } from '../src/actors/crowd';
+import type { CrowdSink } from '../src/world/life/people';
 const s = createStage({ cam: [0, 2.2, -9], look: [0, 0.95, 0] }), info = document.getElementById('i')!; let q = s.q, crowd: Crowd | null = null, n = 0, T = 0;
 const AT: Record<string, [number, number]> = { TR: [41, 29], FR: [48.86, 2.3], GR: [36.4, 25.4], JP: [35.7, 139.8], IN: [28.6, 77.2], EG: [30, 31.2], SA: [24.6, 46.7], MA: [31.6, -8], NG: [6.5, 3.4], TH: [13.75, 100.5], KR: [37.6, 127], BO: [-16.5, -68.1], BT: [27.5, 89.6], SN: [14.7, -17.4], US: [40.76, -74], BR: [-22.97, -43.2], GB: [51.5, -0.1], TZ: [-6.8, 39.3], ET: [9, 38.7], ID: [-8.5, 115.2], AE: [25.2, 55.3], DE: [49.4, 10.2] };
-function build() { crowd?.dispose(); const c = q.get('c') ?? 'TR', [la, lo] = AT[c] ?? [NaN, NaN]; n = Number(q.get('n') ?? 28); crowd = new Crowd(n, (q.get('q') ?? 'high') as Quality, styleFor(c, la, lo)); s.scene.add(crowd.object); T = 0; if (q.has('lod')) crowd.update(new THREE.Vector3(0, q.get('lod') === 'far' ? 9999 : 1, 0)); }
+function build() { crowd?.dispose(); const c = q.get('c') ?? 'TR', [la, lo] = AT[c] ?? [NaN, NaN]; n = Number(q.get('n') ?? 28); crowd = new Crowd(n, (q.get('q') ?? 'high') as Quality, styleFor(c, la, lo)); s.scene.add(crowd.object); T = 0; const sink: CrowdSink = crowd; void sink; if (q.has('lod')) crowd.update(new THREE.Vector3(0, q.get('lod') === 'far' ? 9999 : 1, 0)); }
 function step(dt: number) {
   if (!crowd) return; T += dt; const mode = q.get('mode') ?? 'row', gap = Number(q.get('gap') ?? 0.8), per = Number(q.get('per') ?? 14), from = Number(q.get('from') ?? 0), rows = Math.ceil(n / per), v0 = Number(q.get('v') ?? 0);
   for (let i = 0; i < n; i++) {

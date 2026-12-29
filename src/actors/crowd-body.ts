@@ -57,7 +57,7 @@ export function crowdGeometry(lod: 0 | 1): THREE.BufferGeometry {
   // ---- body
   g.on(Bone.Torso, Mat.Top).loft(near ? TORSO : thin(TORSO, [0, 2, 4, 6, 8]), n(14, 6), { pow: near ? 2.3 : 2 });
   if (near) g.on(Bone.Torso, Mat.Hips).loft(HIPS, 10, { bottom: true, pow: 2.2 });
-  if (near) g.on(Bone.Head, Mat.Neck).loft(NECK, 8);
+  g.on(Bone.Head, Mat.Neck).loft(near ? NECK : thin(NECK, [0, 3]), n(8, 4));
   g.on(Bone.Head, Mat.Head).loft(near ? HEAD : thin(HEAD, [0, 3, 5, 7]), n(12, 5), { bottom: near, top: true, at: near ? (x, y, z) => [x, y, z + (Math.abs(x) < 0.001 && z < 0 ? (y > 1.6 && y < 1.61 ? -0.017 : y > 1.64 && y < 1.66 ? 0.003 : 0) : 0)] : undefined });
   for (const s of [-1, 1]) {
     g.on(Bone.Leg, Mat.Leg, -1, s).loft(near ? LEG : thin(LEG, [1, 4, 8]), n(8, 4), { x: s * J.hipX });

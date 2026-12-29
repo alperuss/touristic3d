@@ -131,8 +131,8 @@ export class Router {
     return best;
   }
 
-  /** null when the itinerary turns out to be impossible (e.g. taxi without drivable streets). */
-  realize(it: Itinerary, from: RouteEnd, to: RouteEnd): RouteOption | null {
+  /** null when the itinerary turns out to be impossible. `exact`: all streets are loaded, so a taxi without a drivable way counts as impossible. */
+  realize(it: Itinerary, from: RouteEnd, to: RouteEnd, exact = false): RouteOption | null {
     const legs: Leg[] = [], S = this.d.transit.stops; let t = 0, climb = 0, walk = 0;
     const endNodes = (e: RouteEnd) => { const n = this.d.nearest(e.x, e.z, 250); return n >= 0 ? [n] : []; };
     const point = (i: number, side: 'start' | 'end'): { p: RouteEnd | TransitStop; nodes: number[]; name: string; stop?: number; place?: string } => {
@@ -156,7 +156,7 @@ export class Router {
         legs.push({ kind: 'ride', from: { name: S[a].name, stop: a }, to: { name: S[b].name, stop: b }, duration: wait + ride + access, distance: pattern.dist[h.to] - pattern.dist[h.from], t0: t, line: line.id, pattern: pattern.id, mode: line.mode, fromIdx: h.from, toIdx: h.to, wait, stopsBetween: h.to - h.from - 1 });
         t += wait + ride + access;
       } else {
-        const dr = this.d.drive?.(from, to), d = dr?.length ?? Math.hypot(from.x - to.x, from.z - to.z) * 1.35, ride = dr?.time ?? d / (d > 9000 ? 10.5 : 6.2), wait = 240;
+        const dr = this.d.drive?.(from, to); if (exact && !dr) return null; const d = dr?.length ?? Math.hypot(from.x - to.x, from.z - to.z) * 1.35, ride = dr?.time ?? d / (d > 9000 ? 10.5 : 6.2), wait = 240;
         legs.push({ kind: 'ride', mode: 'taxi', from: { name: from.name, place: from.place }, to: { name: to.name, place: to.place }, duration: wait + ride, distance: d, t0: t, wait, stopsBetween: 0, path: dr?.pts }); t += wait + ride;
       }
     }

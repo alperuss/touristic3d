@@ -9,7 +9,7 @@ import {
   MODE_VEHICLE, VEHICLES, Walk, mirrored,
   type Anim, type JourneyFrame, type Leg, type Mode, type Phase, type RouteOption, type StationAnchors, type StationPose, type TransitData, type Vec3, type VehicleFrame, type VehicleKind, type VehicleSpec,
 } from '../contracts';
-import { Polyline3, clamp, hash2, headingOf, lerp, lerpAngle, smooth } from '../core/math';
+import { Polyline3, angleDelta, clamp, hash2, headingOf, lerp, lerpAngle, smooth } from '../core/math';
 import { WALK_SPEED } from '../routing/walk';
 import { motion, scheduled, type Motion } from './motion';
 
@@ -74,14 +74,14 @@ export class Timeline {
     if (dist3(this.pos, first) > 0.3 && dist3(this.pos, first) < 60) this.go([this.pos, first], li, 'walk');
     const line = new Polyline3(pts), total = line.length;
     // knots of the time/distance curve; waits at signals are flat pieces
-    let i = 0; const h0 = this.head;
+    let i = 0; const h0 = this.head, pace = walkPace(line);
     while (i < kinds.length) {
       const k = kinds[i]; let j = i; while (j < kinds.length && phaseOf(kinds[j]) === phaseOf(k) && kinds[j] === k) j++;
       const s0 = line.cum[i], s1 = line.cum[j], phase = phaseOf(k), a = line.at(s0 + 0.01), steps = k === Walk.Steps;
       if (k === Walk.Signal || k === Walk.Unmarked) {
         const w = k === Walk.Signal ? 3 + 9 * hash2(Math.round(a.x), Math.round(a.z)) : 1.6, p = line.at(s0), face = line.smoothAt(Math.min(s0 + 1, total), 1).heading, from = i ? line.smoothAt(Math.max(0, s0 - 0.5), 1).heading : h0;
         if (k === Walk.Signal) this.events.push({ t: this.now, type: 'signal', leg: li });
-        this.add(w, li, 'crossing', (f, u) => { this.stand(f, [p.x, p.y, p.z], lerpAngle(from, face, smooth(u * 3)), 'idle'); f.legS = s0; f.remain = total - s0; }, Math.max(1.5, w / 2.6));
+        this.add(w, li, 'crossing', (f, u) => { this.stand(f, [p.x, p.y, p.z], lerpAngle(from, face, smooth(u * 3)), 'idle'); f.legS = s0; f.remain = total - s0; }, Math.max(1.5, w / 2.2));
       }
       const T = [0], D = [s0]; for (let q = i; q < j; q++) { const len = line.cum[q + 1] - line.cum[q], dy = pts[q * 3 + 4] - pts[q * 3 + 1], g = clamp(dy / Math.max(len, 0.3), -0.4, 0.4); const v = steps ? 0.68 : WALK_SPEED * (k === Walk.Unmarked ? 1.15 : 1) / (g > 0 ? 1 + 3.2 * g : 1 - 1.2 * g); T.push(T[T.length - 1] + len / v); D.push(line.cum[q + 1]); }
       const dur = T[T.length - 1], start = this.now;
@@ -89,7 +89,7 @@ export class Timeline {
         const q = clamp(t - start, 0, dur); let lo = 0, hi = T.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (T[m] <= q) lo = m; else hi = m - 1; }
         const v = (D[lo + 1] - D[lo]) / Math.max(T[lo + 1] - T[lo], 1e-6), s = D[lo] + v * (q - T[lo]), p = line.smoothAt(s, 1.5), av = f.avatar;
         av.x = p.x; av.y = line.at(s).y; av.z = p.z; av.heading = s < 1 && li === 0 ? lerpAngle(h0, p.heading, smooth(s)) : p.heading; av.speed = v; av.anim = steps ? (p.pitch >= 0 ? 'stairsUp' : 'stairsDown') : 'walk'; f.legS = s; f.remain = total - s;
-      }, steps ? 1.5 : phase === 'crossing' ? 1.3 : 1.7);
+      }, (t) => { const at = s0 + (s1 - s0) * clamp((t - start) / Math.max(dur, 1e-3), 0, 1), v = pace(at); return steps ? Math.min(v, 2.2) : phase === 'crossing' ? Math.min(v, 2.6) : v; });
       i = j;
     }
     const e = line.at(total - 0.01); this.pos = [pts[pts.length - 3], pts[pts.length - 2], pts[pts.length - 1]]; this.head = e.heading;
@@ -180,7 +180,7 @@ export class Timeline {
     const rest: Anim = spec.ride.sit ? 'sit' : 'stand', st = trip.stops, get = this.leaving(spec, kind, ad, ride, sd1), rise = get.time + 1.2, end = st[last];
     if (this.now < st[0].dep) still(st[0].dep, 'ride', rest, 1.4);
     for (let k = 1; k <= last; k++) {
-      const a = st[k - 1].dep, stopAt = k === last ? Math.max(a + 3, end.arr - (taxi ? 0 : rise)) : st[k].arr, T = stopAt - Math.max(this.now, a), edge = k === 1 || k === last ? 7 : 3, budget = Math.min(clamp(90 / last, 5, 70), 7 + 1.7 * Math.sqrt(Math.max(0, T))), mid = Math.max(1.4, (T - 2 * edge) / Math.max(2.5, budget - (2 * edge) / 1.5)), ta = a, tb = st[k].arr;
+      const a = st[k - 1].dep, stopAt = k === last ? Math.max(a + 3, end.arr - (taxi ? 0 : rise)) : st[k].arr, T = stopAt - Math.max(this.now, a), edge = k === 1 || k === last ? 7 : 3, budget = Math.min(clamp(66 / last, 4.5, 46), 7 + 1.5 * Math.sqrt(Math.max(0, T))), mid = Math.max(1.4, (T - 2 * edge) / Math.max(2.5, budget - (2 * edge) / 1.5)), ta = a, tb = st[k].arr;
       const pace = (t: number) => { const e = Math.min(t - ta, tb - t); return e < edge ? 1.5 : lerp(1.5, mid, smooth((e - edge) / 9)); };
       const pressAt = kind === 'bus' && k === last ? Math.max(a + 2, end.arr - rise - 9) : -1;
       if (pressAt > this.now && pressAt + 1.6 < stopAt) { still(pressAt, 'ride', rest, pace); this.events.push({ t: this.now + 0.6, type: 'press', leg: li, stop: stopIdx[k] }); still(this.now + 1.6, 'ride', 'press', 1.1); }
@@ -245,6 +245,13 @@ export class Timeline {
   /** film length at normal speed */
   filmLength(): number { let s = 0; for (const g of this.segs) { const n = 24, d = (g.t1 - g.t0) / n; for (let i = 0; i < n; i++) s += d / g.pace(g.t0 + (i + 0.5) * d); } return s; }
   phases(): { t0: number; t1: number; leg: number; phase: Phase }[] { return this.segs.map(({ t0, t1, leg, phase }) => ({ t0, t1, leg, phase })); }
+}
+
+/** Film speed along a walk: unhurried at both ends and where the way turns, fast on the straight stretches in between. */
+function walkPace(line: Polyline3): (s: number) => number {
+  const L = line.length, turns: number[] = []; for (let s = 14; s < L - 14; s += 4) { const d = Math.abs(angleDelta(line.at(s - 7).heading, line.at(s + 7).heading)); if (d > 0.85 && s - (turns[turns.length - 1] ?? -99) > 45) turns.push(s); }
+  const film = clamp(L / 7, 10, 80), top = clamp(L / WALK_SPEED / film, 2, 11);
+  return (s) => { let near = 1e9; for (const t of turns) near = Math.min(near, Math.abs(t - s)); const end = Math.min(s, L - s); return Math.min(lerp(1.7, top, smooth((end - 5) / 22)), lerp(Math.min(2.8, top), top, smooth((near - 7) / 16))); };
 }
 
 const ease = (u: number, r: number) => { r = clamp(r, 0.001, 0.49); const k = 1 / (1 - r); return u < r ? (k * u * u) / (2 * r) : u > 1 - r ? 1 - (k * (1 - u) ** 2) / (2 * r) : k * (u - r / 2); };

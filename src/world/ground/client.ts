@@ -13,8 +13,8 @@ function start(): Worker | null {
   } catch { worker = null; }
   return worker;
 }
-export function run<K extends keyof Jobs>(job: K, ...args: Parameters<Jobs[K]>): Promise<ReturnType<Jobs[K]>> {
-  const local = () => (JOBS[job] as (...a: unknown[]) => unknown)(...args), w = start(); if (!w) return Promise.resolve().then(local) as Promise<ReturnType<Jobs[K]>>;
+export function run<K extends keyof Jobs>(job: K, ...args: Parameters<Jobs[K]>): Promise<Awaited<ReturnType<Jobs[K]>>> {
+  const local = () => (JOBS[job] as (...a: unknown[]) => unknown)(...args), w = start(); if (!w) return Promise.resolve().then(local) as Promise<Awaited<ReturnType<Jobs[K]>>>;
   return new Promise((ok, bad) => { const id = next++; open.set(id, { ok: ok as (v: unknown) => void, bad, local }); w.postMessage({ id, job, args }); });
 }
 /** MeshData -> BufferGeometry with the attribute names all ground materials expect */

@@ -9,7 +9,7 @@ import { MODE_VEHICLE, RailClass, VEHICLES, Walk, type AreaDef, type Mode, type 
 import { angleDelta, hash2, Polyline3 } from '../core/math';
 import { driveLeft } from '../core/region';
 import type { Graph } from './graph';
-import { KERB_GAP, laneOffset, lanePath, resample, simplify3, type Leg } from './lane';
+import { KERB_GAP, laneOffset, lanePath, resample, round, simplify3, type Leg } from './lane';
 import { fold, legsOf, localHeading, Nets } from './nets';
 import { search, straightOn, type SearchOptions, type Spot } from './search';
 
@@ -19,23 +19,25 @@ export interface Land { at(x: number, z: number, fallback?: number): number; has
 const LEFT_RAIL = new Set('FR BE IT CH PT SE SI EG TN DZ MA AR CL IL GB IE JP AU NZ IN PK BD LK ZA KE MY'.split(' '));
 const EXTEND = 300, UNDER = 16;
 /** a stretch of path that covers some stops */
-interface Piece { pts: number[]; under: [number, number][]; at: number[] /* metre of each covered stop on pts */ }
+interface Piece { pts: number[]; under: [number, number][]; at: number[] /* metre of each covered stop on pts */; steep?: boolean /* cable railway: keep the slope of the track */ }
 type OwnTrack = ((e: number) => boolean) & { known?: boolean /* the net near the line has such tracks */ };
 interface Built { index: Map<string, number>; line: Polyline3 }
 
 export class ShapeBuilder {
   readonly left: boolean; private built = new WeakMap<TransitPattern, Built>();
-  private twin = new Map<number, number>();
+  private twin = new Map<number, number>(); private source = new WeakMap<TransitStop, TransitStop>();
   constructor(readonly nets: Nets, readonly terrain: Land, readonly area: AreaDef) { this.left = driveLeft(area.country); }
 
+  /** The stop as the dataset has it. Refining moves the real object, and a station can serve an elevated and an underground line. */
+  private mapped(s: TransitStop): TransitStop { let m = this.source.get(s); if (!m) this.source.set(s, (m = { ...s, access: [] })); return m; }
   /** @returns true when the whole stretch follows the network, false when some of it had to be guessed */
   build(line: TransitLine, pattern: TransitPattern, stops: TransitStop[], from: number, to: number): boolean {
-    from = Math.max(0, Math.min(from, to)); to = Math.min(pattern.stops.length - 1, to); const S = pattern.stops.slice(from, to + 1).map((i) => stops[i]); if (!S.length) return false;
+    from = Math.max(0, Math.min(from, to)); to = Math.min(pattern.stops.length - 1, to); const real = pattern.stops.slice(from, to + 1).map((i) => stops[i]), S = real.map((s) => this.mapped(s)); if (!S.length) return false;
     const mode = line.mode, r = mode === 'ferry' ? this.ferry(S) : mode === 'taxi' ? null : this.matched(line, S), P = r?.piece ?? this.guess(mode, S), poly = new Polyline3(P.pts); if (P.pts.length < 6 || P.pts.some((v) => !Number.isFinite(v))) return false;
     pattern.shape = P.pts; pattern.under = P.under.flat(); const dist = pattern.stops.map(() => 0); S.forEach((_, i) => (dist[from + i] = P.at[i]));
     const gap = (i: number) => { const a = stops[pattern.stops[i]], b = stops[pattern.stops[i + 1]]; return Math.hypot(a.x - b.x, a.z - b.z) * (mode === 'bus' || mode === 'trolleybus' ? 1.3 : 1.12); };
     for (let i = from - 1; i >= 0; i--) dist[i] = dist[i + 1] - gap(i); for (let i = to + 1; i < dist.length; i++) dist[i] = dist[i - 1] + gap(i - 1); pattern.dist = dist;
-    const index = new Map<string, number>(); S.forEach((s, i) => { if (!index.has(s.id)) index.set(s.id, from + i); }); this.built.set(pattern, { index, line: poly }); for (const s of new Set(S)) this.refineStop(s, pattern); return !!r?.exact;
+    const index = new Map<string, number>(); S.forEach((s, i) => { if (!index.has(s.id)) index.set(s.id, from + i); }); this.built.set(pattern, { index, line: poly }); for (const s of new Set(real)) this.refineStop(s, pattern); return !!r?.exact;
   }
 
   // --- streets and tracks ------------------------------------------------------------------
@@ -48,10 +50,11 @@ export class ShapeBuilder {
       if (cur) {
         const last = cur.steps[cur.steps.length - 1], src = last.map((t) => t.spot), min = Math.min(...src.map((q) => q.cost)), d = Math.hypot(S[i].x - S[i - 1].x, S[i].z - S[i - 1].z), rules = road ? this.nets.driveRules('bus', min + d * 3.2 + 900) : this.railRules(mode, min + d * 2.2 + 900, own), f = search(g, src, spots[i], rules), next: Step[] = [];
         f.forEach((q, k) => { if (q) next.push({ spot: { ...spots[i][k], cost: q.cost }, prev: q.source, path: q.path }); }); if (next.length) { cur.steps.push(next); continue; }
+        if (S[i].name === S[i - 1].name && d < 300) { cur.steps.push(last.map((t, prev) => ({ spot: t.spot, prev, path: [t.spot.h] }))); continue; } // a terminus listed twice: hall and platform
       }
       cur = { a: i, steps: [spots[i].map((spot) => ({ spot, prev: -1, path: [spot.h] }))] }; chains.push(cur);
     }
-    const spec = VEHICLES[MODE_VEHICLE[mode]], pieces: { p: number[]; a: number; b: number; at: number[]; under: [number, number][] }[] = []; let exact = chains.length === 1 && chains[0].steps.length === S.length;
+    const spec = VEHICLES[MODE_VEHICLE[mode]], pieces: { p: number[]; a: number; b: number; at: number[]; under: [number, number][] }[] = []; let exact = chains.length === 1 && chains[0].steps.length === S.length, steep = mode === 'funicular';
     for (const c of chains) {
       if (chains.length > 1 && c.steps.length === 1 && S.length > 1) { exact = false; continue; } // a lone stop between two gaps tells nothing about direction
       let k = 0; const end = c.steps[c.steps.length - 1]; end.forEach((t, i) => { if (t.spot.cost < end[k].spot.cost) k = i; }); const pick: Step[] = []; for (let i = c.steps.length - 1; i >= 0; i--) { const t = c.steps[i][k]; pick.unshift(t); k = t.prev; }
@@ -65,9 +68,10 @@ export class ShapeBuilder {
       const poly = new Polyline3(p), f = poly.length / (len || 1), near = (m: number, x: number, z: number, slack: number, lo: number) => { const q = poly.project(x, z, Math.max(lo, m * f - slack), Math.min(poly.length, m * f + slack)); return q.d < Infinity ? q.s : Math.min(poly.length, Math.max(lo, m * f)); };
       const at: number[] = []; mark.forEach((m, i) => { const s = S[c.a + i]; at.push(near(m, s.x, s.z, 45, i ? at[i - 1] + 1 : 0)); });
       const under: [number, number][] = []; if (!road) { let m = 0; for (const l of legs) { const a = m; m += l.s1 - l.s0; if (!g.under[l.h >> 1]) continue; const q = under[under.length - 1]; if (q && a * f - q[1] < 4) q[1] = m * f; else under.push([a * f, m * f]); } }
+      if (!road && legs.some((l) => g.ekind[l.h >> 1] === RailClass.Funicular)) steep = true;
       pieces.push({ p, a: c.a, b: c.a + c.steps.length - 1, at, under });
     }
-    if (!pieces.length) return null; const G = this.assemble(mode, S, pieces); return { piece: this.finish(mode, G, S), exact };
+    if (!pieces.length) return null; const G = this.assemble(mode, S, pieces); G.steep = steep; return { piece: this.finish(mode, G, S), exact };
   }
   /** glues matched pieces together, guessing across the gaps */
   private assemble(mode: Mode, S: TransitStop[], pieces: { p: number[]; a: number; b: number; at: number[]; under: [number, number][] }[]): Piece {
@@ -81,12 +85,13 @@ export class ShapeBuilder {
   /** underground heights: level platforms, slopes a train can climb; plus a run-out long enough for the whole vehicle */
   private finish(mode: Mode, P: Piece, S: TransitStop[]): Piece {
     const L0 = new Polyline3(P.pts), spec = VEHICLES[MODE_VEHICLE[mode]], half = spec.length / 2 + 12; let { pts, at, under } = P;
-    if (under.length && mode !== 'funicular' && mode !== 'bus' && mode !== 'trolleybus') {
+    if (under.length && !P.steep && mode !== 'bus' && mode !== 'trolleybus') {
       const step = 5, n = Math.max(2, Math.round(L0.length / step) + 1), q: number[] = [], s = (i: number) => (L0.length * i) / (n - 1), isU = (m: number) => under.some(([a, b]) => m >= a && m <= b), k = mode === 'tram' ? 0.065 : 0.045, y = new Float64Array(n), o = { x: 0, y: 0, z: 0, heading: 0, pitch: 0 }; for (let i = 0; i < n; i++) { L0.at(s(i), o); q.push(o.x, o.y, o.z); y[i] = o.y; }
       const flat = at.map((m, i) => ({ m, y: L0.at(m).y, deep: isU(m), i })).filter((f) => f.deep); for (const f of flat) for (let i = Math.max(0, Math.floor(((f.m - half) / L0.length) * (n - 1))); i < n && s(i) <= f.m + half; i++) if (isU(s(i))) y[i] = f.y;
-      const d = L0.length / (n - 1); // raise what is too deep next to something higher, then soften the kinks without tilting the platforms
-      for (let i = 1; i < n; i++) y[i] = Math.max(y[i], y[i - 1] - k * d); for (let i = n - 2; i >= 0; i--) y[i] = Math.max(y[i], y[i + 1] - k * d);
-      const lock = new Uint8Array(n); for (let i = 0; i < n; i++) lock[i] = !isU(s(i)) || flat.some((f) => Math.abs(s(i) - f.m) < half - 8) ? 1 : 0; for (let it = 0; it < 24; it++) for (let i = 1; i < n - 1; i++) if (!lock[i]) y[i] = (y[i - 1] + 2 * y[i] + y[i + 1]) / 4;
+      // only the tunnel gives way: raised where it is too deep next to something higher, lowered towards a portal. Then the kinks are softened without tilting the platforms
+      const d = L0.length / (n - 1), U = Uint8Array.from({ length: n }, (_, i) => (isU(s(i)) ? 1 : 0));
+      for (const g of [1, -1]) { for (let i = 1; i < n; i++) if (U[i]) y[i] = g * Math.max(g * y[i], g * y[i - 1] - k * d); for (let i = n - 2; i >= 0; i--) if (U[i]) y[i] = g * Math.max(g * y[i], g * y[i + 1] - k * d); }
+      const lock = new Uint8Array(n); for (let i = 0; i < n; i++) lock[i] = !U[i] || flat.some((f) => Math.abs(s(i) - f.m) < half - 8) ? 1 : 0; for (let it = 0; it < 24; it++) for (let i = 1; i < n - 1; i++) if (!lock[i]) y[i] = (y[i - 1] + 2 * y[i] + y[i + 1]) / 4;
       for (let i = 0; i < n; i++) q[i * 3 + 1] = y[i]; pts = simplify3(q, 0.05, 15); const L1 = new Polyline3(pts), f = L1.length / L0.length; at = at.map((m) => m * f); under = under.map(([a, b]) => [a * f, b * f]);
     }
     const tail = Math.max(60, half + 15), A = new Polyline3(pts), lack0 = tail - at[0], lack1 = tail - (A.length - at[at.length - 1]), out = pts.slice(); // the track may end right behind the last stop
@@ -96,7 +101,7 @@ export class ShapeBuilder {
   }
 
   private spotsFor(mode: Mode, s: TransitStop, own?: OwnTrack): Spot[] {
-    if (mode === 'bus' || mode === 'trolleybus') { 
+    if (mode === 'bus' || mode === 'trolleybus') {
       // a stop drawn in the middle of a square: do not insist on the nearest lane, the search picks what lies on the way
       for (const r of [28, 50, 90]) { const o = this.nets.spots(s.x, s.z, r, 'bus', 70); if (o.length) return o[0].cost < 10 ? o : this.nets.spots(s.x, s.z, r === 28 ? 60 : 110, 'bus', 70); }
       return [];
@@ -144,13 +149,16 @@ export class ShapeBuilder {
     const B = berth.map((b, i) => b ?? { x: S[i].x, z: S[i].z, h: Math.atan2((S[i + 1] ?? S[i]).x - (S[i - 1] ?? S[i]).x, -((S[i + 1] ?? S[i]).z - (S[i - 1] ?? S[i]).z)) });
     // sail through every berth in the direction that needs the smaller turn
     B.forEach((b, i) => { const p = B[i - 1], n = B[i + 1]; let c = 0; if (p) c += Math.cos(angleDelta(b.h, Math.atan2(b.x - p.x, -(b.z - p.z)))); if (n) c += Math.cos(angleDelta(b.h, Math.atan2(n.x - b.x, -(n.z - b.z)))); if (c < 0) b.h += Math.PI; });
-    const pts: number[] = [], run = 34, put = (x: number, z: number) => { const n = pts.length; if (n && Math.hypot(pts[n - 3] - x, pts[n - 1] - z) < 0.5) return; pts.push(x, nets.waterLevel(x, z), z); }, on = (b: { x: number; z: number; h: number }, d: number) => [b.x + Math.sin(b.h) * d, b.z - Math.cos(b.h) * d];
-    { const far = [1, -1].map((q) => { let d = 0; while (d < EXTEND && wet(...(on(B[0], -d - 40) as [number, number])) !== 0) d += 20; return q * d; })[0]; for (let d = far; d > run; d -= 20) put(...(on(B[0], -d) as [number, number])); }
-    for (let i = 0; i < B.length; i++) { put(...(on(B[i], -run) as [number, number])); put(B[i].x, B[i].z); put(...(on(B[i], run) as [number, number])); if (i + 1 < B.length) { const a = on(B[i], run), b = on(B[i + 1], -run), way = this.sail(a[0], a[1], b[0], b[1]); if (!way) exact = false; else for (const [x, z] of way) put(x, z); } }
-    { const b = B[B.length - 1]; let d = run; while (d < EXTEND && wet(...(on(b, d + 40) as [number, number])) !== 0) { d += 20; put(...(on(b, d) as [number, number])); } }
+    const pts: number[] = [], put = (x: number, z: number) => { const n = pts.length; if (n && Math.hypot(pts[n - 3] - x, pts[n - 1] - z) < 0.5) return; pts.push(x, nets.waterLevel(x, z), z); }, on = (b: { x: number; z: number; h: number }, d: number) => [b.x + Math.sin(b.h) * d, b.z - Math.cos(b.h) * d];
+    // straight stretch along the pier, longer where there is room, so that the turn into the channel can be wide
+    const room = (b: { x: number; z: number; h: number }, sg: number) => { let d = 34; for (; d < 76; d += 7) { const [x, z] = on(b, (d + 26) * sg), cx = Math.cos(b.h) * 9, cz = Math.sin(b.h) * 9; if (wet(x, z) === 0 || wet(x + cx, z + cz) === 0 || wet(x - cx, z - cz) === 0) break; } return d; }, ahead = B.map((b) => room(b, 1)), back = B.map((b) => room(b, -1));
+    { const far = [1, -1].map((q) => { let d = 0; while (d < EXTEND && wet(...(on(B[0], -d - 40) as [number, number])) !== 0) d += 20; return q * d; })[0]; for (let d = far; d > back[0]; d -= 20) put(...(on(B[0], -d) as [number, number])); }
+    for (let i = 0; i < B.length; i++) { put(...(on(B[i], -back[i]) as [number, number])); put(B[i].x, B[i].z); put(...(on(B[i], ahead[i]) as [number, number])); if (i + 1 < B.length) { const a = on(B[i], ahead[i]), b = on(B[i + 1], -back[i + 1]), way = this.sail(a[0], a[1], b[0], b[1]); if (!way) exact = false; else for (const [x, z] of way) put(x, z); } }
+    { const b = B[B.length - 1]; let d = ahead[B.length - 1]; while (d < EXTEND && wet(...(on(b, d + 40) as [number, number])) !== 0) { d += 20; put(...(on(b, d) as [number, number])); } }
     // big ships turn slowly, but the straight stretch along the pier must stay straight
-    let q = resample(pts, 4); const lock = (x: number, z: number) => B.some((b) => Math.hypot(b.x - x, b.z - z) < 22), n = q.length / 3; for (let it = 0; it < 60; it++) { const o = q.slice(); for (let i = 1; i < n - 1; i++) { if (lock(q[i * 3], q[i * 3 + 2])) continue; const nx = (q[i * 3 - 3] + 2 * q[i * 3] + q[i * 3 + 3]) / 4, nz = (q[i * 3 - 1] + 2 * q[i * 3 + 2] + q[i * 3 + 5]) / 4; if (wet(nx, nz) === 0 && wet(q[i * 3], q[i * 3 + 2]) !== 0) continue; o[i * 3] = nx; o[i * 3 + 2] = nz; } q = o; }
-    const out = simplify3(q, 0.08, 15), L = new Polyline3(out), at: number[] = []; B.forEach((b, i) => at.push(L.project(b.x, b.z, i ? at[i - 1] + 1 : 0).s)); return { piece: { pts: out, at, under: [] }, exact };
+    let q = resample(pts, 4); const lock = (x: number, z: number) => B.some((b) => Math.hypot(b.x - x, b.z - z) < 22), n = q.length / 3; for (let it = 0; it < 110; it++) { const o = q.slice(); for (let i = 1; i < n - 1; i++) { if (lock(q[i * 3], q[i * 3 + 2])) continue; const nx = (q[i * 3 - 3] + 2 * q[i * 3] + q[i * 3 + 3]) / 4, nz = (q[i * 3 - 1] + 2 * q[i * 3 + 2] + q[i * 3 + 5]) / 4; if (wet(nx, nz) === 0 && wet(q[i * 3], q[i * 3 + 2]) !== 0) continue; o[i * 3] = nx; o[i * 3 + 2] = nz; } q = o; }
+    { const y = q.filter((_, i) => i % 3 === 1); for (let it = 0; it < 400; it++) for (let i = 1; i < n - 1; i++) y[i] = (y[i - 1] + 2 * y[i] + y[i + 1]) / 4; y.forEach((v, i) => (q[i * 3 + 1] = v)); }
+    const out = simplify3(round(resample(q, 1), 18), 0.08, 15), L = new Polyline3(out), at: number[] = []; B.forEach((b, i) => at.push(L.project(b.x, b.z, i ? at[i - 1] + 1 : 0).s)); return { piece: { pts: out, at, under: [] }, exact };
   }
   /** a place alongside the pier: hull on the water, side as close as possible to the waiting passengers */
   private berth(s: TransitStop, from?: TransitStop, to?: TransitStop): { x: number; z: number; h: number } | null {
@@ -171,17 +179,18 @@ export class ShapeBuilder {
   }
 
   // --- stops ---------------------------------------------------------------------------------
-  /** Exact waiting point, heading towards the vehicle, height and the ways in from the street. Works before the shape exists, and better after. */
+  /** Exact waiting point, heading towards the vehicle, height and the ways in from the street. Works before the shape exists, and better
+   *  after. Where several lines share a station the stop shows the platform of the pattern refined last; call it again to switch. */
   refineStop(stop: TransitStop, pattern: TransitPattern): void {
-    const mode = stop.mode, spec = VEHICLES[MODE_VEHICLE[mode]], road = mode === 'bus' || mode === 'trolleybus' || mode === 'taxi', kerb = this.left ? -1 : 1, b = this.built.get(pattern), i = b?.index.get(stop.id), W = this.nets.walk; let x = stop.x, z = stop.z, y = NaN, h = NaN, under = stop.underground, lateral = spec.width / 2 + 0.9;
+    const raw = this.mapped(stop), mode = stop.mode, spec = VEHICLES[MODE_VEHICLE[mode]], road = mode === 'bus' || mode === 'trolleybus' || mode === 'taxi', kerb = this.left ? -1 : 1, b = this.built.get(pattern), i = b?.index.get(stop.id), W = this.nets.walk; let x = raw.x, z = raw.z, y = NaN, h = NaN, under = raw.underground, lateral = spec.width / 2 + 0.9;
     if (b && i !== undefined && pattern.shape) { const s = pattern.dist[i], p = b.line.smoothAt(s, 5); x = p.x; y = p.y; z = p.z; h = p.heading; if (!road && mode !== 'ferry') { under = false; for (let k = 0; k < pattern.under.length; k += 2) if (s >= pattern.under[k] && s <= pattern.under[k + 1]) under = true; } if (road) lateral = this.kerbAt(x, z, h, spec.width / 2); }
     else {
-      const g = road ? this.nets.drive : this.nets.rail, q = mode === 'ferry' ? null : this.spotsFor(mode, stop).sort((a, c) => a.cost - c.cost)[0];
-      if (q) { const p = g.piece(q.h, q.s, q.s + 0.5), e = q.h >> 1; h = localHeading(g, q.h, q.s) ?? 0; x = p[0]; y = p[1]; z = p[2]; if (road) lateral = g.half[e] + 0.85; else under = !!g.under[e]; } else if (mode === 'ferry') { const v = this.berth(stop); if (v) { x = v.x; z = v.z; h = v.h; y = this.nets.waterLevel(x, z); } }
+      const g = road ? this.nets.drive : this.nets.rail, q = mode === 'ferry' ? null : this.spotsFor(mode, raw).sort((a, c) => a.cost - c.cost)[0];
+      if (q) { const p = g.piece(q.h, q.s, q.s + 0.5), e = q.h >> 1; h = localHeading(g, q.h, q.s) ?? 0; x = p[0]; y = p[1]; z = p[2]; if (road) lateral = g.half[e] + 0.85; else under = !!g.under[e]; } else if (mode === 'ferry') { const v = this.berth(raw); if (v) { x = v.x; z = v.z; h = v.h; y = this.nets.waterLevel(x, z); } }
     }
     if (Number.isNaN(h)) { const w = this.nets.nearestWalk(x, z, 60); stop.y = w ? w.y : this.terrain.at(x, z, stop.y); if (w && w.d < 25) stop.access = [{ x: w.x, y: w.y, z: w.z, node: w.node }]; if (Number.isNaN(stop.heading)) stop.heading = 0; return; }
     // side of the vehicle: the kerb for buses; for the rest the side on which the platform is mapped
-    const own = (stop.x - x) * Math.cos(h) + (stop.z - z) * Math.sin(h); let side = road ? kerb : Math.abs(own) > 1.2 ? Math.sign(own) : kerb; if (mode === 'ferry') lateral = spec.width / 2 + 0.8;
+    const own = (raw.x - x) * Math.cos(h) + (raw.z - z) * Math.sin(h); let side = road ? kerb : Math.abs(own) > 1.2 ? Math.sign(own) : kerb; if (mode === 'ferry') lateral = spec.width / 2 + 0.8;
     const spot = (sd: number) => [x + Math.cos(h) * lateral * sd, z + Math.sin(h) * lateral * sd] as const, onTrack = (sd: number) => { const [px, pz] = spot(sd), g = this.nets.rail; return !!g.nearest(px, pz, 1.5, (e) => g.ekind[e] !== RailClass.Ferry && !!g.under[e] === under, 0); }; if (!road && mode !== 'ferry' && onTrack(side) && !onTrack(-side)) side = -side;
     [x, z] = spot(side); stop.x = x; stop.z = z; stop.heading = h - (side * Math.PI) / 2; stop.underground = under; if (under) { stop.y = y + spec.floor; stop.access = this.entrances(stop); return; }
     const w = this.nets.nearestWalk(x, z, mode === 'ferry' ? 140 : 60), t = this.terrain.at(x, z, y); stop.y = mode === 'rail' || mode === 'metro' || mode === 'monorail' || mode === 'funicular' ? y + spec.floor - 0.03 : mode === 'ferry' ? Math.max(t, y + 1.2) : w && w.d < 5 ? w.y : Math.abs(t - y) < 1.5 ? t + 0.14 : y + 0.14;
@@ -196,7 +205,12 @@ export class ShapeBuilder {
     const W = this.nets.walk, P = W.pos, o: { x: number; y: number; z: number; node: number; d: number }[] = [], seen = new Set<number>(), T = this.terrain;
     W.around(s.x, s.z, reach, (e) => { if (W.ekind[e] !== Walk.Steps) return; const a = W.to[e * 2 + 1], b = W.to[e * 2]; for (const [lo, hi] of [[a, b], [b, a]]) if (P[lo * 3 + 1] < P[hi * 3 + 1] - 2 && P[lo * 3 + 1] < T.at(P[lo * 3], P[lo * 3 + 2], 0) - 2 && W.degree(lo) === 1 && !seen.has(hi) && W.componentLength(hi) > 150) { const x = P[hi * 3], z = P[hi * 3 + 2], d = Math.hypot(x - s.x, z - s.z); if (d < reach) { seen.add(hi); o.push({ x, y: P[hi * 3 + 1], z, node: hi, d }); } } });
     const far = (list: typeof o, q: { x: number; z: number }, m: number) => list.every((c) => Math.hypot(c.x - q.x, c.z - q.z) > m), pick: typeof o = []; for (const q of o.sort((a, b) => a.d - b.d)) if (pick.length < 5 && far(pick, q, 14)) pick.push(q);
-    if (!pick.length) { const r0 = hash2(Math.round(s.x), Math.round(s.z)) * Math.PI * 2; for (let k = 0; k < 6 && pick.length < 3; k++) { const a = r0 + (k * Math.PI * 2) / 3 + (k > 2 ? Math.PI / 3 : 0), R = 46, x = s.x + Math.cos(a) * R, z = s.z + Math.sin(a) * R, w = this.nets.nearestWalk(x, z, 42, (e) => { const q = W.ekind[e]; return (q === Walk.Sidewalk || q === Walk.Pedestrian || q === Walk.Footway || q === Walk.Shared) && Math.abs(W.pos[W.to[e * 2] * 3 + 1] - T.at(W.pos[W.to[e * 2] * 3], W.pos[W.to[e * 2] * 3 + 2], 0)) < 2; }); if (!w) continue; const d = Math.hypot(w.x - s.x, w.z - s.z); if (d < 14 || d > 95 || !far(pick, w, 32)) continue; const n = w.node; pick.push({ x: P0(W, n, 0), y: P0(W, n, 1), z: P0(W, n, 2), node: n, d }); } }
+    const mapped = pick.length, r0 = hash2(Math.round(s.x), Math.round(s.z)) * Math.PI * 2, want = mapped ? 2 : 3, plain = new Set<number>([Walk.Sidewalk, Walk.Pedestrian, Walk.Footway, Walk.Shared]);
+    const street = (e: number) => { const n = W.to[e * 2]; return plain.has(W.ekind[e]) && Math.abs(P[n * 3 + 1] - T.at(P[n * 3], P[n * 3 + 2], 0)) < 2; };
+    for (const [R, near, max, apart] of [[46, 42, 95, 32], [85, 75, 160, 45]]) for (let k = 0; k < 6 && pick.length < (R > 50 ? 2 : want); k++) {
+      const a = r0 + (k * Math.PI * 2) / 3 + (k > 2 ? Math.PI / 3 : 0), w = this.nets.nearestWalk(s.x + Math.cos(a) * R, s.z + Math.sin(a) * R, near, street); if (!w) continue; const d = Math.hypot(w.x - s.x, w.z - s.z); if (d < 14 || d > max || !far(pick, w, apart)) continue;
+      const n = w.node; pick.push({ x: P0(W, n, 0), y: P0(W, n, 1), z: P0(W, n, 2), node: n, d });
+    }
     if (!pick.length) { const w = this.nets.nearestWalk(s.x, s.z, 260); if (w) pick.push({ x: w.x, y: w.y, z: w.z, node: w.node, d: w.d }); } return pick.map(({ x, y, z, node }) => ({ x, y, z, node }));
   }
 }

@@ -38,7 +38,7 @@ const DRESS: Record<Dress, Wear | [Wear, Wear]> = {
   sari: { sex: 'w', top: C.vivid, hem: 0.06, flare: 0.06, sleeve: 1.24, pat: Pat.Border, accent: C.gold, bits: b(Bit.Sash) },
   lungi: { sex: 'm', top: 'e9e5da c9d5dc 8f9f8a b9a58a', bottom: '6b7f9a a8653f 4c7a63 8a4a4a', accent: list('e8e0cf 2f3a4a'), hem: 0.16, flare: 0.03, sleeve: 1.2, pat: Pat.Checks },
   sarong: [{ sex: 'm', top: 'f1ede2 d8cbb0 8f9f8a 5b6f8a', bottom: '6a4a3a 2f4a7a 4a3f4a', accent: C.gold, hem: 0.14, flare: 0.03, sleeve: 1.2, pat: Pat.Checks }, { sex: 'w', top: 'f1ede2 e0b8b4 c9d8c4 d9a84a b86a7a', bottom: '7a2f4a 2f6a58 6a3b2a 3f3f7a', accent: C.gold, hem: 0.1, flare: 0.02, sleeve: 1.05, pat: Pat.Print }],
-  gho: { sex: 'm', top: '5a3a34 3b3f4a 7a5a3c 5f625f 7a3a2f', bottom: '2a2a2e', accent: list('f0ece2'), hem: 0.55, flare: 0.05, sleeve: 0.9, cuff: 0.45, pat: Pat.Stripes, topPat: Pat.Stripes, bits: b(Bit.Belt, Bit.Loose, Bit.Cuffs, Bit.Vneck) },
+  gho: { sex: 'm', top: '5a3a34 3b3f4a 7a5a3c 5f625f 7a3a2f', accent: list('f0ece2'), hem: 0.55, flare: 0.05, sleeve: 0.9, cuff: 0.45, pat: Pat.Stripes, topPat: Pat.Stripes, bits: b(Bit.Belt, Bit.Loose, Bit.Cuffs, Bit.Vneck) },
   kimono: [{ sex: 'w', top: '2f3f63 6f4a5c 4d6b66 c9b8a2 a85a62 8fa3b8', accent: list('e0c98a b84a4a d9d2c0 3f5a4a'), hem: 0.08, flare: 0.0, sleeve: 0.94, cuff: 1, pat: Pat.Print, topPat: Pat.Print, bits: b(Bit.Belt, Bit.Vneck, Bit.Loose, Bit.Bun) }, { sex: 'm', top: '3a4350 4a4a4f 5f5a50 2f3a3a', accent: list('1f2328 7a705c'), hem: 0.1, flare: 0.0, sleeve: 0.94, cuff: 0.85, bits: b(Bit.Belt, Bit.Vneck, Bit.Loose) }],
   hanbok: { sex: 'w', top: 'f3eee4 e8c9cf d9e4d4 f0dfae', bottom: 'c0485a 2f5a8c 3f8a78 7a5aa0 d98a9a', accent: list('b8324a 2f5fa8'), hem: 0.06, flare: 0.42, sleeve: 0.92, cuff: 0.7, bits: b(Bit.Vneck, Bit.Bun) },
   boubou: [{ sex: 'm', top: 'f0ece0 8fb8d6 3f6fb0 b9a06a 6a8f7a d9d3c6', hem: 0.12, flare: 0.24, sleeve: 0.96, cuff: 1, bits: b(Bit.Loose, Bit.Vneck), head: { kufi: 0.7 } }, { sex: 'w', top: 'd9a83c 6a4f9a 3f8f6a c2542e 2f6fa8 b83a6a', accent: C.gold, hem: 0.07, flare: 0.26, sleeve: 0.98, cuff: 1, pat: Pat.Print, topPat: Pat.Print, bits: b(Bit.Loose), scarf: 0 }],
@@ -92,7 +92,7 @@ export function makeLook(key: number, style: StyleProfile): Look {
   if (!woman && r() < (wear ? 0.5 : 0.24)) d.bits |= b(Bit.Beard);
   // --- things people carry
   const l = r(), hatOn = d.bits & b(Bit.Sunhat, Bit.Cap); if (tourist ? l < 0.7 : !wear && !old && l < 0.18) d.bits |= b(Bit.Backpack); else if (woman ? l < 0.72 : l < 0.16) d.bits |= b(Bit.Bag); if (!hatOn && d.bits & b(Bit.Backpack, Bit.Bag)) d.extra = one(r, C.bag);
-  const carrier = !(d.bits & b(Bit.Backpack)) && r() < (old || wear ? 0.22 : 0.13), phone = !old && r() < 0.1, kid = !tourist && !office && !old && !carrier && r() < 0.09;
+  const carrier = !(d.bits & b(Bit.Backpack)) && r() < (old || wear ? 0.22 : 0.13), phone = !old && r() < 0.1, kid = !tourist && !office && !old && !carrier && r() < 0.15;
   if (carrier) d.bits |= b(Bit.Carrier);
   const m = r(), idle = phone || (!old && m < 0.3) ? Idle.Phone : m < 0.55 ? Idle.Relaxed : m < 0.75 && !carrier ? Idle.Clasped : m < 0.88 && !carrier ? Idle.Crossed : Idle.Relaxed;
   if (idle === Idle.Phone) d.bits |= b(Bit.Phone);

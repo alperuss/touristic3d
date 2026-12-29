@@ -29,5 +29,12 @@ export async function run(def: string) {
   }
   if (q.has('far')) { const l = (v as unknown as { lod: THREE.LOD }).lod; l.autoUpdate = false; l.levels.forEach((x, i) => { x.object.visible = i === Number(q.get('far')); }); }
   const info = () => { const I = st.renderer.info.render; return { calls: I.calls, tris: I.triangles, build: Math.round(ms) }; }; (window as never as { info: unknown }).info = info;
-  if (q.get('run') === '1') st.onTick((_dt, t) => v.place(path, s + ((t * 6) % 100) - 50)); st.onTick((dt, t) => v.update(dt, t)); st.ready();
+  if (q.get('run') === '1') st.onTick((_dt, t) => v.place(path, s + ((t * 6) % 100) - 50)); st.onTick((dt, t) => v.update(dt, t));
+  // ?sheet=x,y,z,lx,ly,lz,fov | i,x,y,z,yaw,pitch,fov (local eye); ... : several pictures in one
+  if (q.has('sheet')) {
+    const V = q.get('sheet')!.split(';').map((t) => t.split(',')), W = 640, H = 360, c = document.createElement('canvas'); c.width = W * 2; c.height = H * Math.ceil(V.length / 2); c.style.cssText = 'position:fixed;left:0;top:0;z-index:9'; st.renderer.setPixelRatio(1); st.renderer.setSize(W, H); st.camera.aspect = W / H; const x = c.getContext('2d')!; st.controls.enabled = false; v.update(0.1, 1);
+    V.forEach((a, i) => { const n = a.map(Number), cam = st.camera, look = new THREE.Vector3(); if (a[0] === 'i') { const e = v.toWorld([n[1], n[2], n[3]], cam.position), h = v.headingAt(n[3]) + (n[4] || 0) * Math.PI / 180, b = (n[5] || 0) * Math.PI / 180; look.set(e.x + Math.sin(h) * Math.cos(b), e.y + Math.sin(b), e.z - Math.cos(h) * Math.cos(b)); cam.fov = n[6] || 70; v.setState({ interior: true }); } else { cam.position.set(n[0], n[1], n[2]); look.set(n[3], n[4], n[5]); cam.fov = n[6] || 45; v.setState({ interior: false }); }
+      cam.near = 0.06; cam.updateProjectionMatrix(); cam.lookAt(look); st.env.shadowRadius = 60; for (let k = 0; k < 2; k++) { st.env.update(1, look, st.renderer); st.renderer.render(st.scene, cam); } x.drawImage(st.renderer.domElement, (i % 2) * W, (i >> 1) * H); });
+    document.body.append(c); (window as never as { __ready: boolean }).__ready = true;
+  } else st.ready();
 }

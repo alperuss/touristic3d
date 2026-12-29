@@ -100,7 +100,7 @@ export class Scenery {
     this.shrines?.update(f.focus); this.heroes?.update(f.focus); this.marine?.update?.(live);
     const [, , R] = CARS[this.quality], wide = clamp(R + o.height * 0.9, R, 950), far = o.height > 1500; this.traffic.setEnabled(day && !far); this.traffic.setBoss(o.boss);
     this.cars.nearDistance = this.quality === 'low' ? 30 : 60; this.traffic.update(f.dt * o.pace, f.time, f.focus, { night: f.night, radius: wide });
-    if (this.people) { const [, r] = FOLK[this.quality]; this.people.update(f.dt * Math.min(o.pace, 3), f.focus, { night: f.night, radius: clamp(r + o.height * 0.4, r, 260), avoid: o.avatar ?? undefined, door: o.door, hide: !day || o.height > 420 }); this.crowd?.update?.(f.camera.position); }
+    if (this.people) { const [, r] = FOLK[this.quality]; this.crowd?.update?.(f.camera.position); this.people.update(f.dt * Math.min(o.pace, 3), f.focus, { night: f.night, radius: clamp(r + o.height * 0.4, r, 260), avoid: o.avatar ?? undefined, door: o.door, hide: !day || o.height > 420 }); }
     if ((this.toneT -= f.dt) < 0 || f.focus.distanceTo(this.toneAt) > 40) { this.toneT = 1.5; this.toneAt.copy(f.focus); this.listen(f.focus); }
   }
   /** what the surroundings sound like */

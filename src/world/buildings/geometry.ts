@@ -43,6 +43,7 @@ function roofMaterial(rgb: number, flat: boolean, o: { style: StyleProfile; coun
 
 export function buildCell(c: CellIn, o: BuildOpts): CellOut {
   const t0 = performance.now(), b = c.b, s = new Shell(), lod = o.lod, near = lod === 0, kit = near ? new Kit() : null, cyl = near ? new Kit() : null, gy = sampler(c), st = o.style, pal = palette(st), upright = st.verticalSigns ?? 0; let count = 0, walls = 0;
+  const bulk = new Map<number, number>(); for (let i = 0; i < b.n; i++) if (b.flags[i] & BFlag.Part) bulk.set(b.seed[i], Math.max(bulk.get(b.seed[i]) ?? 0, b.height[i])); // parts share the seed of their building
   for (let i = 0; i < b.n; i++) {
     const fl = b.flags[i]; if (fl & BFlag.Hidden) continue;
     const r0 = b.ring[i], r1 = b.ring[i + 1]; if (r1 <= r0) continue;
@@ -62,7 +63,7 @@ export function buildCell(c: CellIn, o: BuildOpts): CellOut {
     // deep blocks around courtyards get a steep zinc or slate attic all around instead of a plain flat top
     if (!pitched && !part && st.mansard && area > 60 && top - y0 > 11 && top - y0 < 34 && floors >= 4 && (type === BType.Residential || type === BType.Generic || type === BType.Hotel || type === BType.Commercial || type === BType.Office || type === BType.Civic) && r() < st.mansard * 1.15) { band = 0.95; rise = 2.7; floors--; pitched = true; }
     const wallC = hexAt(b.color, i) || pick(st.walls, r()).hex, roofC = hexAt(b.roofColor, i) || pick(pitched ? st.roofs : st.flatRoofs ?? st.roofs, r()).hex;
-    const q = design({ type, flags: fl, H: top - (pitched ? rise : 0) - y0, floors, area, color: wallC, seed, style: st, pitched, maxEdge, edges: n, country: o.country, pal }), rm = roofMaterial(roofC, !pitched, { style: st, country: o.country, type, part, known: (fl & BFlag.ColorKnown) !== 0, r, nf: q.nf, roof, area });
+    const q = design({ type, flags: fl, H: top - (pitched ? rise : 0) - y0, floors, area, color: wallC, seed, style: st, pitched, maxEdge, edges: n, country: o.country, pal, bulk: part ? bulk.get(seed) : undefined, floating }), rm = roofMaterial(roofC, !pitched, { style: st, country: o.country, type, part, known: (fl & BFlag.ColorKnown) !== 0, r, nf: q.nf, roof, area });
     const plan = new RoofPlan({ band, capRgb: pick(st.flatRoofs ?? st.roofs, 0.5).hex, outer, outerFl, holes, roof, top, rise, axis: b.axis[i], rgb: rm.rgb, mat: rm.mat, age: q.age, lod, part, parapet: Math.min(q.parapet, (top - y0) * 0.2), trim: q.trim, wallRgb: q.rgb, seed, gableFront: GABLE_FRONT.has(o.country) && !!(fl & BFlag.Historic) || GABLE_FRONT.has(o.country) && o.country !== 'DE' && area < 180, overhang: type === BType.House ? 0.45 : q.old ? 0.38 : 0.3, canopy: type === BType.Roof });
     const base = floating ? bottom : b.groundMin[i] - 0.6, H = plan.eave - y0, layouts = new Map<number, Layout>();
 
@@ -72,11 +73,11 @@ export function buildCell(c: CellIn, o: BuildOpts): CellOut {
       for (let k = 0; k < m; k++) {
         const j = (k + 1) % m, ax = p[k * 2], az = p[k * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.02) continue; walls++;
         const nx = (bz - az) / L, nz = -(bx - ax) / L, ya = plan.wallTop(ax, az), yb = plan.wallTop(bx, bz), gA = floating ? -50 : gy(bx, bz) - y0, gB = floating ? -50 : gy(ax, az) - y0, party = (f[k] & Edge.Party) !== 0, street = (f[k] & (Edge.Street | Edge.Main)) !== 0;
-        const l = layout(q, L, Math.min(H, Math.max(ya, yb) - y0 - (plan.kind === 'flat' ? 0 : 0)), gA, gB, { street, party, shop: (f[k] & Edge.Shop) !== 0 && !part, main: k === main && ring === 0 && !part, seed: (seed * 37 + k * 11) & 255, doorAt });
+        const l = layout(q, L, Math.min(H, Math.max(ya, yb) - y0 - (plan.kind === 'flat' ? 0 : 0)), gA, gB, { street, party, shop: (f[k] & Edge.Shop) !== 0 && !floating, main: k === main && ring === 0 && (!part || (!floating && (f[k] & Edge.Main) !== 0)), seed: (seed * 37 + k * 11) & 255, doorAt });
         layouts.set(ring * 65536 + k, l); s.set(l.w); const h = L / 2, v = [s.v(bx, base, bz, nx, 0, nz, -h, base - y0), s.v(ax, base, az, nx, 0, nz, h, base - y0), s.v(ax, ya, az, nx, 0, nz, h, ya - y0), s.v(bx, yb, bz, nx, 0, nz, -h, yb - y0)]; s.q(v[0], v[1], v[2], v[3]);
         if (near) frames.push({ l, f: { x: (ax + bx) / 2, z: (az + bz) / 2, tx: (ax - bx) / L, tz: (az - bz) / L, y0 }, fl: f[k], src: k });
       }
-      if (near && !part) for (let k = 0; k < frames.length; k++) { const g = frames[k], N = frames.length, prev = frames[(k + N - 1) % N], next = frames[(k + 1) % N], wrap = (a: typeof g, e: typeof g) => { const cr = a.f.tx * e.f.tz - a.f.tz * e.f.tx, dt = a.f.tx * e.f.tx + a.f.tz * e.f.tz; return cr <= 0 ? 0 : Math.min(1.2, cr / (1 + dt + 1e-3)); };
+      if (near && !(part && q.blind)) for (let k = 0; k < frames.length; k++) { const g = frames[k], N = frames.length, prev = frames[(k + N - 1) % N], next = frames[(k + 1) % N], wrap = (a: typeof g, e: typeof g) => { const cr = a.f.tx * e.f.tz - a.f.tz * e.f.tx, dt = a.f.tx * e.f.tx + a.f.tz * e.f.tz; return cr <= 0 ? 0 : Math.min(1.2, cr / (1 + dt + 1e-3)); };
         // edges run right to left, so the next edge continues at the left end
         wallDetails(kit!, cyl!, g.l, q, g.f, { endL: next.fl & Edge.Party ? 0 : wrap(g, next), endR: prev.fl & Edge.Party ? 0 : wrap(prev, g), words: o.words, type, pitched: plan.kind !== 'flat', party: (g.fl & Edge.Party) !== 0, wordsVertical: upright, r, pal }); }
     };

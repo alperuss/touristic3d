@@ -29,7 +29,7 @@ void crowdPose(){
   if ( grp >= 0 && ! has( m, grp ) ) { cP = vec3( 0.0, 0.9, 0.0 ); cN = vec3( 0.0, 1.0, 0.0 ); return; }
   float sh = B0.x, hp = B0.y, belly = B0.z, fem = has( m, 11 ) ? 1.0 : 0.0, loose = has( m, 19 ) ? 1.0 : 0.0, flare = float( ( pk >> 6 ) & 15 ) / 30.0, cuff = float( pk >> 10 ) / 15.0, hem = iMisc.x, bob = iPA.w;
   if ( bone == 1 ) {
-    float cover = smoothstep( iMisc.z - 0.02, iMisc.z + 0.02, p.y ), th = mat == 7 ? 1.0 : mix( 0.86, 1.06 + 0.05 * fem * smoothstep( 0.55, 0.8, p.y ), cover ); p.xz = vec2( side * ${J.hipX}, 0.0 ) + ( p.xz - vec2( side * ${J.hipX}, 0.0 ) ) * th; p.x *= hp;
+    float cover = smoothstep( iMisc.z - 0.02, iMisc.z + 0.02, p.y ), th = mat == 7 ? 1.0 : mix( 0.86, 1.06 + 0.05 * fem * smoothstep( 0.55, 0.8, p.y ), cover ); if ( mat == 6 && has( m, 6 ) ) th *= mix( 1.0, 0.74, smoothstep( hem - 0.02, hem + 0.14, p.y ) ); p.xz = vec2( side * ${J.hipX}, 0.0 ) + ( p.xz - vec2( side * ${J.hipX}, 0.0 ) ) * th; p.x *= hp;
     vec4 q = side < 0.0 ? iPA : iPB;
     bendX( p, n, vec2( ${J.ankle}, 0.0 ), q.z * ( mat == 7 ? 1.0 : 1.0 - smoothstep( 0.06, 0.13, p.y ) ) );
     bendX( p, n, vec2( ${J.knee}, 0.004 ), - q.y * smoothstep( ${(J.knee + 0.06).toFixed(3)}, ${(J.knee - 0.06).toFixed(3)}, vRest.y ) );
@@ -39,17 +39,19 @@ void crowdPose(){
   if ( bone == 4 ) { // skirt or robe around both legs
     float u = p.y, y = mix( ${J.waist}, hem, u ), s = p.x, c = p.z, k = smoothstep( 0.0, 0.2, ( ${J.waist} - y ) ), d = max( 0.0, 0.86 - y );
     vec2 r = mix( vec2( 0.158, 0.114 ), vec2( 0.183 * hp, 0.136 ), k ) + flare * vec2( 0.85, 1.0 ) * pow( u, 0.8 ) * 0.9 - vec2( 0.03, 0.012 ) * smoothstep( 0.0, 0.6, d ) * ( 1.0 - min( flare * 8.0, 1.0 ) ) + loose * 0.008;
-    float f = ( 0.006 + 0.05 * flare ) * u * u, w = cos( atan( s, - c ) * 7.0 ); r += f * w; r.y += c < 0.0 ? belly * 0.03 * ( 1.0 - k ) : 0.0;
+    float f = ( 0.006 + 0.05 * flare ) * u * u, w = cos( atan( s, - c ) * 5.0 ); r += f * w; r.y += c < 0.0 ? belly * 0.03 * ( 1.0 - k ) : 0.0;
     vec3 q = vec3( s * r.x, y, c * r.y ); float zl = legZ( max( y, 0.1 ), iPA.x, iPA.y ), zr = legZ( max( y, 0.1 ), iPB.x, iPB.y ), own = mix( zl, zr, smoothstep( -0.09, 0.09, q.x ) ), env = c < 0.0 ? min( zl, zr ) : max( zl, zr );
-    q.z += mix( own, env, 0.55 * abs( c ) + 0.25 ) * smoothstep( 0.92, 0.7, y ) * 0.94; q.y += 0.12 * max( abs( zl ), abs( zr ) ) * u * step( hem, 0.4 );
-    n = normalize( vec3( s / max( r.x, 0.05 ), flare * 4.0 * u * 0.5 + 0.02, c / max( r.y, 0.05 ) ) * vec3( 0.13, 1.0, 0.13 ) + vec3( c, 0.0, - s ) * 7.0 * f / 0.16 * sin( atan( s, - c ) * 7.0 ) * -0.9 );
+    if ( c < 0.0 && y < ${J.knee} ) { float kz = min( 0.0, min( legZ( ${J.knee}, iPA.x, iPA.y ), legZ( ${J.knee}, iPB.x, iPB.y ) ) ); env = min( env, kz * 0.8 ); own = mix( own, min( own, kz * 0.6 ), smoothstep( 0.0, -0.6, c ) ); } // cloth hangs down from the forward knee
+    q.z += mix( own, env, 0.55 * abs( c ) + 0.25 ) * smoothstep( 0.92, 0.7, y ) * mix( 0.84, 0.95, smoothstep( 0.1, 0.5, hem ) ); q.y += 0.12 * max( abs( zl ), abs( zr ) ) * u * step( hem, 0.4 );
+    n = normalize( vec3( s / max( r.x, 0.05 ), flare * 4.0 * u * 0.5 + 0.02, c / max( r.y, 0.05 ) ) * vec3( 0.13, 1.0, 0.13 ) + vec3( c, 0.0, - s ) * 5.0 * f / 0.16 * sin( atan( s, - c ) * 5.0 ) * -0.9 );
     p = q; bendY( p, n, vec2( 0.0 ), iPE.w * ( 1.0 - 0.7 * u ) ); bendX( p, n, vec2( ${J.hip}, 0.0 ), - iPB.w * 0.6 * ( 1.0 - k ) ); p.y += bob; cP = p; cN = n; return;
   }
   float lift = 0.0;
   if ( bone == 0 ) {
     float up = smoothstep( 1.0, 1.32, p.y ); p.x *= mix( hp, sh, up ) * ( 1.0 - 0.07 * fem * bump( p.y, 1.1, 0.1 ) ) * ( 1.0 + 0.06 * loose ); if ( mat == 11 ) { p.z += ( p.z > 0.12 ? 1.0 : 0.0 ) * 0.004; } else {
     float fr = p.z < 0.0 ? 1.0 : 0.15; p.z *= 1.0 + 0.05 * loose; p.z -= fr * ( belly * 0.075 * bump( p.y, 1.09, 0.13 ) + fem * 0.026 * bump( p.y, 1.285, 0.07 ) * ( 0.6 + 0.4 * bump( abs( p.x ), 0.075, 0.05 ) ) ); if ( fem > 0.5 && mat == 2 ) n = normalize( n + vec3( 0.0, ( p.y - 1.285 ) * 5.0 * bump( p.y, 1.285, 0.09 ) * fr, 0.0 ) );
-    if ( has( m, 14 ) ) { p.xz *= 1.05; if ( p.y < 0.96 ) p.y -= 0.05; } if ( mat == 2 && has( m, 6 ) && ! has( m, 14 ) && p.y < 1.04 ) p.xz *= 0.93; }
+    if ( has( m, 14 ) ) { p.xz *= 1.05; if ( p.y < 0.96 ) p.y -= 0.05; } if ( mat == 2 && has( m, 6 ) && ! has( m, 14 ) && p.y < 1.04 ) p.xz *= 0.93; if ( mat == 5 && has( m, 6 ) ) p.xz *= 0.9;
+    if ( mat == 2 && p.y < 1.0 && ! has( m, 6 ) ) { float zl = legZ( p.y, iPA.x, iPA.y ), zr = legZ( p.y, iPB.x, iPB.y ), own = mix( zl, zr, smoothstep( -0.1, 0.1, p.x ) ); p.z += ( own + ( p.z < 0.0 ? min( zl, zr ) : max( zl, zr ) ) ) * 0.8 * smoothstep( 1.0, 0.86, p.y ); } } // the shirt tail gives way to the thigh
   }
   if ( bone == 2 ) {
     float ax = side * ${J.armX} * sh, w = smoothstep( ${(J.elbow + 0.07).toFixed(3)}, ${(J.elbow - 0.07).toFixed(3)}, p.y ); float cv = smoothstep( iMisc.y - 0.012, iMisc.y + 0.012, p.y ), r = mat == 3 ? mix( 0.88, 1.1 + 0.12 * loose, cv ) + cuff * 1.5 * cv * smoothstep( 1.2, 0.9, p.y ) : 1.0; r *= mix( 1.0, 0.87, fem );
@@ -114,16 +116,16 @@ vec3 person(){
         if ( front && ( k == 2 || ( k == 0 && fract( vColA.z * 0.0137 ) > 0.45 ) ) && ! has( m, 11 ) && ! has( m, 6 ) ) { c *= 1.0 - 0.35 * near * seam; if ( ax < 0.0045 && abs( fract( p.y * 10.5 ) - 0.5 ) < 0.05 && p.y < neck ) c = mix( c, vec3( 0.75 ), near ); if ( p.y > 1.445 && ax < 0.075 && ax > ( p.y - 1.41 ) * 0.4 ) c = top * 1.12; }
       }
       if ( has( m, 17 ) ) { float t = dot( p.xy, vec2( 0.78, 0.62 ) ) - ( front ? 0.845 : 0.76 ); if ( front ? abs( t ) < 0.075 : t > 0.0 && t < 0.13 ) { c = low; if ( abs( abs( t ) - 0.066 ) < 0.009 ) c = acc; fold *= 1.0 - 0.12 * near * sin( t * 260.0 ); } }
-      if ( has( m, 15 ) && p.y < 1.125 && p.y > ( has( m, 19 ) && vMisc.x < 0.2 ? 0.98 : 1.045 ) ) c = ( ( pk >> 3 ) & 7 ) == 1 || vMisc.x < 0.2 ? acc : top * 0.45;
+      if ( has( m, 15 ) && p.y < 1.125 && p.y > ( has( m, 19 ) && vMisc.x < 0.2 ? 0.98 : 1.045 ) ) c = vMisc.x < 0.2 ? acc : top * 0.45;
       if ( has( m, 7 ) && ax > 0.085 && ax < 0.128 && ( front ? p.y > 1.08 : p.y > 1.36 ) ) c = mix( ext * 0.7, c, smoothstep( 0.019, 0.021, abs( ax - 0.106 ) ) ); if ( has( m, 8 ) ) { float t = p.x * 0.72 + ( p.y - 1.2 ) * -0.69 + 0.0; if ( abs( t ) < 0.0125 ) c = ext * 0.75; }
       fold *= 1.0 - 0.10 * near * smoothstep( 0.3, 1.0, sin( p.y * 52.0 + ax * 45.0 ) ) * smoothstep( 1.22, 1.0, p.y ); fold *= 0.72 + 0.28 * smoothstep( 0.26, 0.15, ax + ( 1.4 - p.y ) * 0.1 - 0.02 );
     }
   } else if ( mat == 4 || mat == 13 ) { c = skin; cRough = 0.62; if ( mat == 13 && p.y < 1.575 ) c *= 0.82 + 0.18 * smoothstep( 1.56, 1.5, p.y ); }
   else if ( mat == 5 || mat == 6 ) {
     c = low; if ( mat == 6 ) { float s = edge( vMisc.z, p.y ), denim = step( 0.02, low.b - low.r ); c *= 1.0 + 0.22 * denim * near * smoothstep( 0.05, 0.01, abs( ax - ${J.hipX} ) ) * smoothstep( 0.3, 0.1, abs( p.y - 0.62 ) ) * float( front ); fold *= 1.0 - 0.14 * near * smoothstep( 0.2, 1.0, sin( p.y * 80.0 + p.x * 40.0 ) ) * ( smoothstep( 0.12, 0.0, abs( p.y - ${J.knee} ) ) + smoothstep( 0.24, 0.08, p.y ) ); fold *= 1.0 - 0.35 * smoothstep( 0.06, 0.02, ax ) * smoothstep( 0.45, 0.8, p.y ); c = mix( skin, c, s ); cRough = mix( 0.62, cRough, s ); fold = mix( 1.0, fold, s ); }
-    if ( has( m, 6 ) && vMisc.x < 0.3 ) c *= 0.6;
+    if ( has( m, 6 ) && vMisc.x < 0.3 ) c *= 0.6; if ( has( m, 20 ) ) c = vec3( 0.022, 0.022, 0.026 );
   } else if ( mat == 7 ) { c = rgb( vColB.x ); float sole = 1.0 - edge( 0.02, p.y ); c = mix( c, c.r > 0.35 ? vec3( 0.75 ) : vec3( 0.05 ), sole ); if ( near > 0.0 && p.z < -0.05 && p.z > -0.115 && ax > ${(J.hipX - 0.012).toFixed(3)} && ax < ${(J.hipX + 0.026).toFixed(3)} && p.y > 0.045 ) c *= 0.7 + 0.5 * step( 0.5, fract( p.z * 75.0 ) ); cRough = 0.65; if ( vMisc.z > 1.0 && p.y > 0.05 && p.z < -0.03 && p.z > -0.13 ) c = skin; }
-  else if ( mat == 8 ) { float u = p.y, y = mix( ${J.waist}, vMisc.x, u ); int k = ( pk >> 3 ) & 7; vec2 g = vec2( atan( p.x, - p.z ) * 0.2, y ); c = k == 4 ? low : weave( k, low, acc, g, px * ( ${J.waist} - vMisc.x ) ); if ( k == 4 ) { float d = y - vMisc.x; if ( d < 0.05 || abs( d - 0.075 ) < 0.006 ) c = acc; } fold = 1.0 - ( 0.1 + 0.2 * near ) * u * smoothstep( 0.0, 1.0, - cos( atan( p.x, - p.z ) * 7.0 ) ) * 0.7; if ( ! has( m, 6 ) ) c = low; if ( ! gl_FrontFacing ) c *= 0.35; if ( has( m, 14 ) && u < 0.05 ) c = top; }
+  else if ( mat == 8 ) { float u = p.y, y = mix( ${J.waist}, vMisc.x, u ); int k = ( pk >> 3 ) & 7; vec2 g = vec2( atan( p.x, - p.z ) * 0.2, y ); c = k == 4 ? low : weave( k, low, acc, g, px * ( ${J.waist} - vMisc.x ) ); if ( k == 4 ) { float d = y - vMisc.x; if ( d < 0.05 || abs( d - 0.075 ) < 0.006 ) c = acc; } fold = 1.0 - ( 0.1 + 0.2 * near ) * u * smoothstep( 0.0, 1.0, - cos( atan( p.x, - p.z ) * 5.0 ) ) * 0.7; if ( ! has( m, 6 ) ) c = low; if ( ! gl_FrontFacing ) c *= 0.35; if ( has( m, 14 ) && u < 0.05 ) c = top; }
   else if ( mat == 9 ) { if ( front && oval( vec2( ax, p.y - 1.622 ), vec2( 0.06, 0.083 ) ) < 1.0 ) discard; c = acc; fold = 1.0 - 0.16 * near * smoothstep( 0.1, 1.0, sin( p.y * 70.0 + p.x * 34.0 + p.z * 22.0 ) ) * smoothstep( 1.62, 1.5, p.y ); fold *= 1.0 - 0.18 * near * smoothstep( 0.012, 0.0, abs( p.y - 1.525 - ax * 0.35 ) ); if ( ! gl_FrontFacing ) c *= 0.5; }
   else if ( mat == 10 ) { c = ext; cRough = 0.85; if ( has( m, 4 ) ) { c *= 0.92 + 0.12 * near * step( 0.5, fract( ( p.y + length( p.xz ) ) * 90.0 ) ); if ( p.y > 1.7 && p.y < 1.728 ) c = vec3( 0.03, 0.035, 0.05 ); } }
   else if ( mat == 11 ) { c = ext; cRough = 0.7; if ( p.z > 0.1 ) { vec2 b = vec2( ax, p.y ); if ( abs( p.y - 1.31 ) < 0.004 || ( abs( p.y - 1.19 ) < 0.004 && ax < 0.105 ) || ( abs( ax - 0.105 ) < 0.004 && p.y < 1.19 ) ) c *= 0.4; if ( length( vec2( p.x, p.y - 1.37 ) ) < 0.014 ) c = vec3( 0.7 ); } else if ( ax > 0.18 && abs( p.y - 0.98 ) < 0.004 ) c *= 0.45; if ( p.y < 0.8 ) { c = mix( ext, vec3( 0.55, 0.45, 0.33 ), 0.55 ); if ( p.y > 0.7 ) c *= 0.5; } }
@@ -136,7 +138,7 @@ function shared() {
   nearGeo ??= crowdGeometry(1); farGeo ??= crowdGeometry(0);
   material ??= extend(new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), {
     key: 'crowd', vertexPars: BONES, normal: 'crowdPose(); objectNormal = cN;', vertex: 'transformed = cP;', fragmentPars: CLOTH, color: 'diffuseColor.rgb = person();', rough: 'roughnessFactor = cRough; metalnessFactor = 0.0;',
-    emissive: 'totalEmissiveRadiance += vec3( 0.35, 0.5, 0.7 ) * cGlow * mix( 0.12, 0.8, gEnv.y );',
+    emissive: 'totalEmissiveRadiance += vec3( 0.35, 0.5, 0.7 ) * cGlow * mix( 0.1, 0.3, gEnv.y );',
   });
   depth ??= extend(new THREE.MeshDepthMaterial(), { key: 'crowd-depth', vertexPars: BONES, vertex: 'crowdPose(); transformed = cP;' });
   return { near: nearGeo, far: farGeo, material, depth };
@@ -167,7 +169,8 @@ function step(o: Float32Array, at: number, ph: number, len: number, hipY: number
 const tmpW = new Float32Array(POSE), tmpS = new Float32Array(POSE);
 /** walking; `cyc` counts double steps */
 function walkPose(o: Float32Array, l: Look, cyc: number, v: number, len: number, hold: number) {
-  const w = TAU * cyc, reach = len / 1.4, hip = J.hip - 0.012 - 0.03 * reach * reach + 0.013 * Math.cos(2 * w - 1.5); o[3] = hip - J.hip;
+  const w = TAU * cyc, reach = len / 1.4, hip = J.hip - 0.008 - reach * reach * (0.019 - 0.019 * Math.cos(2 * w - 3.8)); // highest when the legs pass each other
+  o[3] = hip - J.hip;
   step(o, 0, cyc, len, hip); step(o, 4, cyc + 0.5, len, hip); o[7] = l.lean + 0.015 + 0.02 * v;
   // left leg is in front at cyc = 0, so the right arm is too; the forearm lags a little
   const s = Math.cos(w), s2 = Math.cos(w - 0.35), A = (0.16 + 0.17 * v) * l.swing;
@@ -233,7 +236,7 @@ export class Crowd {
       const o = i * 6, x = a[o], y = a[o + 1], z = a[o + 2], h = a[o + 3], v = a[o + 4], p = this.person(a[o + 5], x, z, v); p.seen = this.frame; this.pose(p, x, z, v, dt, now, p.look.child ? 1 : 0); this.put(p, x, y, z, h, 0);
       if (p.look.child && this.drawn.length < this.cap) { const c = Math.cos(h), s = Math.sin(h), cx = x + c * 0.44 + s * 0.06, cz = z + s * 0.44 - c * 0.06, q = this.person(a[o + 5] + 5000, cx, cz, v); if (q.look !== p.look.child) q.look = p.look.child; q.seen = this.frame; this.pose(q, cx, cz, v, dt, now, -1); this.put(q, cx, y, cz, h, 0); }
     }
-    // the nearest ones get the good body; people already in it leave it a little later than they came
+    // the nearest ones get the good body
     const R = this.radius * this.radius, close = this.drawn.filter((e) => e.d < R); if (close.length > this.limit) close.sort((p, q) => p.d - q.d).length = this.limit; const set = new Set(close); let far = 0; close.forEach((e, i) => this.write(this.near, i, e)); for (const e of this.drawn) if (!set.has(e)) this.write(this.far, far++, e);
     this.flush(this.near, close.length); this.flush(this.far, far); this.stats.near = close.length; this.stats.far = far; this.stats.triangles = close.length * this.tris[0] + far * this.tris[1];
     if (this.people.size > this.drawn.length * 1.5 + 40) for (const [k, p] of this.people) if (this.frame - p.seen > 120) this.people.delete(k);
@@ -251,7 +254,9 @@ export class Crowd {
     m.count = n; m.visible = n > 0; if (!n) return; const g = m.geometry.attributes; for (const k of [...MOVING, ...STATIC]) { const b = g[k] as THREE.InstancedBufferAttribute; b.clearUpdateRanges(); b.addUpdateRange(0, n * 4); b.needsUpdate = true; } m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true;
   }
   dispose() {
-    this.object.removeFromParent(); for (const m of [this.near, this.far]) { m.dispose(); for (const k of [...MOVING, ...STATIC]) m.geometry.deleteAttribute(k); }
-    if (--users === 0) { nearGeo?.dispose(); farGeo?.dispose(); material?.dispose(); depth?.dispose(); nearGeo = farGeo = null; material = null; depth = null; }
+    this.object.removeFromParent(); const last = --users === 0;
+    // the body buffers are shared with other crowds: only the last one may free them
+    for (const m of [this.near, this.far]) { const g = m.geometry; if (!last) { g.setIndex(null); for (const k of ['position', 'normal', 'aPart']) g.deleteAttribute(k); } g.dispose(); m.dispose(); }
+    if (last) { material?.dispose(); depth?.dispose(); nearGeo = farGeo = null; material = depth = null; }
   }
 }

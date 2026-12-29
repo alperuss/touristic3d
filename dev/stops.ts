@@ -12,7 +12,7 @@ import type { FrameInfo, TileLayer } from '../src/world/layer';
 import { BLOCK_Z, CELL_Z, CELLS, GRID, type Mode, type Quality, type TransitLine, type TransitStop } from '../src/contracts';
 
 const q0 = new URLSearchParams(location.search), live = q0.has('lon'), S = createStage({ cam: [6, 3, 12], look: [0, 1.2, 0], ground: !live }), q = S.q, country = q.get('country') ?? 'TR', lat = Number(q.get('lat') ?? 41), lon = Number(q.get('lon') ?? 28.977), style = styleFor(country, lat);
-const stat: Record<string, unknown> = {}; (window as never as { stat: unknown }).stat = stat; const layers: TileLayer[] = []; let ctx: StopsContext = {}, stops: TransitStop[] = [], lines: TransitLine[] = [], near = new THREE.Vector3();
+const stat: Record<string, unknown> = {}; (window as never as { stat: unknown }).stat = stat; (window as never as { stage: unknown }).stage = S; const layers: TileLayer[] = []; let ctx: StopsContext = {}, stops: TransitStop[] = [], lines: TransitLine[] = [], near = new THREE.Vector3();
 
 if (!live) {
   const L = (id: string, ref: string, mode: Mode, color: string, n: number, sign: string): TransitLine => ({ id, ref, name: ref, mode, color, textColor: '#ffffff', headway: 600, headwayKnown: true, patterns: [{ id: `${id}p`, headsign: sign, stops: [n, 0], shape: null, dist: [0, 500], under: [], run: [0, 60], circular: false }] });
@@ -30,7 +30,7 @@ if (!live) {
   const g = new GroundLayer(country, lat), w = new Water(lat); cutGround(g.material); S.scene.add(w.object); await w.addBlock(block); layers.push(g, new BuildingsLayer({ country, lat, lon, style }), new TreesLayer(), new PropsLayer(style, country));
   const mode = q.get('mode'), at = stops.filter((s) => frame.blockAt(s.x, s.z) === kb && Number.isFinite(s.heading) && (!mode || s.mode === mode)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[Number(q.get('at') ?? 0)]; stat.stops = stops.length;
   if (at) { const a = at.underground ? at.access[0] ?? at : at, h = at.underground ? (await import('../src/world/props/stops')).entranceHeading(at.access[0], at, ctx).heading : at.heading, put = (v: THREE.Vector3) => v.set(a.x + v.x * Math.cos(h) + v.z * Math.sin(h), a.y + v.y, a.z + v.x * Math.sin(h) - v.z * Math.cos(h)); put(S.camera.position); put(S.controls.target); S.controls.update(); stat.stop = { name: at.name, mode: at.mode, lines: at.lines.length, y: at.y, ground: terrain.at(at.x, at.z, 0), access: at.access.length }; near.set(a.x, a.y, a.z); }
-  const cam = S.camera.position; await Promise.all(block.cells.flatMap((c) => { const d = Math.hypot(Math.max(0, Math.abs(cam.x - c.cx) - c.w / 2), Math.max(0, Math.abs(cam.z - c.cz) - c.d / 2)); if (d > 420) return []; return layers.map(async (l) => { const o = await l.build(c, 0); if (o) S.scene.add(o); }); }));
+  const cam = S.camera.position; await Promise.all(block.cells.flatMap((c) => { const d = Math.hypot(Math.max(0, Math.abs(cam.x - c.cx) - c.w / 2), Math.max(0, Math.abs(cam.z - c.cz) - c.d / 2)); if (d > Number(q.get('r') ?? 160)) return []; return layers.map(async (l) => { const o = await l.build(c, 0); if (o) S.scene.add(o); }); }));
 }
 const part = new Stops(style, country, ctx); S.scene.add(part.object); part.setStops(stops, lines, near); stat.left = driveLeft(country);
 const info = (dt: number, time: number): FrameInfo => ({ dt, time, camera: S.camera, focus: S.controls.target, hour: S.env.hour, night: S.env.night, mode: 'free', underground: false, quality: (q.get('q') ?? 'high') as Quality });

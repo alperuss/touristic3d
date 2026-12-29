@@ -34,7 +34,7 @@ function wayOut(c: Ctx, x: number, y: number, s: number) {
   c.save(); c.translate(x, y); c.scale(s / 64, s / 64); c.fillStyle = PAPER; c.beginPath(); c.moveTo(4, 60); for (let k = 0; k < 5; k++) { c.lineTo(4 + k * 12, 60 - k * 9); c.lineTo(16 + k * 12, 60 - k * 9); } c.lineTo(64, 60); c.closePath(); c.fill();
   c.beginPath(); c.arc(28, 7, 5.6, 0, 7); c.fill(); c.strokeStyle = PAPER; c.lineCap = 'round'; c.lineJoin = 'round'; const L = (w: number, ...p: number[]) => { c.lineWidth = w; c.beginPath(); c.moveTo(p[0], p[1]); for (let k = 2; k < p.length; k += 2) c.lineTo(p[k], p[k + 1]); c.stroke(); }; L(7.5, 26, 18, 23, 30); L(5, 23, 31, 31, 34, 32, 42); L(5, 22, 31, 17, 40, 9, 48); L(3.6, 27, 18, 35, 24, 40, 20); L(3.6, 25, 18, 16, 24, 15, 31); c.restore();
 }
-function arrow(c: Ctx, x: number, y: number, s: number, d: number) { c.save(); c.translate(x, y); c.scale(d * s, s); c.strokeStyle = PAPER; c.lineWidth = 0.17; c.lineCap = 'square'; c.beginPath(); c.moveTo(-0.45, 0); c.lineTo(0.42, 0); c.moveTo(0.05, -0.4); c.lineTo(0.45, 0); c.lineTo(0.05, 0.4); c.stroke(); c.restore(); }
+function arrow(c: Ctx, x: number, y: number, s: number, d: number) { c.save(); c.translate(x, y); c.rotate(-d * Math.PI / 2); c.scale(s, s); c.strokeStyle = PAPER; c.lineWidth = 0.17; c.lineCap = 'square'; c.beginPath(); c.moveTo(-0.45, 0); c.lineTo(0.42, 0); c.moveTo(0.05, -0.4); c.lineTo(0.45, 0); c.lineTo(0.05, 0.4); c.stroke(); c.restore(); }
 
 /** travel posters: flat shapes, no words, no real places */
 function poster(c: Ctx, k: number, w: number, h: number) {

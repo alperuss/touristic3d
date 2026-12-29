@@ -25,4 +25,11 @@ if (q.has('at')) { const a = s.anchors[q.get('at') as keyof StationAnchors]; loo
 if (q.has('tun')) { const a = path.smoothAt(stop + Number(q.get('tun')), 3); look(new THREE.Vector3(a.x, a.y + 2.4, a.z), a.heading + rad('yaw', 0), rad('pitch', -2)); }
 if (q.has('ride') && v) { const e = v.toWorld(v.spec.fpsEye, new THREE.Vector3()); look(e, v.headingAt(v.spec.fpsEye[2]) + v.spec.ride.heading + rad('yaw', 0), rad('pitch', -2)); }
 st.onTick((dt, t) => s.update(dt, t));
-(window as never as { info: unknown }).info = () => { const I = st.renderer.info.render; return { calls: I.calls, tris: I.triangles, hall: Math.round(ms), tunnel: Math.round(mt), tunnelTris: ((tubes[0] as THREE.Mesh).geometry.index!.count / 3) | 0 }; }; st.ready();
+(window as never as { info: unknown }).info = () => { const I = st.renderer.info.render; return { calls: I.calls, tris: I.triangles, hall: Math.round(ms), tunnel: Math.round(mt), tunnelTris: ((tubes[0] as THREE.Mesh).geometry.index!.count / 3) | 0 }; }; 
+// ?sheet=x,y,z,yaw,pitch,fov;... renders all these eyes into one picture (cheap contact sheets)
+if (q.has('sheet')) {
+  const V = q.get('sheet')!.split(';').map((t) => t.split(',').map(Number)), W = 640, H = 360, c = document.createElement('canvas'); c.width = W * 2; c.height = H * Math.ceil(V.length / 2); c.style.cssText = 'position:fixed;left:0;top:0;z-index:9'; st.renderer.setPixelRatio(1); st.renderer.setSize(W, H); st.camera.aspect = W / H; const x = c.getContext('2d')!; st.controls.enabled = false;
+  st.env.shadowRadius = 40; st.env.update(1, new THREE.Vector3(10, 0, 0), st.renderer); if (q.get('light') !== '0') lightUnderground(st.env, true); s.update(0, 1); v?.update(0.1, 1);
+  V.forEach(([ex, ey, ez, yaw = 90, pitch = -3, fov = 60], i) => { if (q.has('ride') && v) { v.place(path, stop + ex); v.setState({ interior: true }); const e = v.toWorld(v.spec.fpsEye, new THREE.Vector3()); yaw = (v.headingAt(v.spec.fpsEye[2]) + v.spec.ride.heading) * 180 / Math.PI + ey; ex = e.x; ey = e.y; ez = e.z; pitch = -2; fov = 68; } const a = yaw * Math.PI / 180, b = pitch * Math.PI / 180, cam = st.camera; cam.near = 0.06; cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(ex, ey, ez); cam.lookAt(ex + Math.sin(a) * Math.cos(b), ey + Math.sin(b), ez - Math.cos(a) * Math.cos(b)); st.renderer.render(st.scene, cam); x.drawImage(st.renderer.domElement, (i % 2) * W, (i >> 1) * H); });
+  document.body.append(c); (window as never as { __ready: boolean }).__ready = true;
+} else st.ready();

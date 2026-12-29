@@ -8,7 +8,7 @@ export const DECK = { y: 5, under: 4.56, x: 30, end: 45.8 };
 export const STAIR = { x0: 20, x1: 30, z0: 2.35, z1: 4.45, block0: 2.22, block1: 7.24, esc: [5.27, 6.5] as const };
 export const GATE_X = 36.3;
 /** opening to the street stairs in the end wall of the mezzanine */
-export const EXIT = { z0: 1.7, z1: 7.8, h: 3.1, rise: 5.4 };
+export const EXIT = { z0: 1.7, z1: 7.8, h: 2.75, rise: 5.4 };
 /** Straight lines between consecutive anchors are clear in every hall, whatever its length. */
 export const STATION_ANCHORS: StationAnchors = { streetArrival: [44.4, 5, 3.4], gate: [37.4, 5, 3.4], gateOut: [35.1, 5, 3.4], stairsTop: [30, 5, 3.4], stairsBottom: [20, 0, 3.4], wait: [0, 0, 1.4] };
 

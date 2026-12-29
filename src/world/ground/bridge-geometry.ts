@@ -9,28 +9,31 @@ import { LIFT, Sx, type GroundLook } from './look';
 import { Mesh, type MeshData } from './mesh';
 import { Kd, Solid, stations, type Station, type V3 } from './solid';
 import type { Lines } from './details-geometry';
+import { Decks, type Deck } from './bridge-family';
 
 export interface BridgeInput extends BlockInput { bridges: BridgeDef[]; roads: (Lines & { half: Float32Array }) | null }
 export interface BridgeMeshes { ground: MeshData | null; solid: MeshData | null }
 export type Super = 'none' | 'arch-stone' | 'truss' | 'tied-arch' | 'stayed' | 'suspension';
 
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
-export function superOf(b: Pick<BridgeDef, 'kind' | 'overWater' | 'span' | 'width' | 'id'>, length: number, old: boolean): Super {
-  if (b.overWater && b.span > 260 && length > b.span * 1.15) return 'suspension';
+/** @param clear height of the deck over the water, @param cut the bridge goes on in the next block */
+export function superOf(b: Pick<BridgeDef, 'kind' | 'overWater' | 'span' | 'width' | 'id'>, length: number, old: boolean, clear = 5, cut = false): Super {
+  if (b.overWater && b.span > 260 && length > 300) return cut ? 'stayed' : 'suspension';
   if (b.overWater && b.span > 105) return b.kind === 'rail' && b.span < 170 ? 'truss' : 'stayed';
-  if (b.kind !== 'rail' && b.overWater && b.span <= 38 && old && b.width > 2.4) return 'arch-stone';
-  if (b.overWater && b.span > 48) return b.kind === 'rail' || hash(b.id) % 3 === 0 ? 'truss' : 'tied-arch';
-  if (b.kind === 'rail' && b.span > 34) return 'truss'; return 'none';
+  if (b.kind !== 'rail' && b.overWater && b.width > 2.4 && old && clear < 11 && length < 420) return 'arch-stone'; // city bridges in old countries stand on masonry arches
+  if (b.overWater && b.span > 48 && length < 260) { const h = hash(b.id) % 5; return b.kind === 'rail' ? (h < 3 ? 'truss' : 'none') : h === 0 ? 'tied-arch' : h === 1 ? 'truss' : 'none'; }
+  if (b.kind === 'rail' && b.span > 34 && length < 160) return 'truss'; return 'none';
 }
+function superStyle(k: Deck, S: BlockSurface, old: boolean): Super { let clear = 0, wide = 0; for (const q of k.st) if (S.wet(q.x, q.z)) { clear = Math.max(clear, q.y - S.waterY(q.x, q.z)); wide += 6; } return superOf({ ...k.d, width: k.R * 2, overWater: k.d.overWater && wide > 0 }, k.L, old, clear, k.cutA || k.cutB); }
 const PAINTS = [0x5f7470, 0x7d8a90, 0x4d6a74, 0x86503f, 0xb9bdb8, 0x3f5a52];
 
 export function buildBridges(b: BridgeInput, look: GroundLook, old: boolean): BridgeMeshes {
-  const S = new BlockSurface(b), G = new Mesh(), K = new Solid(); for (const d of b.bridges) try { bridge(d, S, b.roads, G, K, look, old); } catch { /* one odd outline must not cost the others */ }
+  const S = new BlockSurface(b), G = new Mesh(), K = new Solid(); const D = new Decks(b); for (const d of D.list) try { bridge(d, D, S, b.roads, G, K, look, old); } catch { /* one odd outline must not cost the others */ }
   return { ground: G.nx ? G.done() : null, solid: K.nx ? K.done() : null };
 }
 
-function bridge(b: BridgeDef, S: BlockSurface, roads: BridgeInput['roads'], G: Mesh, K: Solid, look: GroundLook, old: boolean) {
-  const st = stations(b.pts, S.b.cx, S.b.cz, 6); if (st.length < 2) return; const L = st[st.length - 1].s, r = rng(hash(b.id)), W = Math.max(1.6, b.width) / 2, walk = b.kind === 'road' ? Math.min(b.sidewalk, W * 0.6) : 0, sup = superOf(b, L, old), T = Math.min(2.6, Math.max(0.35, b.thickness || 0.8));
+function bridge(me: Deck, D: Decks, S: BlockSurface, roads: BridgeInput['roads'], G: Mesh, K: Solid, look: GroundLook, old: boolean) {
+  const b = me.d, st = me.st, L = me.L, boss = me.lead, r = rng(hash(boss.d.id)), W = me.W, walk = b.kind === 'road' ? Math.min(b.sidewalk, W * 0.6) : 0, sup = superStyle(boss, S, old), T = Math.min(2.6, Math.max(0.35, b.thickness || 0.8));
   const paint = PAINTS[Math.floor(r() * PAINTS.length)], P = (q: Station, o: number, y: number): V3 => [q.x + q.lx * o, q.y + y, q.z + q.lz * o], ground = (x: number, z: number) => (S.inside(x, z) ? (S.wet(x, z) ? S.waterY(x, z) - 3 : S.lat.y(x, z) - 0.4) : NaN);
   const at = (s: number): Station => { let i = 1; while (i < st.length - 1 && st[i].s < s) i++; const a = st[i - 1], e = st[i], f = Math.min(1, Math.max(0, (s - a.s) / (e.s - a.s || 1))), l = Math.hypot(e.x - a.x, e.z - a.z) || 1, tx = (e.x - a.x) / l, tz = (e.z - a.z) / l; return { s, x: a.x + (e.x - a.x) * f, y: a.y + (e.y - a.y) * f, z: a.z + (e.z - a.z) * f, tx, tz, lx: tz, lz: -tx }; };
   // clearance under the deck, sampled along the bridge
@@ -43,6 +46,7 @@ function bridge(b: BridgeDef, S: BlockSurface, roads: BridgeInput['roads'], G: M
       const a = put(o0, y0, 0), c = put(o1, y1, 1); void c; if (p >= 0) G.quad(p, a, a + 1, p + 1); p = a; if (flat && i + 1 < st.length) { p = put(o0, y0, 0); put(o1, y1, 1); }
     }
   };
+  const F = (q: Station, o: number, y: number): V3 => P(q, o + me.c, y), R = me.R;
   const carW = W - walk, deckMat = b.kind === 'rail' ? Mat.Ballast : b.kind === 'foot' ? (old || W > 2.6 ? Mat.Plaza : -1) : Mat.Asphalt, headed = (m: number) => { const ang = Math.atan2(at(L / 2).tz, at(L / 2).tx); return { i: (): [number, number, number, number] => [m, 0, 255, 0], u: (): [number, number] => [ang, 99] }; };
   if (deckMat >= 0) { const h = headed(deckMat); strip(-carW, 0, carW, 0, 1, 0, h.i, h.u); }
   else { K.pen(Kd.Timber, 0x8a6f55); for (let i = 0; i + 1 < st.length; i++) K.q(P(st[i], -carW, 0), P(st[i + 1], -carW, 0), P(st[i + 1], carW, 0), P(st[i], carW, 0), [st[i].s, -carW, st[i + 1].s, -carW, st[i + 1].s, carW, st[i].s, carW]); }
@@ -69,67 +73,77 @@ function bridge(b: BridgeDef, S: BlockSurface, roads: BridgeInput['roads'], G: M
   }
   // --- parapets ------------------------------------------------------------------------------
   for (const s of [-1, 1]) {
+    const shut = st.map((q) => !D.joined(me, q, s)), seg = (i: number) => shut[i] && shut[i + 1]; if (!shut.some((v) => v)) continue;
     if (stone) {
-      const H = 0.95 + top; for (let i = 0; i + 1 < st.length; i++) { const p = st[i], q = st[i + 1], a = W - 0.02, c = W + 0.3, I = [Sx.Wall, 0, 0, 0], C = [Sx.Wall, 1, 0, 0], uv = (y0: number, y1: number) => [p.s, y0 + 3, q.s, y0 + 3, q.s, y1 + 3, p.s, y1 + 3], f = (x: V3, y: V3, z: V3, w: V3, inf: number[], t: number[]) => (s > 0 ? G.face([...x, ...y, ...z, ...w], inf, t) : G.face([...y, ...x, ...w, ...z], inf, [t[2], t[3], t[0], t[1], t[6], t[7], t[4], t[5]]));
+      const H = 0.95 + top; for (let i = 0; i + 1 < st.length; i++) { if (!seg(i)) continue; const p = st[i], q = st[i + 1], a = W - 0.02, c = W + 0.3, I = [Sx.Wall, 0, 0, 0], C = [Sx.Wall, 1, 0, 0], uv = (y0: number, y1: number) => [p.s, y0 + 3, q.s, y0 + 3, q.s, y1 + 3, p.s, y1 + 3], f = (x: V3, y: V3, z: V3, w: V3, inf: number[], t: number[]) => (s > 0 ? G.face([...x, ...y, ...z, ...w], inf, t) : G.face([...y, ...x, ...w, ...z], inf, [t[2], t[3], t[0], t[1], t[6], t[7], t[4], t[5]]));
         f(P(p, s * a, top - 0.05), P(q, s * a, top - 0.05), P(q, s * a, H - 0.14), P(p, s * a, H - 0.14), I, uv(0, H)); f(P(q, s * c, -0.3), P(p, s * c, -0.3), P(p, s * c, H - 0.14), P(q, s * c, H - 0.14), I, [q.s, 2.7, p.s, 2.7, p.s, 3 + H, q.s, 3 + H]);
         const a2 = a - 0.05, c2 = c + 0.05; f(P(p, s * a2, H - 0.14), P(q, s * a2, H - 0.14), P(q, s * a2, H), P(p, s * a2, H), C, uv(0, 0.14)); f(P(p, s * a2, H), P(q, s * a2, H), P(q, s * c2, H), P(p, s * c2, H), C, uv(0, 0.4)); f(P(q, s * c2, H - 0.14), P(p, s * c2, H - 0.14), P(p, s * c2, H), P(q, s * c2, H), C, uv(0, 0.14)); }
       continue;
     }
-    if (b.kind === 'rail') { K.pen(Kd.Paint, 0x6b7478); fence(K, st, s * (W - 0.02), top + 0.06, 1.1, L, false); continue; }
-    if (b.kind === 'road' && walk <= 0.5) { K.pen(Kd.Concrete, 0xc9c5ba); for (let i = 0; i + 1 < st.length; i++) { const a = P(st[i], s * (W - 0.05), 0), c = P(st[i + 1], s * (W - 0.05), 0); K.beam([a[0], a[1] + 0.4, a[2]], [c[0], c[1] + 0.4, c[2]], 0.24, 0.84, [0, 1, 0], i === 0 || i + 2 === st.length); } K.pen(Kd.Paint, 0x8c9598); K.tube(st.map((q) => P(q, s * (W - 0.05), 1.08)), 0.04, 6); for (let d = 1; d < L; d += 2.5) { const q = at(d); K.beam(P(q, s * (W - 0.05), 0.8), P(q, s * (W - 0.05), 1.07), 0.05, 0.05, [1, 0, 0], false); } continue; }
-    K.pen(Kd.Paint, b.kind === 'foot' ? paint : 0x3c4a4a); fence(K, st, s * (W - 0.02), top + 0.06, 1.12, L, true, at);
+    if (b.kind === 'rail') { K.pen(Kd.Paint, 0x6b7478); fence(K, st, s * (W - 0.02), top + 0.06, 1.1, L, false, seg); continue; }
+    if (b.kind === 'road' && walk <= 0.5) { K.pen(Kd.Concrete, 0xc9c5ba); for (let i = 0; i + 1 < st.length; i++) { if (!seg(i)) continue; const a = P(st[i], s * (W - 0.05), 0), c = P(st[i + 1], s * (W - 0.05), 0); K.beam([a[0], a[1] + 0.4, a[2]], [c[0], c[1] + 0.4, c[2]], 0.24, 0.84, [0, 1, 0], i === 0 || i + 2 === st.length || !seg(i + 1) || !seg(i - 1)); } K.pen(Kd.Paint, 0x8c9598); for (let i = 0; i + 1 < st.length; i++) if (seg(i)) { let j = i; while (j + 1 < st.length && seg(j)) j++; K.tube(st.slice(i, j + 1).map((q) => P(q, s * (W - 0.05), 1.08)), 0.04, 6); i = j; } for (let d = 1, i = 0; d < L; d += 2.5) { while (i < st.length - 2 && st[i + 1].s < d) i++; if (!seg(i)) continue; const q = at(d); K.beam(P(q, s * (W - 0.05), 0.8), P(q, s * (W - 0.05), 1.07), 0.05, 0.05, [1, 0, 0], false); } continue; }
+    K.pen(Kd.Paint, b.kind === 'foot' ? paint : 0x3c4a4a); fence(K, st, s * (W - 0.02), top + 0.06, 1.12, L, true, seg);
   }
 
   // --- supports ---------------------------------------------------------------------------
-  if (stone) { arches(st, free, wet, S, G, W, T, b, L); return; }
+  if (boss !== me) return; // the leader carries the whole family
+  if (me.members.length) { // slab that closes the slits between carriageways
+    const y = st.map((q) => { let v = q.y; for (const m of me.members) { const h = D.hit(q.x, q.z, m); if (h && Math.abs(h.y - q.y) < 3) v = Math.min(v, h.y); } return v - q.y - 0.12; }), w = R - 0.25; K.pen(Kd.Concrete, 0xaaa69c);
+    for (let i = 0; i + 1 < st.length; i++) { const p = st[i], q = st[i + 1]; K.q(F(p, -w, y[i]), F(q, -w, y[i + 1]), F(q, w, y[i + 1]), F(p, w, y[i])); K.q(F(p, w, y[i] - 0.4), F(q, w, y[i + 1] - 0.4), F(q, -w, y[i + 1] - 0.4), F(p, -w, y[i] - 0.4)); }
+  }
+  if (stone) {
+    // the walls rise to whatever deck lies at the outer edge on each side
+    const rim = (s: number) => (q: Station) => { const h = D.hit(q.x + q.lx * (me.c + s * (R - 0.4)), q.z + q.lz * (me.c + s * (R - 0.4)), null, undefined, q.y, 6); return h && Math.abs(h.o) < h.deck.W + 0.5 ? h.y : q.y; }, under = (q: Station) => { let y = q.y; for (const m of me.members) { const h = D.hit(q.x, q.z, m); if (h && Math.abs(h.y - q.y) < 6) y = Math.min(y, h.y); } return y; };
+    arches(st, wet, S, G, me.c, R, T, L, [rim(1), rim(-1)], under); return;
+  }
   // where the main span goes: the middle of the longest stretch over water, else of the bridge
   let c0 = L / 2; if (b.overWater) { let i = 0, best = 0; while (i < st.length) { if (!wet[i]) { i++; continue; } let j = i; while (j + 1 < st.length && wet[j + 1]) j++; const l = st[j].s - st[i].s; if (l > best) { best = l; c0 = (st[i].s + st[j].s) / 2; } i = j + 1; } }
   const big = sup === 'suspension' || sup === 'stayed' || sup === 'truss' || sup === 'tied-arch', span = Math.min(b.span || 24, L), m0 = Math.max(0, c0 - span / 2), m1 = Math.min(L, c0 + span / 2), side = Math.min(Math.max(16, b.kind === 'foot' ? 14 : 24), Math.max(14, big ? 32 : span)), sites: { s: number; main: boolean }[] = [];
   if (big) { if (m0 > 3) sites.push({ s: m0, main: true }); if (m1 < L - 3) sites.push({ s: m1, main: true }); for (const [a, e] of [[0, m0], [m1, L]]) { const n = Math.ceil((e - a) / side); for (let k = 1; k < n; k++) sites.push({ s: a + ((e - a) * k) / n, main: false }); } }
-  else { const n = Math.ceil(L / Math.max(9, span + 0.5)); for (let k = 1; k < n; k++) sites.push({ s: (L * k) / n, main: false }); }
+  else { const n = Math.ceil(L / Math.max(9, Math.min(b.overWater ? 44 : 60, span) + 0.5)); for (let k = 1; k < n; k++) sites.push({ s: (L * k) / n, main: false }); }
   const clear = (x: number, z: number, R: number) => { if (!roads) return true; const px = x + S.b.cx, pz = z + S.b.cz, v = roads.v; for (let e = 0; e < roads.half.length; e++) { const h = roads.half[e] + R; for (let i = roads.geo[e]; i + 1 < roads.geo[e + 1]; i++) { const ax = v[i * 3], az = v[i * 3 + 2], dx = v[i * 3 + 3] - ax, dz = v[i * 3 + 5] - az; if (Math.min(ax, ax + dx) - h > px || Math.max(ax, ax + dx) + h < px || Math.min(az, az + dz) - h > pz || Math.max(az, az + dz) + h < pz) continue; const t = Math.min(1, Math.max(0, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1e-9))); if (Math.hypot(ax + dx * t - px, az + dz * t - pz) < h) { const y = v[i * 3 + 1] + (v[i * 3 + 4] - v[i * 3 + 1]) * t; if (y < at0(px, pz) - 2) return false; } } } return true; };
   const at0 = (px: number, pz: number) => { let d = 1e9, y = 0; for (const q of st) { const e = (q.x + S.b.cx - px) ** 2 + (q.z + S.b.cz - pz) ** 2; if (e < d) { d = e; y = q.y; } } return y; };
-  const legs = W > 7 ? [-W * 0.52, W * 0.52] : b.kind === 'foot' && W < 2.2 ? [0] : W > 3.6 ? [-W * 0.42, W * 0.42] : [0];
+  const legs = (R > 15 ? [-0.72, -0.24, 0.24, 0.72] : R > 7 ? [-0.52, 0.52] : R > 3.6 ? [-0.42, 0.42] : [0]).map((k) => k * R + me.c);
   for (const site of sites) {
     let s = site.s; const ok = (d: number) => { const q = at(d); return S.inside(q.x, q.z, -1) && legs.every((o) => clear(q.x + q.lx * o, q.z + q.lz * o, 1.1)); };
     if (!site.main && !ok(s)) { let f = -1; for (let d = 1.5; d < side * 0.45 && f < 0; d += 1.5) for (const e of [1, -1]) if (s + e * d > 2 && s + e * d < L - 2 && ok(s + e * d)) { f = s + e * d; break; } if (f < 0) continue; s = f; }
     const q = at(s), g = ground(q.x, q.z); if (!Number.isFinite(g) || q.y - T - g < 1.4) continue; const inWater = S.wet(q.x, q.z), under = q.y - Math.max(T, edgeH + 0.35);
     if (site.main && (sup === 'suspension' || sup === 'stayed')) continue; // the pylon stands here
-    K.pen(Kd.Concrete, 0xbdb8ad); const cap = W > 3.6 || legs.length === 1 && W > 2.2;
-    if (inWater) { const l = W * 0.72; K.post(q.x, g, under - 0.02, q.z, q.lx, q.lz, l, site.main ? 1.1 : 0.7); for (const e of [-1, 1]) K.tube([[q.x + q.lx * l * e, g, q.z + q.lz * l * e], [q.x + q.lx * l * e, under - 0.02, q.z + q.lz * l * e]], site.main ? 1.1 : 0.7, 12); K.post(q.x, g, S.waterY(q.x, q.z) + 0.5, q.z, q.lx, q.lz, l + 1.1, 1.5); }
-    else { for (const o of legs) { const x = q.x + q.lx * o, z = q.z + q.lz * o, y = ground(x, z), R = b.kind === 'foot' ? 0.28 : W > 7 ? 0.65 : 0.5; K.tube([[x, Number.isFinite(y) ? y : g, z], [x, under - (cap ? 0.7 : 0), z]], R, 14); } if (cap) { K.beam(P({ ...q, y: under - 0.4 }, -W * 0.8, 0), P({ ...q, y: under - 0.4 }, W * 0.8, 0), 1.1, 0.8); } }
+    K.pen(Kd.Concrete, 0xbdb8ad); const cap = R > 3.6 || R > 2.2;
+    if (inWater) { const l = R * 0.72, X = q.x + q.lx * me.c, Z = q.z + q.lz * me.c; K.post(X, g, under - 0.02, Z, q.lx, q.lz, l, site.main ? 1.1 : 0.7); for (const e of [-1, 1]) K.tube([[X + q.lx * l * e, g, Z + q.lz * l * e], [X + q.lx * l * e, under - 0.02, Z + q.lz * l * e]], site.main ? 1.1 : 0.7, 12); K.post(X, g, S.waterY(q.x, q.z) + 0.5, Z, q.lx, q.lz, l + 1.1, 1.5); }
+    else { for (const o of legs) { const x = q.x + q.lx * o, z = q.z + q.lz * o, y = ground(x, z), rad = b.kind === 'foot' ? 0.28 : R > 7 ? 0.65 : 0.5; K.tube([[x, Number.isFinite(y) ? y : g, z], [x, under - (cap ? 0.7 : 0), z]], rad, 14); } if (cap) { K.beam(F({ ...q, y: under - 0.4 }, -R * 0.8, 0), F({ ...q, y: under - 0.4 }, R * 0.8, 0), 1.1, 0.8); } }
   }
   // abutments: closed sides where the deck comes close to the land
   for (let i = 0; i + 1 < st.length; i++) { const p = st[i], q = st[i + 1]; if (wet[i] || wet[i + 1] || Math.max(free[i], free[i + 1]) > 2.6 || Math.min(free[i], free[i + 1]) < 0.12) continue; for (const s of [-1, 1]) { const I = [Sx.Wall, 0, 0, 0], ga = S.lat.y(p.x + p.lx * W * s, p.z + p.lz * W * s) - 0.3 - p.y, gb = S.lat.y(q.x + q.lx * W * s, q.z + q.lz * W * s) - 0.3 - q.y, a = P(p, s * (W + 0.1), ga), c = P(q, s * (W + 0.1), gb), e = P(q, s * (W + 0.1), -0.1), f = P(p, s * (W + 0.1), -0.1); if (s < 0) G.face([...a, ...c, ...e, ...f], I, [p.s, 2, q.s, 2, q.s, 4, p.s, 4]); else G.face([...c, ...a, ...f, ...e], I, [q.s, 2, p.s, 2, p.s, 4, q.s, 4]); } }
   // --- expansion joints ----------------------------------------------------------------------
   if (b.kind === 'road') { K.pen(Kd.Joint, 0x2b2b2b); for (const s of [1.2, L - 1.2, ...(big ? [m0, m1] : [])]) { if (s < 1 || s > L - 1) continue; const a = at(s - 0.09), e = at(s + 0.09); K.q(P(a, -carW, 0.012), P(e, -carW, 0.012), P(e, carW, 0.012), P(a, carW, 0.012), [0, 0, 0.18, 0, 0.18, 2 * carW, 0, 2 * carW]); } }
-  if (sup === 'truss') truss(K, at, P, m0, m1, W, paint, b.kind); else if (sup === 'tied-arch') tiedArch(K, at, P, m0, m1, W, paint); else if (sup === 'stayed') stayed(K, at, P, m0, m1, L, W, T, ground, r() > 0.5); else if (sup === 'suspension') suspension(K, at, P, m0, m1, L, W, T, ground, r() > 0.5 ? 0xc9ccca : paint);
+  if (sup === 'truss') truss(K, at, F, m0, m1, R, paint, b.kind); else if (sup === 'tied-arch') tiedArch(K, at, F, m0, m1, R, paint); else if (sup === 'stayed') stayed(K, at, F, me.cutA ? 0 : m0, me.cutB ? L : m1, L, R, T, ground, r() > 0.5); else if (sup === 'suspension') suspension(K, at, F, m0, m1, L, R, T, ground, r() > 0.5 ? 0xc9ccca : paint);
 }
 
 type At = (s: number) => Station; type Pt = (q: Station, o: number, y: number) => V3;
 /** posts, two rails and an infill panel whose bars are cut out by the shader */
-function fence(K: Solid, st: Station[], o: number, y0: number, h: number, L: number, bars: boolean, at?: At) {
+function fence(K: Solid, st: Station[], o: number, y0: number, h: number, L: number, bars: boolean, seg: (i: number) => boolean) {
   const P = (q: Station, y: number): V3 => [q.x + q.lx * o, q.y + y, q.z + q.lz * o], keep = (K as unknown as { info: number[] }).info, col: V3 = [keep[1], keep[2], keep[3]];
   for (let i = 0; i + 1 < st.length; i++) {
-    const p = st[i], q = st[i + 1]; K.beam(P(p, y0 + h), P(q, y0 + h), 0.07, 0.05, [0, 1, 0], false); K.beam(P(p, y0 + 0.12), P(q, y0 + 0.12), 0.04, 0.04, [0, 1, 0], false); if (!bars) K.beam(P(p, y0 + h * 0.55), P(q, y0 + h * 0.55), 0.035, 0.035, [0, 1, 0], false);
+    if (!seg(i)) continue; const p = st[i], q = st[i + 1]; K.beam(P(p, y0 + h), P(q, y0 + h), 0.07, 0.05, [0, 1, 0], false); K.beam(P(p, y0 + 0.12), P(q, y0 + 0.12), 0.04, 0.04, [0, 1, 0], false); if (!bars) K.beam(P(p, y0 + h * 0.55), P(q, y0 + h * 0.55), 0.035, 0.035, [0, 1, 0], false);
     else { K.pen(Kd.Baluster, col); const a = P(p, y0 + 0.13), b = P(q, y0 + 0.13), c = P(q, y0 + h - 0.02), d = P(p, y0 + h - 0.02), uv = [p.s, 0, q.s, 0, q.s, h, p.s, h]; K.q(a, b, c, d, uv); K.q(b, a, d, c, [q.s, 0, p.s, 0, p.s, h, q.s, h]); K.pen(Kd.Paint, col); }
   }
-  const n = Math.max(1, Math.round(L / 2)); for (let k = 0; k <= n; k++) { const s = (L * k) / n; let q: Station; if (at) q = at(Math.min(L - 1e-3, Math.max(1e-3, s))); else { let i = 1; while (i < st.length - 1 && st[i].s < s) i++; const a = st[i - 1], b = st[i], f = (s - a.s) / (b.s - a.s || 1); q = { ...a, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f }; } K.beam(P(q, y0 - 0.02), P(q, y0 + h), 0.05, 0.05, [q.tx, 0, q.tz], false); }
+  const n = Math.max(1, Math.round(L / 2)); let i = 0; for (let k = 0; k <= n; k++) { const s = (L * k) / n; while (i < st.length - 2 && st[i + 1].s < s) i++; if (!seg(i)) continue; const a = st[i], b = st[i + 1], f = Math.min(1, (s - a.s) / (b.s - a.s || 1)), q = { ...a, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f }; K.beam(P(q, y0 - 0.02), P(q, y0 + h), 0.05, 0.05, [q.tx, 0, q.tz], false); }
 }
 /** masonry: spandrel walls with round openings, a vault below, cutwaters at the piers */
-function arches(st: Station[], free: number[], wet: boolean[], S: BlockSurface, G: Mesh, W: number, T: number, b: BridgeDef, L: number) {
-  let i0 = 0, i1 = st.length - 1; if (b.overWater && wet.some((w) => w)) { while (!wet[i0]) i0++; while (!wet[i1]) i1--; i0 = Math.max(0, i0 - 1); i1 = Math.min(st.length - 1, i1 + 1); } let s0 = st[i0].s, s1 = st[i1].s; if (s1 - s0 < 3) { s0 = 0; s1 = L; } void free;
-  const n = Math.max(1, Math.round((s1 - s0) / Math.max(8, Math.min(24, b.span * 1.05)))), l = (s1 - s0) / n, pier = n > 1 ? Math.min(1.6, l * 0.12) : 0.5, at = (s: number): Station => { let i = 1; while (i < st.length - 1 && st[i].s < s) i++; const a = st[i - 1], e = st[i], f = Math.min(1, Math.max(0, (s - a.s) / (e.s - a.s || 1))), q = Math.hypot(e.x - a.x, e.z - a.z) || 1, tx = (e.x - a.x) / q, tz = (e.z - a.z) / q; return { s, x: a.x + (e.x - a.x) * f, y: a.y + (e.y - a.y) * f, z: a.z + (e.z - a.z) * f, tx, tz, lx: tz, lz: -tx }; };
+function arches(st: Station[], wet: boolean[], S: BlockSurface, G: Mesh, cen: number, W: number, T: number, L: number, rim: ((q: Station) => number)[], under: (q: Station) => number) {
+  let i0 = 0, i1 = st.length - 1; if (wet.some((w) => w)) { while (!wet[i0]) i0++; while (!wet[i1]) i1--; i0 = Math.max(0, i0 - 1); i1 = Math.min(st.length - 1, i1 + 1); } let s0 = st[i0].s, s1 = st[i1].s; if (s1 - s0 < 3) { s0 = 0; s1 = L; }
+  const n = Math.max(1, Math.round((s1 - s0) / Math.max(12, Math.min(30, (s1 - s0) / 3)))), l = (s1 - s0) / n, pier = n > 1 ? Math.min(1.6, l * 0.12) : 0.5, at = (s: number): Station => { let i = 1; while (i < st.length - 1 && st[i].s < s) i++; const a = st[i - 1], e = st[i], f = Math.min(1, Math.max(0, (s - a.s) / (e.s - a.s || 1))), q = Math.hypot(e.x - a.x, e.z - a.z) || 1, tx = (e.x - a.x) / q, tz = (e.z - a.z) / q; return { s, x: a.x + (e.x - a.x) * f, y: a.y + (e.y - a.y) * f, z: a.z + (e.z - a.z) * f, tx, tz, lx: tz, lz: -tx }; };
   const mid = at((s0 + s1) / 2), wy = S.wet(mid.x, mid.z) ? S.waterY(mid.x, mid.z) : S.lat.y(mid.x, mid.z), O = W + 0.3, I = [Sx.Wall, 0, 0, 0], V = [Sx.Wall, 0, 1, 0];
   const low = (q: Station) => (S.wet(q.x, q.z) ? wy - 1.5 : (S.inside(q.x, q.z) ? S.lat.y(q.x, q.z) : q.y - 2) - 0.5);
-  const side = (a: Station, ya: number, e: Station, ye: number) => { for (const s of [1, -1]) { const p = (q: Station, y: number): V3 => [q.x + q.lx * O * s, y, q.z + q.lz * O * s], A = p(a, ya), B = p(e, ye), C = p(e, e.y - 0.05), D = p(a, a.y - 0.05), uv = [a.s, ya - wy, e.s, ye - wy, e.s, C[1] - wy, a.s, D[1] - wy]; if (s < 0) G.face([...A, ...B, ...C, ...D], I, uv); else G.face([...B, ...A, ...D, ...C], I, [uv[2], uv[3], uv[0], uv[1], uv[6], uv[7], uv[4], uv[5]]); } };
+  const side = (a: Station, ya: number, e: Station, ye: number) => { for (const s of [1, -1]) { const p = (q: Station, y: number): V3 => [q.x + q.lx * (cen + O * s), y, q.z + q.lz * (cen + O * s)], top = rim[s > 0 ? 0 : 1], A = p(a, ya), B = p(e, ye), C = p(e, top(e) - 0.05), D = p(a, top(a) - 0.05), uv = [a.s, ya - wy, e.s, ye - wy, e.s, C[1] - wy, a.s, D[1] - wy]; if (s < 0) G.face([...A, ...B, ...C, ...D], I, uv); else G.face([...B, ...A, ...D, ...C], I, [uv[2], uv[3], uv[0], uv[1], uv[6], uv[7], uv[4], uv[5]]); } };
   for (const [a, e] of [[0, s0], [s1, L]]) { const k = Math.max(1, Math.ceil((e - a) / 6)); if (e - a < 0.05) continue; for (let i = 0; i < k; i++) { const p = at(a + ((e - a) * i) / k), q = at(a + ((e - a) * (i + 1)) / k); side(p, low(p), q, low(q)); } }
   for (let k = 0; k < n; k++) {
-    const a = s0 + l * k, e = a + l, u0 = a + pier / 2, u1 = e - pier / 2, crown = Math.min(at(u0).y, at((u0 + u1) / 2).y, at(u1).y) - Math.max(0.35, Math.min(T, 0.6)), spring = Math.max(wy - 0.3, crown - (u1 - u0) * 0.5), yc = (t: number) => spring + (crown - spring) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t * 2 - 1), 2.2)), 0.5), M = 14;
+    const a = s0 + l * k, e = a + l, u0 = a + pier / 2, u1 = e - pier / 2, crown = Math.min(under(at(u0)), under(at((u0 + u1) / 2)), under(at(u1))) - Math.max(0.35, Math.min(T, 0.6)), spring = Math.max(wy - 0.3, crown - (u1 - u0) * 0.5), yc = (t: number) => spring + (crown - spring) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t * 2 - 1), 2.2)), 0.5), M = 14;
     side(at(a), wy - 1.5, at(u0), wy - 1.5); side(at(u1), wy - 1.5, at(e), wy - 1.5);
-    let pq = at(u0), py = Math.min(spring, wy - 0.3); { for (const [q, dir] of [[at(u0), 1], [at(u1), -1]] as const) { const p = (o: number, y: number): V3 => [q.x + q.lx * o, y, q.z + q.lz * o], A = p(-O, wy - 1.5), B = p(O, wy - 1.5), C = p(O, spring), D = p(-O, spring), h = spring - wy + 1.5; if (h > 0.05) G.face(dir > 0 ? [...A, ...B, ...C, ...D] : [...B, ...A, ...D, ...C], V, [0, -1.5, 2 * O, -1.5, 2 * O, h - 1.5, 0, h - 1.5]); } py = spring; }
-    for (let i = 1; i <= M; i++) { const t = (1 - Math.cos((i / M) * Math.PI)) / 2, q = at(u0 + (u1 - u0) * t), y = yc(t); side(pq, py, q, y); const p = (x: Station, o: number, yy: number): V3 => [x.x + x.lx * o, yy, x.z + x.lz * o]; G.face([...p(pq, O, py), ...p(q, O, y), ...p(q, -O, y), ...p(pq, -O, py)], V, [pq.s, 0.8, q.s, 0.8, q.s, 0.8 + 2 * O, pq.s, 0.8 + 2 * O]); pq = q; py = y; }
-    if (k) { const q = at(a); for (const s of [1, -1]) { const w = pier / 2 + 0.1, tip = O + pier * 0.9, base: V3[] = [[q.x + q.lx * O * s - q.tx * w, 0, q.z + q.lz * O * s - q.tz * w], [q.x + q.lx * tip * s, 0, q.z + q.lz * tip * s], [q.x + q.lx * O * s + q.tx * w, 0, q.z + q.lz * O * s + q.tz * w]], y0 = wy - 1.5, y1 = spring + 0.5; for (let j = 0; j < 2; j++) { const A = base[j], B = base[j + 1], f = s < 0 ? [A[0], y0, A[2], B[0], y0, B[2], B[0], y1, B[2], A[0], y1, A[2]] : [B[0], y0, B[2], A[0], y0, A[2], A[0], y1, A[2], B[0], y1, B[2]]; G.face(f, I, [0, -1.5, 1.4, -1.5, 1.4, y1 - wy, 0, y1 - wy]); } const cap = [base[0][0], y1, base[0][2], base[1][0], y1, base[1][2], base[2][0], y1, base[2][2]]; G.face(s < 0 ? cap : [cap[6], y1, cap[8], cap[3], y1, cap[5], cap[0], y1, cap[2]], [Sx.Wall, 1, 0, 0], [0, 0, 1, 0, 1, 1]); } }
+    let pq = at(u0), py = Math.min(spring, wy - 0.3); { for (const [q, dir] of [[at(u0), 1], [at(u1), -1]] as const) { const p = (o: number, y: number): V3 => [q.x + q.lx * (cen + o), y, q.z + q.lz * (cen + o)], A = p(-O, wy - 1.5), B = p(O, wy - 1.5), C = p(O, spring), D = p(-O, spring), h = spring - wy + 1.5; if (h > 0.05) G.face(dir > 0 ? [...A, ...B, ...C, ...D] : [...B, ...A, ...D, ...C], V, [0, -1.5, 2 * O, -1.5, 2 * O, h - 1.5, 0, h - 1.5]); } py = spring; }
+    for (let i = 1; i <= M; i++) { const t = (1 - Math.cos((i / M) * Math.PI)) / 2, q = at(u0 + (u1 - u0) * t), y = yc(t); side(pq, py, q, y); const p = (x: Station, o: number, yy: number): V3 => [x.x + x.lx * (cen + o), yy, x.z + x.lz * (cen + o)]; G.face([...p(pq, O, py), ...p(q, O, y), ...p(q, -O, y), ...p(pq, -O, py)], V, [pq.s, 0.8, q.s, 0.8, q.s, 0.8 + 2 * O, pq.s, 0.8 + 2 * O]); pq = q; py = y; }
+    if (k) { const q = at(a); for (const s of [1, -1]) { const w = pier / 2 + 0.1, o1 = cen + O * s, o2 = cen + (O + pier * 0.9) * s, base: V3[] = [[q.x + q.lx * o1 - q.tx * w, 0, q.z + q.lz * o1 - q.tz * w], [q.x + q.lx * o2, 0, q.z + q.lz * o2], [q.x + q.lx * o1 + q.tx * w, 0, q.z + q.lz * o1 + q.tz * w]], y0 = wy - 1.5, y1 = spring + 0.5; for (let j = 0; j < 2; j++) { const A = base[j], B = base[j + 1], f = s < 0 ? [A[0], y0, A[2], B[0], y0, B[2], B[0], y1, B[2], A[0], y1, A[2]] : [B[0], y0, B[2], A[0], y0, A[2], A[0], y1, A[2], B[0], y1, B[2]]; G.face(f, I, [0, -1.5, 1.4, -1.5, 1.4, y1 - wy, 0, y1 - wy]); } const cap = [base[0][0], y1, base[0][2], base[1][0], y1, base[1][2], base[2][0], y1, base[2][2]]; G.face(s < 0 ? cap : [cap[6], y1, cap[8], cap[3], y1, cap[5], cap[0], y1, cap[2]], [Sx.Wall, 1, 0, 0], [0, 0, 1, 0, 1, 1]); } }
   }
 }
 function truss(K: Solid, at: At, P: Pt, m0: number, m1: number, W: number, paint: number, kind: BridgeDef['kind']) {

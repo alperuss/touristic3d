@@ -1,4 +1,7 @@
 /** Geometry jobs by name, run in a worker when there is one, otherwise right here. */
+import { buildPatch, type PatchInput } from './backdrop-geometry';
+import { buildBridges, type BridgeInput } from './bridge-geometry';
+import { buildDetails, type DetailInput } from './details-geometry';
 import { buildCell, type CellInput } from './geometry';
 import { buildFar } from './far';
 import type { GroundLook } from './look';
@@ -8,6 +11,9 @@ export const JOBS = {
   cell: (c: CellInput, look: GroundLook) => buildCell(c, look),
   water: (cells: CellInput[], cx: number, cz: number, w: number, d: number) => buildWater(cells, cx, cz, w, d),
   far: (c: CellInput, look: GroundLook, size: number) => buildFar(c, look, size),
+  patch: (p: PatchInput) => buildPatch(p),
+  /** rails, stairs, lane wear and bridges of a block; one job because they share the block raster */
+  lines: (b: DetailInput & BridgeInput, look: GroundLook, old: boolean) => ({ details: buildDetails(b, look), bridges: buildBridges(b, look, old) }),
 };
 export type Jobs = typeof JOBS;
 

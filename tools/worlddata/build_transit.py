@@ -7,7 +7,7 @@ Usage : python build_transit.py WORK RELATIONS STOPS DIVISIONS OUT [stage ...]
 
 Data (c) OpenStreetMap contributors, ODbL. The binary layout is documented at encode() and read by src/geo/transit.ts.
 """
-import gzip, json, math, os, pickle, re, sys, time
+import gzip, json, math, os, pickle, re, shutil, sys, time
 from array import array
 from collections import Counter, defaultdict
 import numpy as np
@@ -729,17 +729,17 @@ def track_level(work, x, y, mode):
     from scipy.spatial import cKDTree
     lev = np.zeros(len(x), np.int8); sure = np.zeros(len(x), bool)
     if not os.path.exists(f"{work}/rail.parquet"): return lev, sure
-    t = pq.read_table(f"{work}/rail.parquet"); cl = np.array([c or "" for c in t["class"].to_pylist()]); P, F, I = [], [], []
+    t = pq.read_table(f"{work}/rail.parquet"); C = ("subway", "light_rail", "monorail"); cl = np.array([C.index(c) if c in C else 3 for c in t["class"].to_pylist()], np.int8); P, F, I = [], [], []
     for i, (g, fl) in enumerate(zip(shapely.from_wkb(t["geometry"].to_numpy(zero_copy_only=False)), t["rail_flags"].to_pylist())):
-        c = shapely.get_coordinates(g); s = np.insert(np.cumsum(np.hypot(np.diff(c[:, 0]) * math.cos(math.radians(c[0, 1])) * 111320, np.diff(c[:, 1]) * 111000)), 0, 0); n = max(int(s[-1] / 12), 1) + 1
+        c = shapely.get_coordinates(g); s = np.insert(np.cumsum(np.hypot(np.diff(c[:, 0]) * math.cos(math.radians(c[0, 1])) * 111320, np.diff(c[:, 1]) * 111000)), 0, 0); n = max(int(s[-1] / 20), 1) + 1
         q = np.linspace(0, s[-1], n); tun = np.zeros(n, bool)
         for f in fl or ():
             if "is_tunnel" in (f["values"] or ()): a, b = f["between"] or (0, 1); tun |= (q >= a * s[-1] - 1) & (q <= b * s[-1] + 1)
-        P.append(np.stack([np.interp(q, s, c[:, 0]), np.interp(q, s, c[:, 1])], 1)); F.append(tun); I.append(np.full(n, i, np.int32))
-    P, F, I = np.concatenate(P), np.concatenate(F), np.concatenate(I); cl = cl[I]
+        P.append(np.stack([np.interp(q, s, c[:, 0]), np.interp(q, s, c[:, 1])], 1)); F.append(tun); I.append(n)
+    P, F, cl = np.concatenate(P), np.concatenate(F), np.repeat(cl, I)
     for m, cs, tunnelsOnly, near, reach in ((METRO, ("subway",), False, 30, 160), (METRO, ("light_rail", "monorail"), False, 30, 160), (MONO, ("monorail",), False, 30, 160), (RAIL, ("light_rail", "subway"), False, 20, 20),
                                            (RAIL, None, True, 20, 20), (TRAM, None, True, 12, 12), (FUNI, None, True, 25, 60)):
-        s = F.copy() if tunnelsOnly else np.isin(cl, cs); u = np.flatnonzero((mode == m) & (lev == 0))
+        s = F.copy() if tunnelsOnly else np.isin(cl, [C.index(c) for c in cs]); u = np.flatnonzero((mode == m) & (lev == 0))
         if not s.any() or not len(u): continue
         d, j = cKDTree(unit(P[s, 0], P[s, 1])).query(unit(x[u], y[u]), distance_upper_bound=reach); ok = d <= reach; u = u[ok]; lev[u] = np.where(F[s][j[ok]], 1, 2); sure[u] = d[ok] <= near
         if tunnelsOnly: sure[u] = False                                                         # a tunnel below a surface station proves nothing against its tags
@@ -780,8 +780,7 @@ def stage_pack(work, out, limit=300_000):
     P["SN"] = S["SN"] = [n[:60] for n in P["SN"]]
     sx, sy = np.array(P["SX"]) / 1e5, np.array(P["SY"]) / 1e5
     pp = [np.array(p[0]) for l in L for p in l["pats"]]; pl = [(i, j) for i, l in enumerate(L) for j in range(len(l["pats"]))]
-    os.makedirs(out, exist_ok=True)
-    for f in os.listdir(out): os.remove(f"{out}/{f}")
+    final, out = out, f"{work}/shards"; shutil.rmtree(out, ignore_errors=True); os.makedirs(out)      # OUT is only replaced by a complete set
     index = []; colsum = np.zeros(12); shards = []
 
     def split(items, z, x, y):
@@ -802,6 +801,7 @@ def stage_pack(work, out, limit=300_000):
     split(range(len(pp)), 0, 0, 0)
     index.sort()
     json.dump(dict(version=1, source="OpenStreetMap contributors (ODbL), planet of 2026-12-24, stops via Overture Maps", modes=MODES, langs=LANGS, shards=index), open(f"{out}/index.json", "w"), separators=(",", ":"), ensure_ascii=False)
+    shutil.rmtree(final, ignore_errors=True); shutil.copytree(out, final)
     tot = sum(s[0] for s in shards); log("shards", len(shards), f"{tot/1e6:.1f} MB, largest", max(shards)[0], "stops in shards", sum(s[1] for s in shards), "patterns", sum(s[2] for s in shards), "of", len(pp))
     log("bytes by column", dict(zip("counts names lon lat nameref xnames xref flags lstrings lines patterns refs".split(), (colsum / 1e6).round(2).tolist())))
 

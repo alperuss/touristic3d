@@ -174,14 +174,15 @@ export class PlacesWorld {
     if (!s) { s = this.read(`${this.base}/places/${id}.bin`).then(inflate).then(decodePlaces); this.shards.set(id, s); s.then((v) => this.loaded.set(id, v), () => this.shards.delete(id)); }
     return s;
   }
-  /** Everything within the radius, most famous first; stations, airports and piers at the end (they are where trips start). */
+  /** Everything within the radius, most famous first (at most `limit` sights); then up to `limit` / 2 airports, stations and piers, nearest first (they are where trips start). */
   async near(lon: number, lat: number, radiusKm: number, limit = 400): Promise<Place[]> {
     const dLat = radiusKm / 111, dLon = dLat / Math.max(0.05, Math.cos(lat * RAD)), clampLat = (v: number) => Math.max(-85, Math.min(85, v));
     const x0 = tileX(lon - dLon, 0), x1 = tileX(lon + dLon, 0), y0 = tileY(clampLat(lat + dLat), 0), y1 = tileY(clampLat(lat - dLat), 0);
     const hit = (await this.list()).filter((t) => { const k = 2 ** t.z; return [-1, 0, 1].some((w) => t.x / k <= x1 + w && (t.x + 1) / k >= x0 + w) && t.y / k <= y1 && (t.y + 1) / k >= y0; });
     const got = await Promise.all(hit.map((t) => this.shard(`${t.z}-${t.x}-${t.y}`).catch(() => null))), out: Place[] = [];
     for (const s of got) for (const p of s?.list ?? []) if (distanceKm(lon, lat, p.lon, p.lat) <= radiusKm) out.push(p);
-    return out.sort((a, b) => Number(HUB.has(a.cat)) - Number(HUB.has(b.cat)) || b.fame - a.fame).slice(0, limit);
+    const sights = out.filter((p) => !HUB.has(p.cat)).sort((a, b) => b.fame - a.fame).slice(0, limit), far = (p: Place) => distanceKm(lon, lat, p.lon, p.lat) * (p.cat === 'airport' ? 0.1 : 1);
+    return sights.concat(out.filter((p) => HUB.has(p.cat)).map((p) => ({ p, d: far(p) })).sort((a, b) => a.d - b.d).slice(0, limit >> 1).map((e) => e.p));
   }
   /** Instant search in the areas loaded by near() plus the world's most famous places. Closer and more famous first. */
   search(q: string, near: { lon: number; lat: number } | null, lang: Lang, limit = 12): Place[] {

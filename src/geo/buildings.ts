@@ -244,7 +244,7 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
   estimate(all, nOut, ctx, style, sur, built, shops);
 
   // ---- roofs
-  for (let i = 0; i < all.length; i++) { const b = all[i]; if (!b.dead && !(b.flags & BFlag.Hidden)) chooseRoof(b, ctx, style, built[sur.idx(b.x, b.z)]); }
+  for (let i = 0; i < all.length; i++) { const b = all[i]; if (b.dead) continue; if (!(b.flags & BFlag.Hidden)) chooseRoof(b, ctx, style, built[sur.idx(b.x, b.z)]); else if (!(b.roofH > 0)) b.roofH = 0 /* untagged is NaN; an outline replaced by its parts or a shrine never gets a roof */; else b.roofH = Math.min(b.roofH, b.top - b.min); }
 
   // ---- facades and party walls
   const live = all.filter((b) => !b.dead && !(b.flags & BFlag.Hidden)), masks = streetMask(ctx, live);

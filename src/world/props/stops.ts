@@ -14,7 +14,7 @@ import type { FrameInfo, WorldPart } from '../layer';
 import { LAMP_STRIDE } from './geometry';
 import { linear, type V3 } from './mesh';
 import { requestModel } from './models';
-import { toGeometry } from './pool';
+import { clearings, toGeometry, type Clearing } from './pool';
 import { lampLights, propDepth, propMaterial } from './propmat';
 import { propStyle, type PropStyle } from './regions';
 import { HOLE, type Edge, type StopColors, type StopGeo, type StopKind } from './stopgen';
@@ -28,7 +28,7 @@ export interface StopsContext {
   /** inside a building */ blocked?(x: number, z: number): boolean;
 }
 /** one model standing somewhere */
-interface Spot { key: string; kind: StopKind; x: number; y: number; z: number; h: number; k: number /* range factor: below 1 = visible from farther away */; stop: TransitStop; sign: string }
+interface Spot { key: string; kind: StopKind; x: number; y: number; z: number; h: number; k: number /* range factor: below 1 = visible from farther away */; stop: TransitStop; sign: string; clear: Clearing[]; hole?: Clearing /* where the ground is left out */ }
 type Role = 'solid' | 'glass' | 'signs' | 'pit' | 'lid';
 interface Model { parts: [Role, THREE.BufferGeometry][]; lights: number[] }
 interface Slot { mesh: THREE.InstancedMesh; fx: THREE.InstancedBufferAttribute; cap: number }
@@ -37,16 +37,16 @@ const NEAR = 48, FAR = 260, SIGNS = 150, BAND = 0.12, REACH = 900, LAYERS = 24, 
 const WHITE_LIGHT = linear(0xffe9c8);
 
 // --- holes for the stairs in the ground ---------------------------------------------------
-const MAX_HOLES = 6, holes = Array.from({ length: MAX_HOLES }, () => new THREE.Vector4(1e9, 1e9, 1, 0)); let cut = false;
+const MAX_HOLES = 6, holes = Array.from({ length: MAX_HOLES }, () => new THREE.Vector4(1e9, 1e9, 1, 0)), holeSize = Array.from({ length: MAX_HOLES }, () => new THREE.Vector4()); let cut = false;
 /**
- * Lets the ground material leave the metro stairs open. Call it once per ground material, before its first use. Without it a
+ * Lets the ground material leave metro stairs and ferry pontoons open. Call it once per ground material, before its first use. Without it a
  * depth-only lid hides the ground instead, which looks the same except that people on the stairs sink into the pavement.
  */
 export function cutGround(mat: THREE.Material): void {
   cut = true; const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.onBeforeCompile = (s, r) => {
-    prev.call(mat, s, r); s.uniforms.uHole = { value: holes };
-    s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform vec4 uHole[ ${MAX_HOLES} ];\nvoid main() {\n for ( int i = 0; i < ${MAX_HOLES}; i ++ ) { vec2 q = vFogW.xz - uHole[ i ].xy; q = vec2( q.x * uHole[ i ].z + q.y * uHole[ i ].w, q.y * uHole[ i ].z - q.x * uHole[ i ].w ); if ( abs( q.x ) < ${HOLE[0].toFixed(2)} && q.y < - ${HOLE[1].toFixed(2)} && q.y > - ${HOLE[2].toFixed(2)} ) discard; }`);
+    prev.call(mat, s, r); s.uniforms.uHole = { value: holes }; s.uniforms.uHoleSize = { value: holeSize };
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform vec4 uHole[ ${MAX_HOLES} ]; uniform vec4 uHoleSize[ ${MAX_HOLES} ];\nvoid main() {\n for ( int i = 0; i < ${MAX_HOLES}; i ++ ) { vec2 q = vFogW.xz - uHole[ i ].xy; q = vec2( q.x * uHole[ i ].z + q.y * uHole[ i ].w, q.x * uHole[ i ].w - q.y * uHole[ i ].z ); if ( q.x > uHoleSize[ i ].x && q.x < uHoleSize[ i ].y && q.y > uHoleSize[ i ].z && q.y < uHoleSize[ i ].w ) discard; }`);
   };
   mat.customProgramCacheKey = () => `${key}-holes`; mat.needsUpdate = true;
 }
@@ -108,16 +108,16 @@ export class Stops implements WorldPart {
       const p = dup || s.underground ? null : this.track(s), sig = `${s.x.toFixed(2)},${s.y.toFixed(2)},${s.z.toFixed(2)},${s.heading.toFixed(3)},${s.underground},${s.access.map((a) => `${a.x.toFixed(1)}/${a.z.toFixed(1)}`).join()},${dup},${crowd},${p ? p.id : ''}`; if (!dup) done.push(s);
       if (this.plans.get(s)?.sig === sig) continue; changed = true; let spots: Spot[] = []; if (!dup) try { spots = this.place(s, p, crowd); } catch (e) { console.warn('stop model', s.name, e); } this.plans.set(s, { sig, spots });
     }
-    if (changed) { this.spots = [...this.plans.values()].flatMap((p) => p.spots); this.dirty = true; }
+    if (changed) { this.spots = [...this.plans.values()].flatMap((p) => p.spots); this.dirty = true; clearings.list = this.spots.flatMap((p) => p.clear); clearings.version++; }
   }
   private place(s: TransitStop, track: { id: string; line: Polyline3; s: number } | null, crowd: boolean): Spot[] {
-    const c = this.c, y0 = c.ground?.(s.x, s.z) ?? s.y - 0.14, base = { x: s.x, y: s.y, z: s.z, h: s.heading, stop: s, sign: s.id }, dir = this.look.left ? -1 : 1, H = s.heading, fx = Math.sin(H), fz = -Math.cos(H), rx = Math.cos(H), rz = Math.sin(H);
+    const c = this.c, y0 = c.ground?.(s.x, s.z) ?? s.y - 0.14, base = { x: s.x, y: s.y, z: s.z, h: s.heading, stop: s, sign: s.id }, dir = this.look.left ? -1 : 1, H = s.heading, zone = (r0: number, r1: number, f0: number, f1: number): Clearing => ({ x: s.x, z: s.z, h: H, r0: Math.min(r0, r1), r1: Math.max(r0, r1), f0, f1 }), fx = Math.sin(H), fz = -Math.cos(H), rx = Math.cos(H), rz = Math.sin(H);
     /** point `l` metres to the right of and `b` metres behind the waiting passenger */
     const at = (l: number, b: number): [number, number] => [s.x + rx * l - fx * b, s.z + rz * l - fz * b];
     if (s.underground) return s.access.map((a, i) => {
       const e = entranceHeading(a, s, c), h = e.heading, g = (l: number, f: number) => c.ground?.(a.x + Math.sin(h) * f + Math.cos(h) * l, a.z - Math.cos(h) * f + Math.sin(h) * l) ?? a.y, q = (v: number) => Math.max(-0.12, Math.min(0.12, Math.round(v * 40) / 40));
       const slope: [number, number] = [q((g(0, 6) - g(0, 0)) / 6), q((g(-1.5, 3) - g(1.5, 3)) / 3)], lift = i === 0 && [1.6, 3.4, 5].every((l) => roomAt(c, a.x + Math.sin(h) * 1.3 - Math.cos(h) * l, a.z - Math.cos(h) * 1.3 - Math.sin(h) * l));
-      return { ...base, x: a.x, y: a.y, z: a.z, h, k: 0.8, key: `metro:${lift}:${slope}:${!e.room}`, kind: { kind: 'metro', o: { lift, slope, totem: !e.room } } };
+      const here = { x: a.x, z: a.z, h }; return { ...base, x: a.x, y: a.y, z: a.z, h, k: 0.8, clear: [e.room ? { ...here, r0: lift ? -4.8 : -3.6, r1: 3.6, f0: -3, f1: 8.6 } : { ...here, r0: -0.8, r1: 1.8, f0: -0.6, f1: 0.7 }], ...(e.room ? { hole: { ...here, r0: -HOLE[0], r1: HOLE[0], f0: HOLE[1], f1: HOLE[2] } } : {}), key: `metro:${lift}:${slope}:${!e.room}`, kind: { kind: 'metro', o: { lift, slope, totem: !e.room } } };
     });
     switch (s.mode) {
       case 'bus': case 'trolleybus': {
@@ -126,9 +126,9 @@ export class Stops implements WorldPart {
           let best = Infinity; for (const b of [1.55, 2.2, 2.9, 3.6]) { let ok = true; for (const l of [l0 - 2.1, l0, l0 + 2.1]) for (const d of [b - 0.65, b + 0.8]) ok &&= roomAt(c, ...at(l, d)); if (!ok) break; const [x, z] = at(l0, b), w = c.nets?.nearestWalk(x, z, 4), k = (w ? Math.max(0, 1.3 - w.d) : 0) + (b - 1.55) * 0.25; if (k < best) { best = k; back = b; } }
         }
         const shelter = back > 0, bench = !shelter && (s.bench || v > 0.8) && !crowd && [-1, 1].every((l) => roomAt(c, ...at(l, 1.6))), variant = this.style.pitched > 0.5 && hash2(this.look.country.charCodeAt(0) || 7, 3) > 0.45 ? 1 : 0;
-        return [{ ...base, k: 1, key: `bus:${shelter}:${bench}:${variant}:${back}`, kind: { kind: 'bus', o: { shelter, bench, dir, variant, ...(shelter ? { back } : {}) } } }];
+        return [{ ...base, k: 1, clear: [zone(shelter ? -2.8 * dir : -1.4 * dir, 3.5 * dir, shelter ? -back - 0.9 : bench ? -1.6 : -0.9, 0.7)], key: `bus:${shelter}:${bench}:${variant}:${back}`, kind: { kind: 'bus', o: { shelter, bench, dir, variant, ...(shelter ? { back } : {}) } } }];
       }
-      case 'taxi': return [{ ...base, k: 1, key: 'taxi', kind: { kind: 'taxi', dir } }];
+      case 'taxi': return [{ ...base, k: 1, clear: [zone(0.4 * dir, 2 * dir, -0.4, 0.8)], key: 'taxi', kind: { kind: 'taxi', dir } }];
       case 'ferry': {
         // gangway: from the back of the pontoon straight to where the water ends on the way to the access point
         const a = s.access[0], gap = 0.68, gx = 3.7, gb = 9.4 - gap; let land: V3 = [-3.7, 0, -gb]; // = no gangway
@@ -136,13 +136,14 @@ export class Stops implements WorldPart {
           const [px, pz] = at(gx, gb), L = Math.hypot(a.x - px, a.z - pz), ux = (a.x - px) / (L || 1), uz = (a.z - pz) / (L || 1); let d = L; if (c.nets) { d = 0; while (d < L && c.nets.water(px + ux * d, pz + uz * d) === 1) d += 0.5; d = Math.min(L, d + 0.6); }
           const x = px + ux * d, z = pz + uz * d, dx = x - s.x, dz = z - s.z, bz = dx * fx + dz * fz; if (bz < -gb - 0.8) land = [-(dx * rx + dz * rz), Math.max(-0.6, Math.min(4, (d > L - 1 ? a.y : (c.ground?.(x, z) ?? a.y) + 0.14) - s.y)), bz];
         }
-        return [{ ...base, k: 0.45, key: `ferry:${s.id}:${land.map((v) => v.toFixed(1))}`, kind: { kind: 'ferry', land, gap } }];
+        const deck = zone(-8.55, 8.55, -gb + 0.55, gap); return [{ ...base, k: 0.45, clear: [zone(-9.2, 9.2, -gb - 0.6, gap + 0.6), zone(Math.min(gx, -land[0]) - 1.6, Math.max(gx, -land[0]) + 1.6, land[2] - 2.6, -gb + 1)], hole: { ...deck, f0: gap - 9.5 }, key: `ferry:${s.id}:${land.map((v) => v.toFixed(1))}`, kind: { kind: 'ferry', land, gap } }];
       }
       default: {
-        const tram = s.mode === 'tram', spec = VEHICLES[MODE_VEHICLE[s.mode]], half = spec.width / 2 + 0.08, gap = 0.82, e = this.edge(s, track, spec.length + 3, half), length = e ? spec.length : tram ? spec.length : Math.min(70, spec.length), up = s.y - y0, high = !tram && up > 3;
-        const R = c.nets?.rail, range = tram ? [1.4, 2.7] : [2.0, 4.6], pts = e && e.length > 4 ? [e[Math.floor(e.length * 0.15)], e[e.length >> 1], e[Math.floor(e.length * 0.85)]] : [[length * 0.35, gap], [0, gap], [-length * 0.35, gap]]; let width = range[1];
+        const tram = s.mode === 'tram', wade = (e: Edge | null) => { if (tram && e && c.ground) for (const q of e) for (const b of [0.2, 1.6]) { const [x, z] = at(-q[0], b - q[1]); q[2] = Math.max(q[2], c.ground(x, z) + 0.145 - s.y); } return e; } /* never below the pavement it stands on */, spec = VEHICLES[MODE_VEHICLE[s.mode]], half = spec.width / 2 + 0.08, gap = 0.82, e = wade(this.edge(s, track, spec.length + 3, half)), length = e ? spec.length : tram ? spec.length : Math.min(70, spec.length), up = s.y - y0, high = !tram && up > 3;
+        const R = c.nets?.rail, range = tram ? [1.4, 2.7] : [2.0, 4.6], pts = e && e.length > 4 ? [e[Math.floor(e.length * 0.15)], e[e.length >> 1], e[Math.floor(e.length * 0.85)]] : [[length * 0.35, gap, 0], [0, gap, 0], [-length * 0.35, gap, 0]]; let width = range[1];
         for (const [bx, bz] of pts) for (let b = range[0]; b <= width; b += 0.3) { const [x, z] = at(-bx, b - bz), t = R?.nearest(x, z, 1.75, (q) => R.ekind[q] !== RailClass.Ferry && !R.under[q], 0); if (t || (!high && !roomAt(c, x, z))) { width = Math.max(range[0], b - 0.25); break; } }
-        return [{ ...base, k: tram ? 0.55 : 0.42, key: `platform:${s.id}:${s.x.toFixed(1)}:${s.z.toFixed(1)}:${track?.id ?? ''}:${!!c.nets}`, kind: { kind: 'platform', o: { edge: e ?? undefined, length, width, drop: tram ? Math.max(0.1, Math.min(0.35, up)) : high ? 0.5 : Math.max(0.35, Math.min(2.4, up)), canopy: tram || width < 2.6 ? 0 : length * 0.5, tram, gap, ...(high ? { legs: up } : {}) } } }];
+        const E: Edge = e ?? [[length / 2, gap, 0], [-length / 2, gap, 0]], clear: Clearing[] = []; for (let i = 0; i + 1 < E.length; i += 3) { const p = E[i], q = E[Math.min(E.length - 1, i + 3)], [ax, az] = at(-p[0], -p[1]), [bx, bz] = at(-q[0], -q[1]), l = Math.hypot(bx - ax, bz - az); clear.push({ x: ax, z: az, h: headingOf(bx - ax, bz - az) - Math.PI / 2, r0: -0.3, r1: l + 0.3, f0: -width - 0.2, f1: 0.3 }); }
+        return [{ ...base, k: tram ? 0.55 : 0.42, clear, key: `platform:${s.id}:${s.x.toFixed(1)}:${s.z.toFixed(1)}:${track?.id ?? ''}:${!!c.nets}`, kind: { kind: 'platform', o: { edge: e ?? undefined, length, width, drop: tram ? Math.max(0.1, Math.min(0.35, up)) : high ? 0.5 : Math.max(0.35, Math.min(2.4, up)), canopy: tram || width < 2.6 ? 0 : length * 0.5, tram, gap, ...(high ? { legs: up } : {}) } } }];
       }
     }
   }
@@ -154,17 +155,22 @@ export class Stops implements WorldPart {
   }
   /** platform edge in build space (see stopgen): along the computed path, else along the mapped track, else null */
   private edge(s: TransitStop, t: { line: Polyline3; s: number } | null, L: number, half: number): Edge | null {
-    const fx = Math.sin(s.heading), fz = -Math.cos(s.heading), rx = Math.cos(s.heading), rz = Math.sin(s.heading), out: [number, number][] = [], step = 3, n = Math.ceil(L / 2 / step), local = (x: number, z: number): [number, number] => { const dx = x - s.x, dz = z - s.z; return [-(dx * rx + dz * rz), dx * fx + dz * fz]; };
-    if (t) { const q = t.line.smoothAt(t.s, 5), sd = Math.sign((s.x - q.x) * Math.cos(q.heading) + (s.z - q.z) * Math.sin(q.heading)) || 1; for (let i = -n; i <= n; i++) { const p = t.line.smoothAt(t.s + (i * L) / 2 / n, 5); out.push(local(p.x + Math.cos(p.heading) * half * sd, p.z + Math.sin(p.heading) * half * sd)); } }
+    const fx = Math.sin(s.heading), fz = -Math.cos(s.heading), rx = Math.cos(s.heading), rz = Math.sin(s.heading), out: Edge = [], step = 3, n = Math.ceil(L / 2 / step), local = (x: number, z: number, y: number): Edge[number] => { const dx = x - s.x, dz = z - s.z; return [-(dx * rx + dz * rz), dx * fx + dz * fz, Math.max(-4, Math.min(4, y))]; };
+    if (t) { const q = t.line.smoothAt(t.s, 5), sd = Math.sign((s.x - q.x) * Math.cos(q.heading) + (s.z - q.z) * Math.sin(q.heading)) || 1; for (let i = -n; i <= n; i++) { const p = t.line.smoothAt(t.s + (i * L) / 2 / n, 5); out.push(local(p.x + Math.cos(p.heading) * half * sd, p.z + Math.sin(p.heading) * half * sd, p.y - q.y)); } }
     else {
-      const R = this.c.nets?.rail; if (!R) return null; const ok = (e: number) => R.ekind[e] !== RailClass.Ferry && !R.under[e], o = R.nearest(s.x, s.z, half + 2.5, ok, 0); if (!o) return null;
-      const run = (h: number) => { const p: [number, number][] = [[o.x, o.z]]; let [x, z] = p[0]; for (let i = 0; i < n; i++) { const q = R.nearest(x + Math.sin(h) * step, z - Math.cos(h) * step, 1.6, ok, 0), nx = q?.x ?? x + Math.sin(h) * step, nz = q?.z ?? z - Math.cos(h) * step; h = headingOf(nx - x, nz - z); x = nx; z = nz; p.push([x, z]); } return p; };
+      const R = this.c.nets?.rail; if (!R) return s.mode === 'tram' ? this.level(s, L) : null; const ok = (e: number) => R.ekind[e] !== RailClass.Ferry && !R.under[e], o = R.nearest(s.x, s.z, half + 2.5, ok, 0); if (!o) return s.mode === 'tram' ? this.level(s, L) : null;
+      const run = (h: number) => { const p: V3[] = [[o.x, o.y, o.z]]; let [x, y, z] = p[0]; for (let i = 0; i < n; i++) { const q = R.nearest(x + Math.sin(h) * step, z - Math.cos(h) * step, 1.6, ok, 0), nx = q?.x ?? x + Math.sin(h) * step, nz = q?.z ?? z - Math.cos(h) * step; h = headingOf(nx - x, nz - z); x = nx; y = q?.y ?? y; z = nz; p.push([x, y, z]); } return p; };
       const a = run(s.heading + Math.PI / 2), b = run(s.heading - Math.PI / 2), c = [...a.slice(1).reverse(), ...b]; // along the passenger's right first, so the passenger is on a known side
-      c.forEach(([x, z], i) => { const u = c[Math.max(0, i - 1)], v = c[Math.min(c.length - 1, i + 1)], h = headingOf(v[0] - u[0], v[1] - u[1]), sd = Math.sign((s.x - o.x) * Math.cos(h) + (s.z - o.z) * Math.sin(h)) || 1; out.push(local(x + Math.cos(h) * half * sd, z + Math.sin(h) * half * sd)); });
+      c.forEach(([x, y, z], i) => { const u = c[Math.max(0, i - 1)], v = c[Math.min(c.length - 1, i + 1)], h = headingOf(v[0] - u[0], v[2] - u[2]), sd = Math.sign((s.x - o.x) * Math.cos(h) + (s.z - o.z) * Math.sin(h)) || 1; out.push(local(x + Math.cos(h) * half * sd, z + Math.sin(h) * half * sd, y - o.y)); });
     }
     if (out[0][0] < out[out.length - 1][0]) out.reverse(); // stopgen wants +x first
     for (let i = 1; i < out.length; i++) if (out[i][0] > out[i - 1][0] - 0.3) return null; // a hairpin or a jump between tracks
     return out;
+  }
+
+  /** straight edge that follows the terrain */
+  private level(s: TransitStop, L: number): Edge | null {
+    const g = this.c.ground; if (!g) return null; const y0 = g(s.x, s.z), n = Math.ceil(L / 3); return Array.from({ length: n + 1 }, (_, i) => { const x = L / 2 - (L * i) / n; return [x, 0.82, Math.max(-4, Math.min(4, g(s.x - Math.cos(s.heading) * x, s.z - Math.sin(s.heading) * x) - y0))]; });
   }
 
   // --- drawing -------------------------------------------------------------------------------
@@ -184,7 +190,7 @@ export class Stops implements WorldPart {
     for (const { s, d } of all) {
       const near = d < NEAR ? this.model(s, false) : null, needMid = d > NEAR * (1 - BAND) || !near, mid = needMid ? this.model(s, true) : null, main = near ?? mid; if (!main) continue; if (near) used.add(s.key + ':n'); if (needMid) used.add(s.key + ':m');
       const layer = d < SIGNS ? this.signs!.layer(s.sign, () => this.info(s.stop)) : -1; add(s, main, main === mid, layer < 0 ? ['glass'] : ['glass', 'signs'], layer); if (near) add(s, near, false, ['solid', 'pit', 'lid'], 0); if (mid && (d > NEAR * (1 - BAND) || !near)) add(s, mid, true, ['solid'], 0);
-      if (near && near.parts.some((p) => p[0] === 'pit')) pits.push(s);
+      if (s.hole && near) pits.push(s);
       if (main.lights.length) { lampKey += `${s.x.toFixed(1)},${s.z.toFixed(1)},${main.lights.length};`; const c = Math.cos(s.h), n = Math.sin(s.h); for (let i = 0; i < main.lights.length; i += 5) { const x = -main.lights[i], z = -main.lights[i + 2]; lights.push(s.x + x * c - z * n, s.y + main.lights[i + 1], s.z + x * n + z * c, 0, main.lights[i + 3], 0, main.lights[i + 4], 0.3, WHITE_LIGHT[0] * 0.8, WHITE_LIGHT[1] * 0.8, WHITE_LIGHT[2] * 0.8, 0, 0); } }
     }
     const M = new THREE.Matrix4();
@@ -194,7 +200,7 @@ export class Stops implements WorldPart {
     }
     for (const [id, s] of this.slots) if (!want.has(id)) { s.mesh.visible = false; const k = id.slice(0, id.lastIndexOf(':')); if (!used.has(k) && !this.models.get(k)) { this.drop(s); this.slots.delete(id); } }
     if (this.models.size > 60) for (const [k, m] of this.models) if (m && !used.has(k)) { for (const [r, g] of m.parts) { const id = `${k}:${r}`, s = this.slots.get(id); if (s) { this.drop(s); this.slots.delete(id); } g.dispose(); } this.models.delete(k); }
-    holes.forEach((h, i) => { const p = pits[i]; if (p) h.set(p.x, p.z, Math.cos(p.h), Math.sin(p.h)); else h.set(1e9, 1e9, 1, 0); });
+    holes.forEach((h, i) => { const q = pits[i]?.hole; if (q) { h.set(q.x, q.z, Math.cos(q.h), Math.sin(q.h)); holeSize[i].set(q.r0, q.r1, q.f0, q.f1); } else h.set(1e9, 1e9, 1, 0); });
     if (lampKey !== this.lampKey) { this.lampKey = lampKey; if (this.lamps) { this.object.remove(this.lamps); this.lamps.geometry.dispose(); } this.lamps = lights.length ? lampLights(new Float32Array(lights)) : null; if (this.lamps) this.object.add(this.lamps); }
     this.cam.value.set(cam.x, cam.y, cam.z, scale); if (lights.length % LAMP_STRIDE) console.warn('stop lights: wrong stride');
   }
@@ -214,7 +220,7 @@ export class Stops implements WorldPart {
   }
   dispose() {
     for (const s of this.slots.values()) this.drop(s); this.slots.clear(); for (const m of this.models.values()) m?.parts.forEach((p) => p[1].dispose()); this.models.clear(); if (this.lamps) { this.lamps.geometry.dispose(); this.object.remove(this.lamps); this.lamps = null; }
-    this.signs?.dispose(); if (this.mats) for (const m of [...Object.values(this.mats), this.mid!, ...this.depth!]) m.dispose(); this.mats = null; holes.forEach((h) => h.set(1e9, 1e9, 1, 0)); this.lampKey = ''; this.last.x = 1e9;
+    this.signs?.dispose(); if (this.mats) for (const m of [...Object.values(this.mats), this.mid!, ...this.depth!]) m.dispose(); this.mats = null; holes.forEach((h) => h.set(1e9, 1e9, 1, 0)); this.lampKey = ''; this.last.x = 1e9; clearings.list = []; clearings.version++;
   }
 }
 /** range factor for the shader fade; a level that stands in for the other one while that is still loading must not fade */

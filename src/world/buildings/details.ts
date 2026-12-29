@@ -90,7 +90,7 @@ export function roofDetails(s: Shell, kit: Kit | null, cyl: Kit | null, plan: Ro
     if (rank || o.lod > 1 || pitch) return; s.plain(rgb, k === K.Brick ? Wall.Brick : k === K.Glass || k === K.Solar ? Wall.Glass : 9); bakeBox(s, x, y, z, ux, uz, round ? w * 0.86 : w, h, round ? d * 0.86 : d);
   };
   for (const f of plan.finials) { put(0, true, f[0], f[1], f[2] - f[3] / 2, 1, 0, f[3], f[3] * 9, f[3], K.Iron, 0xd0a040); }
-  if (o.part || o.lod > 1 || o.type === BType.Roof || o.type === BType.Small && plan.area < 40) return;
+  if ((o.part && q.blind) || o.lod > 1 || o.type === BType.Roof || o.type === BType.Small && plan.area < 40) return;
   if (plan.kind === 'flat') { flatRoof(put, plan, q, o, r, tx, tz); return; }
   if (plan.kind === 'band') flatRoof(put, plan, q, o, r, tx, tz);
   if (plan.kind === 'lathe') return;
@@ -144,6 +144,12 @@ function flatRoof(put: Put, plan: RoofPlan, q: Spec, o: RoofOpts, r: () => numbe
     if (solar) { put(0, false, c[0] - nx * 0.7, y + 1.2, c[1] - nz * 0.7, tx, tz, 1.9, 0.06, 1.5, K.Solar, 0x1f2c40, 0, 0.72); put(0, false, c[0] - nx * 0.95, y + 1.15, c[1] - nz * 0.95, tx, tz, 1.7, 0.42, 0.42, K.Zinc, 0xc9cccc); for (const s of [-0.75, 0.75]) put(1, false, c[0] + tx * s - nx * 0.75, y, c[1] + tz * s - nz * 0.75, tx, tz, 0.05, 1.2, 0.05, K.Iron, 0x7d8183); }
     else { put(0, false, c[0] - nx * 0.6, y, c[1] - nz * 0.6, tx, tz, 1.3, 0.35, 1.2, K.Concrete, 0xa9a49a); put(0, true, c[0] - nx * 0.55, y + 0.35, c[1] - nz * 0.55, tx, tz, 1.1, 1.35, 1.1, K.Paint, k < 0.35 ? 0x2b2f33 : k < 0.65 ? 0x3c6f9e : 0xe3e2dc); put(1, true, c[0] - nx * 0.25, y + 1.7, c[1] - nz * 0.25, tx, tz, 0.5, 0.08, 0.5, K.Paint, k < 0.35 ? 0x202326 : 0xd0cfc9); } }
   const units = living ? (r() < st.acUnits ? 1 + ((r() * 3) | 0) : 0) : Math.min(8, 1 + ((plan.area / 160) | 0)); for (let i = 0; i < units; i++) { const c = spot(big ? 1.5 : 1); if (!c) break; const s = living ? 0.9 : 1.5 + 0.8 * r(); put(0, false, c[0] - nx * s * 0.4, y + 0.12, c[1] - nz * s * 0.4, tx, tz, s, s * 0.75, s * 0.8, K.AcFront, 0xc9cac6); }
+  // department stores, malls, blocks: ranks of machines and long skylights instead of an empty field
+  if (plan.area > 700) for (let i = 0, m = Math.min(12, Math.round(plan.area / 420)); i < m; i++) {
+    const sky = r() < 0.4, c = spot(sky ? 3.4 : 3, 5); if (!c) continue;
+    if (sky) for (let k = -1; k < 2; k++) { put(0, false, c[0] + tx * k * 2.1 - nx * 1.4, y - 0.02, c[1] + tz * k * 2.1 - nz * 1.4, tx, tz, 1.5, 0.34, 2.8, K.Paint, 0xc9c8c2); put(0, false, c[0] + tx * k * 2.1 - nx * 1.28, y + 0.32, c[1] + tz * k * 2.1 - nz * 1.28, tx, tz, 1.26, 0.05, 2.56, K.Glass, 0x55666f); }
+    else for (let k = 0, l = 2 + ((r() * 3) | 0); k < l; k++) put(0, false, c[0] + tx * (k - (l - 1) / 2) * 1.7 - nx * 0.55, y + 0.15, c[1] + tz * (k - (l - 1) / 2) * 1.7 - nz * 0.55, tx, tz, 1.25, 1.35, 1.1, K.AcFront, 0xc4c6c3);
+  }
   if (!living && plan.area > 300) { const c = spot(1.2); if (c) { const L = Math.min(7, Math.sqrt(plan.area) * 0.35); put(0, false, c[0], y + 0.25, c[1], tx, tz, L, 0.45, 0.5, K.Zinc, 0xb4b8b8); } }
   for (let i = 0, m = Math.min(7, 1 + ((plan.area / 90) | 0)); i < m; i++) { const c = spot(0.5, 3); if (c) put(1, r() < 0.6, c[0], y, c[1], tx, tz, 0.22 + 0.2 * r(), 0.5 + 0.5 * r(), 0.28, K.Zinc, 0xaaaca9); }
   if (q.old && living && ['FR', 'GB', 'IE', 'IT', 'ES', 'PT', 'US', 'BE', 'NL', 'AR'].includes(o.country)) { for (let i = 0; i < n; i++) if (plan.rings[0].fl[i] & Edge.Party && r() < 0.7) { const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < 5) continue; const dx = (bx - ax) / L, dz = (bz - az) / L, t = L * (0.3 + 0.4 * r()), pots = 3 + ((r() * 4) | 0), w = pots * 0.3 + 0.3, x = ax + dx * t, z = az + dz * t; put(0, false, x - dz * 0.05, y, z + dx * 0.05, -dx, -dz, w, 1.7, 0.5, q.mat === Wall.Brick ? K.Brick : K.Paint, q.mat === Wall.Brick ? q.rgb : mixHex(q.rgb, 0xb7a68f, 0.4)); void nx; for (let k = 0; k < pots; k++) { const m = (k - (pots - 1) / 2) * 0.3; put(1, true, x + dx * m - dz * -0.2, y + 1.7, z + dz * m + dx * -0.2, -dx, -dz, 0.2, 0.36, 0.2, K.Clay, 0xb06a48); } } }

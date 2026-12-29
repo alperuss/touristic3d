@@ -8,7 +8,7 @@
  */
 import type { BridgeDef, RailDef } from '../contracts';
 import type { BlockContext } from './context';
-import { arc, inRings, lengths, ribbon } from './polyops';
+import { arc, hyp, inRings, lengths, ribbon } from './polyops';
 import { SegGrid, isFootClass, type RoadEdge } from './roads';
 import type { Feat } from './tiles';
 
@@ -34,7 +34,7 @@ export function placeEdges(ctx: BlockContext): Map<string, Place> {
   let cars: SegGrid | null = null; const seen = new Set<string>();
   const under = (e: RoadEdge) => {
     if (!cars) { cars = new SegGrid(24); ctx.edges.forEach((c, i) => { if (c.car && c.level === 0 && !c.bridge && !c.tunnel) for (let k = 2; k < c.pts.length; k += 2) cars!.add(c.pts[k - 2], c.pts[k - 1], c.pts[k], c.pts[k + 1], i); }); }
-    for (let k = 2; k < e.pts.length; k += 2) { const x = e.pts[k - 2], z = e.pts[k - 1], dx = e.pts[k] - x, dz = e.pts[k + 1] - z, l = Math.hypot(dx, dz); if (l > 1 && cars.ray(x + (dx / l) * 0.4, z + (dz / l) * 0.4, dx / l, dz / l, l - 0.8) < l - 0.81) return true; }
+    for (let k = 2; k < e.pts.length; k += 2) { const x = e.pts[k - 2], z = e.pts[k - 1], dx = e.pts[k] - x, dz = e.pts[k + 1] - z, l = hyp(dx, dz); if (l > 1 && cars.ray(x + (dx / l) * 0.4, z + (dz / l) * 0.4, dx / l, dz / l, l - 0.8) < l - 0.81) return true; }
     return false;
   };
   for (const e0 of odd) {
@@ -68,7 +68,7 @@ export class Wet {
     for (let z = 3; z < this.m - 3; z++) for (let x = 3; x < this.n - 3; x++) if (this.g[z * this.n + x]) for (let v = -3; v <= 3; v++) this.d.fill(1, (z + v) * this.n + x - 3, (z + v) * this.n + x + 4);
   }
   private at(g: Uint8Array, x: number, z: number) { const i = Math.floor((x - this.x0) / this.px), j = Math.floor((z - this.z0) / this.px); return i >= 0 && j >= 0 && i < this.n && j < this.m && g[j * this.n + i] > 0; }
-  private any(g: Uint8Array, p: number[]) { for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 2)); for (let k = 0; k <= n; k++) if (this.at(g, p[i - 2] + (dx * k) / n, p[i - 1] + (dz * k) / n)) return true; } return false; }
+  private any(g: Uint8Array, p: number[]) { for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], n = Math.max(1, Math.ceil(hyp(dx, dz) / 2)); for (let k = 0; k <= n; k++) if (this.at(g, p[i - 2] + (dx * k) / n, p[i - 1] + (dz * k) / n)) return true; } return false; }
   /** in water of a polygon / of any kind */
   poly(x: number, z: number) { const i = Math.floor((x - this.x0) / this.px), j = Math.floor((z - this.z0) / this.px); return i >= 0 && j >= 0 && i < this.n && j < this.m && this.g[j * this.n + i] === 1; }
   water(x: number, z: number) { return this.at(this.g, x, z); }
@@ -109,7 +109,7 @@ function project(p: ArrayLike<number>, cum: ArrayLike<number>, x: number, z: num
 /** joins deck edges to long lines: at every node the straightest partner of the same kind goes on */
 function linesOf(edges: RoadEdge[]): Line[] {
   const at = new Map<string, { i: number; end: 0 | 1 }[]>(), next = new Map<string, { i: number; end: 0 | 1 }>(); edges.forEach((e, i) => { for (const [k, end] of [[e.a, 0], [e.b, 1]] as const) { const l = at.get(k); if (l) l.push({ i, end }); else at.set(k, [{ i, end }]); } });
-  const out = (i: number, end: 0 | 1): [number, number] => { const p = edges[i].pts, n = p.length; let k = end ? n - 4 : 2; const x = p[end ? n - 2 : 0], z = p[end ? n - 1 : 1]; while (k > 0 && k < n - 2 && Math.hypot(p[k] - x, p[k + 1] - z) < 3) k += end ? -2 : 2; const l = Math.hypot(p[k] - x, p[k + 1] - z) || 1; return [(p[k] - x) / l, (p[k + 1] - z) / l]; };
+  const out = (i: number, end: 0 | 1): [number, number] => { const p = edges[i].pts, n = p.length; let k = end ? n - 4 : 2; const x = p[end ? n - 2 : 0], z = p[end ? n - 1 : 1]; while (k > 0 && k < n - 2 && hyp(p[k] - x, p[k + 1] - z) < 3) k += end ? -2 : 2; const l = hyp(p[k] - x, p[k + 1] - z) || 1; return [(p[k] - x) / l, (p[k + 1] - z) / l]; };
   for (const l of at.values()) {
     const c: { a: number; b: number; q: number }[] = []; for (let a = 0; a < l.length; a++) for (let b = a + 1; b < l.length; b++) { const e = edges[l[a].i], f = edges[l[b].i]; if (e === f || famOf(e) !== famOf(f) || (e.cls === 'steps') !== (f.cls === 'steps')) continue; const [ax, az] = out(l[a].i, l[a].end), [bx, bz] = out(l[b].i, l[b].end), q = -(ax * bx + az * bz) + (e.cls === f.cls ? 0.06 : 0) + (e.seg === f.seg ? 0.05 : 0); if (q > 0.6) c.push({ a, b, q }); }
     c.sort((p, q) => q.q - p.q); const used = new Set<number>(); for (const { a, b } of c) if (!used.has(a) && !used.has(b)) { used.add(a); used.add(b); next.set(`${l[a].i}|${l[a].end}`, l[b]); next.set(`${l[b].i}|${l[b].end}`, l[a]); }
@@ -119,7 +119,7 @@ function linesOf(edges: RoadEdge[]): Line[] {
     if (used[i0]) continue; let i = i0, back: 0 | 1 = 0; for (;;) { const o = next.get(`${i}|${back}`); if (!o || o.i === i0) break; i = o.i; back = (1 - o.end) as 0 | 1; }
     const pts: number[] = [], pieces: Piece[] = []; let end = (1 - back) as 0 | 1, s = 0, hw = 0, l = 0, r = 0, lv = 0;
     for (;;) {
-      used[i] = 1; const e = edges[i], rev = end === 0; for (let k = 0; k < e.pts.length; k += 2) { const q = rev ? e.pts.length - 2 - k : k, n = pts.length; if (n && Math.hypot(pts[n - 2] - e.pts[q], pts[n - 1] - e.pts[q + 1]) < 0.02) continue; if (n) s += Math.hypot(pts[n - 2] - e.pts[q], pts[n - 1] - e.pts[q + 1]); pts.push(e.pts[q], e.pts[q + 1]); }
+      used[i] = 1; const e = edges[i], rev = end === 0; for (let k = 0; k < e.pts.length; k += 2) { const q = rev ? e.pts.length - 2 - k : k, n = pts.length; if (n && hyp(pts[n - 2] - e.pts[q], pts[n - 1] - e.pts[q + 1]) < 0.02) continue; if (n) s += hyp(pts[n - 2] - e.pts[q], pts[n - 1] - e.pts[q + 1]); pts.push(e.pts[q], e.pts[q + 1]); }
       const s0 = pieces.length ? pieces[pieces.length - 1].s1 : 0; pieces.push({ e, s0, s1: s, rev }); hw += e.hw * (s - s0); l += (rev ? e.sr : e.sl) * (s - s0); r += (rev ? e.sl : e.sr) * (s - s0); lv += Math.max(1, e.level) * (s - s0);
       const o = next.get(`${i}|${end}`); if (!o || used[o.i]) break; i = o.i; end = (1 - o.end) as 0 | 1;
     }
@@ -142,7 +142,7 @@ function groupsOf(lines: Line[]): Group[] {
         if (c.group || c.steep) continue; const b = boxes.get(c)!; if (b[0] > B[2] || b[2] < B[0] || b[1] > B[3] || b[3] < B[1]) continue; if (Math.abs(c.level - main.level) > 0 && c.fam !== 'foot' && main.fam !== 'foot') continue;
         const n = Math.max(2, Math.ceil(c.len / BIN)), S: { s: number; o: number; rev: boolean }[] = []; let ok = 0, over0 = 0, over1 = 0;
         for (let k = 0; k <= n; k++) {
-          const s = (c.len * k) / n, [x, z] = arc(c.cum, c.pts, s), [x1, z1] = arc(c.cum, c.pts, Math.min(c.len, s + 1)), [x0, z0] = arc(c.cum, c.pts, Math.max(0, s - 1)), dl = Math.hypot(x1 - x0, z1 - z0) || 1, q = project(main.pts, main.cum, x, z), cos = ((x1 - x0) * q.ux + (z1 - z0) * q.uz) / dl; if (Math.abs(cos) < 0.93) continue;
+          const s = (c.len * k) / n, [x, z] = arc(c.cum, c.pts, s), [x1, z1] = arc(c.cum, c.pts, Math.min(c.len, s + 1)), [x0, z0] = arc(c.cum, c.pts, Math.max(0, s - 1)), dl = hyp(x1 - x0, z1 - z0) || 1, q = project(main.pts, main.cum, x, z), cos = ((x1 - x0) * q.ux + (z1 - z0) * q.uz) / dl; if (Math.abs(cos) < 0.93) continue;
           let e = q.s; const m = main.pts.length; if (q.s <= 0) e = (x - main.pts[0]) * q.ux + (z - main.pts[1]) * q.uz; else if (q.s >= main.len - 1e-6) e = main.len + (x - main.pts[m - 2]) * q.ux + (z - main.pts[m - 1]) * q.uz; if (e < -30 || e > main.len + 30) continue;
           const gap = Math.max(q.o - c.hw - hi, lo - q.o - c.hw); if (gap > 3) continue; ok++; S.push({ s: e, o: q.o, rev: cos < 0 }); over0 = Math.min(over0, e); over1 = Math.max(over1, e - main.len);
         }
@@ -158,7 +158,7 @@ function groupsOf(lines: Line[]): Group[] {
   return groups;
 }
 function stretch(p: number[], a: number, b: number): number[] {
-  const n = p.length, o = p.slice(); if (a) { const l = Math.hypot(p[0] - p[2], p[1] - p[3]) || 1; o[0] += ((p[0] - p[2]) / l) * a; o[1] += ((p[1] - p[3]) / l) * a; } if (b) { const l = Math.hypot(p[n - 2] - p[n - 4], p[n - 1] - p[n - 3]) || 1; o[n - 2] += ((p[n - 2] - p[n - 4]) / l) * b; o[n - 1] += ((p[n - 1] - p[n - 3]) / l) * b; } return o;
+  const n = p.length, o = p.slice(); if (a) { const l = hyp(p[0] - p[2], p[1] - p[3]) || 1; o[0] += ((p[0] - p[2]) / l) * a; o[1] += ((p[1] - p[3]) / l) * a; } if (b) { const l = hyp(p[n - 2] - p[n - 4], p[n - 1] - p[n - 3]) || 1; o[n - 2] += ((p[n - 2] - p[n - 4]) / l) * b; o[n - 1] += ((p[n - 1] - p[n - 3]) / l) * b; } return o;
 }
 
 /** Solves tension + bending + springs for one line (symmetric matrix with two side bands). */
@@ -215,10 +215,10 @@ function buildDecks(ctx: BlockContext): DeckIndex {
   const obstacles = (g: Group) => {
     for (const l of g.lines) {
       const ends = new Set(l.pieces.flatMap((p) => [p.e.a, p.e.b])); for (let i = 2; i < l.pts.length; i += 2) {
-        const ax = l.pts[i - 2], az = l.pts[i - 1], dx = l.pts[i] - ax, dz = l.pts[i + 1] - az, len = Math.hypot(dx, dz) || 1;
+        const ax = l.pts[i - 2], az = l.pts[i - 1], dx = l.pts[i] - ax, dz = l.pts[i + 1] - az, len = hyp(dx, dz) || 1;
         for (const id of grid.query(Math.min(ax, ax + dx), Math.min(az, az + dz), Math.max(ax, ax + dx), Math.max(az, az + dz))) {
           const e = below[grid.owner[id]].e, k = id * 4, vx = grid.s[k + 2] - grid.s[k], vz = grid.s[k + 3] - grid.s[k + 1], det = vx * dz - vz * dx; if (Math.abs(det) < 1e-6) continue; if (ends.has(e.a) || ends.has(e.b)) continue;
-          const px = grid.s[k] - ax, pz = grid.s[k + 1] - az, t = (vx * pz - vz * px) / det, u = (dx * pz - dz * px) / det; if (t < 0 || t > 1 || u < 0 || u > 1) continue; const x = ax + dx * t, z = az + dz * t, sin = Math.abs(det) / (len * (Math.hypot(vx, vz) || 1));
+          const px = grid.s[k] - ax, pz = grid.s[k + 1] - az, t = (vx * pz - vz * px) / det, u = (dx * pz - dz * px) / det; if (t < 0 || t > 1 || u < 0 || u > 1) continue; const x = ax + dx * t, z = az + dz * t, sin = Math.abs(det) / (len * (hyp(vx, vz) || 1));
           over.push({ g, s: project(g.pts, g.cum, x, z).s, w: Math.min(30, ((e.kind === 'rail' ? 2 : e.hw + 0.6) + 0.5) / Math.max(0.25, sin)), y: ctx.y(x, z) + clear(e) + thick(g) });
         }
       }
@@ -231,7 +231,7 @@ function buildDecks(ctx: BlockContext): DeckIndex {
     const res = { pieces: [] as { e: RoadEdge; rev: boolean }[], pts: [] as number[], len: 0 }; let k = k0, prev = e0; const [ox, oz] = posOf(e0, k0); res.pts.push(ox, oz);
     while (res.len < max) {
       const l = at.get(k)!.filter((e) => e !== prev && e.kind !== 'water' && place.get(e.id) !== Place.Under), go = l.filter((e) => famOf(e) === famOf(prev) && place.get(e.id) === Place.Land && e.cls !== 'steps' && !seen.has(e.id)); if (l.length !== 1 || go.length !== 1) break; const e = go[0], rev = e.b === k, n = e.pts.length, q = res.pts, m = q.length;
-      if (e.a === e.b || !inside(...posOf(e, rev ? e.a : e.b))) break; const ax = m >= 4 ? q[m - 2] - q[m - 4] : prev.b === k ? prev.pts[prev.pts.length - 2] - prev.pts[prev.pts.length - 4] : prev.pts[0] - prev.pts[2], az = m >= 4 ? q[m - 1] - q[m - 3] : prev.b === k ? prev.pts[prev.pts.length - 1] - prev.pts[prev.pts.length - 3] : prev.pts[1] - prev.pts[3], bx = rev ? e.pts[n - 4] - e.pts[n - 2] : e.pts[2] - e.pts[0], bz = rev ? e.pts[n - 3] - e.pts[n - 1] : e.pts[3] - e.pts[1]; if (ax * bx + az * bz < 0.8 * Math.hypot(ax, az) * Math.hypot(bx, bz)) break;
+      if (e.a === e.b || !inside(...posOf(e, rev ? e.a : e.b))) break; const ax = m >= 4 ? q[m - 2] - q[m - 4] : prev.b === k ? prev.pts[prev.pts.length - 2] - prev.pts[prev.pts.length - 4] : prev.pts[0] - prev.pts[2], az = m >= 4 ? q[m - 1] - q[m - 3] : prev.b === k ? prev.pts[prev.pts.length - 1] - prev.pts[prev.pts.length - 3] : prev.pts[1] - prev.pts[3], bx = rev ? e.pts[n - 4] - e.pts[n - 2] : e.pts[2] - e.pts[0], bz = rev ? e.pts[n - 3] - e.pts[n - 1] : e.pts[3] - e.pts[1]; if (ax * bx + az * bz < 0.8 * hyp(ax, az) * hyp(bx, bz)) break;
       for (let i = 2; i < n; i += 2) { const c = rev ? n - 2 - i : i; q.push(e.pts[c], e.pts[c + 1]); } res.pieces.push({ e, rev }); res.len += e.len; prev = e; k = rev ? e.a : e.b;
     }
     return res;
@@ -268,14 +268,14 @@ function buildDecks(ctx: BlockContext): DeckIndex {
     // water: ships and boats want to pass
     const m = Math.max(1, Math.round(g.len / 2)), st = g.len / m; let run = -1; for (let i = 0; i <= m + 1; i++) {
       const p = i <= m ? arc(g.cum, g.pts, i * st) : null, w = p !== null && wet.water(p[0], p[1]); if (w && run < 0) run = i; if (w || run < 0) continue; const s0 = run * st, s1 = (i - 1) * st, W = s1 - s0 + 2, mid = arc(g.cum, g.pts, (s0 + s1) / 2), poly = wet.poly(mid[0], mid[1]), y = poly ? ctx.waterY(mid[0], mid[1]) : ctx.y(mid[0], mid[1]) - 0.8; run = -1; spanOf.set(g, Math.max(spanOf.get(g) ?? 0, W));
-      const c = W < 8 ? 0.8 : W < 30 ? (g.fam === 'foot' ? 2 : 2.4) : Math.min(65, Math.max(4, 0.085 * W)); for (let k = Math.max(0, Math.ceil(s0 / g.d)); k * g.d <= s1; k++) { const u = (2 * (k * g.d - s0)) / Math.max(1, s1 - s0) - 1, v = y + thick(g) + c * (1 - 0.3 * u * u); if (W < 30) g.need[k] = Math.max(g.need[k], v); else g.easy[k] = Math.max(g.easy[k], v); g.need[k] = Math.max(g.need[k], y + thick(g) + 0.7); }
+      const c = W < 8 ? 0.8 : W < 30 ? (g.fam === 'foot' ? 2 : 2.4) : Math.min(65, Math.max(4, 0.085 * W)); for (let k = Math.max(0, Math.ceil(s0 / g.d)); k * g.d <= s1; k++) { const u = (2 * (k * g.d - s0)) / Math.max(1, s1 - s0) - 1, v = y + thick(g) + c * (1 - 0.3 * u * u); if (W < 30) g.need[k] = Math.max(g.need[k], Math.min(v, g.ground[k] + thick(g) + (W < 8 ? 1 : 1.6)), g.ground[k] + (g.steep ? 0 : 0.4 * (1 - u * u))); /* a canal bridge starts from the banks, whatever the noisy water level says */ else g.easy[k] = Math.max(g.easy[k], v); if (W >= 30) g.need[k] = Math.max(g.need[k], y + thick(g) + 0.7); }
     }
   }
   for (const o of over) for (let i = Math.max(0, Math.floor((o.s - o.w) / o.g.d)); i <= Math.min(o.g.n - 1, Math.ceil((o.s + o.w) / o.g.d)); i++) o.g.need[i] = Math.max(o.g.need[i], o.y);
   // the line crosses the block border: both blocks have to come to the same height from what both can see
   for (const g of groups) for (let i = 2; i < g.pts.length; i += 2) {
     const ax = g.pts[i - 2], az = g.pts[i - 1], dx = g.pts[i] - ax, dz = g.pts[i + 1] - az; for (const [t, q] of [[(R.x0 - ax) / dx, 0], [(R.x1 - ax) / dx, 0], [(R.z0 - az) / dz, 1], [(R.z1 - az) / dz, 1]]) {
-      if (!(t >= 0 && t < 1)) continue; const x = ax + dx * t, z = az + dz * t; if (q ? x < R.x0 - 1 || x > R.x1 + 1 : z < R.z0 - 1 || z > R.z1 + 1) continue; const s = g.cum[i / 2 - 1] + t * (g.cum[i / 2] - g.cum[i / 2 - 1]), hint = hints.find((h) => Math.hypot(h.x - x, h.z - z) < 25); if (hint) { g.hold.push({ s, y: hint.y }); continue; }
+      if (!(t >= 0 && t < 1)) continue; const x = ax + dx * t, z = az + dz * t; if (q ? x < R.x0 - 1 || x > R.x1 + 1 : z < R.z0 - 1 || z > R.z1 + 1) continue; const s = g.cum[i / 2 - 1] + t * (g.cum[i / 2] - g.cum[i / 2 - 1]), hint = hints.find((h) => hyp(h.x - x, h.z - z) < 25); if (hint) { g.hold.push({ s, y: hint.y }); continue; }
       const V = 27, near = g.hold.filter((h) => Math.abs(h.s - s) < V), lv = Math.min(3, g.level), wetHere = wet.poly(x, z); let y = ctx.y(x, z) + (g.main.pieces.some((p) => p.e.level > 0) || wetHere ? (g.fam === 'foot' ? 3.2 : 5.6 * lv) : 0.05); if (wetHere) y = Math.max(ctx.y(x, z) + 0.2, ctx.waterY(x, z) + (g.fam === 'foot' ? 5 : 8));
       for (const o of over) if (o.g === g && Math.abs(o.s - s) < V) y = Math.max(y, o.y); for (const h of near) y = Math.min(y, h.y + steepest(g) * 0.7 * Math.abs(h.s - s)); g.hold.push({ s, y });
     }
@@ -304,7 +304,7 @@ function buildDecks(ctx: BlockContext): DeckIndex {
       const hold = (s: number, y: number, k: number) => { const f = Math.min(n - 1.000001, Math.max(0, s / g.d)), i = Math.floor(f), a = f - i; for (const [q, c] of [[i, 1 - a], [i + 1, a]]) if (c > 0.02) { const W = k * c; t[q] = (t[q] * w[q] + y * W) / (w[q] + W); w[q] += W; } };
       for (const h of g.hold) hold(h.s, h.y, 60); for (const j of g.joins) if (solved.has(j.g)) hold(j.s, heightAt(j.g, j.t), 60);
       const stiff = g.steep ? 1 : g.fam === 'rail' ? 26 : g.fam === 'foot' ? 5 : 12; let h = relax(n, g.d, stiff, w, t); for (let k = 0; k < 7; k++) { const w2 = w.slice(), t2 = t.slice(); let any = false; for (let i = 0; i < n; i++) if (h[i] < lo[i] - 0.01) { any = true; const W = 3; t2[i] = (t[i] * w[i] + (lo[i] + 0.02) * W) / (w[i] + W); w2[i] += W; } if (!any) break; const act = h; h = relax(n, g.d, stiff, w2, t2); void act; for (let i = 0; i < n; i++) if (w2[i] > w[i]) lo[i] = Math.max(lo[i], -Infinity); if (k === 6) break; for (let i = 0; i < n; i++) if (w2[i] > w[i]) { w[i] = w2[i]; t[i] = t2[i]; lo[i] = -Infinity; } }
-      g.h = h; solved.add(g);
+      g.h = tame(h, g.d, (g.steep ? 0.8 : steepest(g) * 1.15), [...g.hold, ...g.joins.filter((j) => solved.has(j.g)).map((j) => ({ s: j.s, y: heightAt(j.g, j.t) }))]); solved.add(g);
     }
   }
   // --- stairs between the finished decks and the land ------------------------------------
@@ -317,9 +317,22 @@ function buildDecks(ctx: BlockContext): DeckIndex {
   };
   // --- output ----------------------------------------------------------------------------
   const names = ctx.infra.filter((f) => f.name && (f.sub === 'bridge' || f.cls === 'bridge' || f.cls === 'viaduct')), bridges: BridgeDef[] = [];
-  for (const g of groups) emit(ctx, g, names, wet, spanOf.get(g) ?? 0, bridges, low);
+  // a footway that goes straight up is a lift, not a deck
+  const lift = (g: Group) => g.fam === 'foot' && !g.steep && g.len < 9 && Math.abs(g.h[g.n - 1] - g.h[0]) > 0.7 * g.len;
+  for (const g of groups) if (!lift(g)) emit(ctx, g, names, wet, spanOf.get(g) ?? 0, bridges, low);
   for (const s of stairs) if (Math.abs(s.y[0] - s.y[1]) > 0.5) { const p: number[] = []; for (let i = 0; i < s.cum.length; i++) p.push(s.pts[i * 2], s.y[0] + ((s.y[1] - s.y[0]) * s.cum[i]) / s.len, s.pts[i * 2 + 1]); bridges.push({ id: `steps:${s.id}`, name: s.name, kind: 'foot', width: Math.max(1.6, s.hw * 2), thickness: 0.3, pts: p, overWater: false, span: s.len, sidewalk: 0 }); }
   return { place, bridges, rails: railsOf(ctx, place, y), y, low };
+}
+/**
+ * Limits the slope of a finished profile to `c`: halfway between the highest limited line below it and the lowest one above it,
+ * kept inside the cones of the fixed points. If the fixed points themselves ask for more, the slope between them is what it takes.
+ */
+function tame(h: Float64Array, d: number, c: number, hold: { s: number; y: number }[]): Float64Array {
+  const n = h.length, A: { s: number; y: number; k: number }[] = []; for (const q of hold.slice().sort((a, b) => a.s - b.s)) { const l = A[A.length - 1]; if (l && q.s - l.s < 9 && !(A.length === 1 && q.s > (n - 1) * d - 1)) { l.y = (l.y * l.k + q.y) / ++l.k; } else A.push({ s: q.s, y: q.y, k: 1 }); }
+  for (let i = 1; i < A.length; i++) c = Math.max(c, (Math.abs(A[i].y - A[i - 1].y) / Math.max(1, A[i].s - A[i - 1].s)) * 1.01);
+  let over = false; for (let i = 1; i < n && !over; i++) if (Math.abs(h[i] - h[i - 1]) > c * d + 1e-6) over = true; if (!over) return h;
+  const lo = h.slice(), hi = h.slice(), k = c * d; for (let i = 1; i < n; i++) { lo[i] = Math.min(lo[i], lo[i - 1] + k); hi[i] = Math.max(hi[i], hi[i - 1] - k); } for (let i = n - 2; i >= 0; i--) { lo[i] = Math.min(lo[i], lo[i + 1] + k); hi[i] = Math.max(hi[i], hi[i + 1] - k); }
+  for (let i = 0; i < n; i++) { let v = (lo[i] + hi[i]) / 2; for (const a of A) { const r = c * Math.abs(i * d - a.s) + 0.05; v = Math.min(a.y + r, Math.max(a.y - r, v)); } lo[i] = v; } return lo;
 }
 const nearBox = (g: Group & { box?: number[] }, x: number, z: number) => { if (!g.box) { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (let i = 0; i < g.pts.length; i += 2) { a = Math.min(a, g.pts[i]); c = Math.max(c, g.pts[i]); b = Math.min(b, g.pts[i + 1]); d = Math.max(d, g.pts[i + 1]); } g.box = [a - 30, b - 30, c + 30, d + 30]; } return x > g.box[0] && z > g.box[1] && x < g.box[2] && z < g.box[3]; };
 
@@ -352,7 +365,7 @@ function normal(g: Group, s: number): [number, number] { let i = 1; while (i < g
 /** drops points of an xyz line that lie on it within 2 cm */
 function thin(p: number[]): number[] {
   const n = p.length / 3; if (n < 3) return p; const keep = new Uint8Array(n), st: [number, number][] = [[0, n - 1]]; keep[0] = keep[n - 1] = 1;
-  while (st.length) { const [a, b] = st.pop()!, dx = p[b * 3] - p[a * 3], dy = p[b * 3 + 1] - p[a * 3 + 1], dz = p[b * 3 + 2] - p[a * 3 + 2], l2 = dx * dx + dz * dz || 1e-9; let m = -1, md = 0.02; for (let i = a + 1; i < b; i++) { const ex = p[i * 3] - p[a * 3], ez = p[i * 3 + 2] - p[a * 3 + 2], t = (ex * dx + ez * dz) / l2, d = Math.max(Math.hypot(ex - dx * t, ez - dz * t), Math.abs(p[i * 3 + 1] - p[a * 3 + 1] - dy * t)); if (d > md) { md = d; m = i; } } if (m > 0) { keep[m] = 1; st.push([a, m], [m, b]); } }
+  while (st.length) { const [a, b] = st.pop()!, dx = p[b * 3] - p[a * 3], dy = p[b * 3 + 1] - p[a * 3 + 1], dz = p[b * 3 + 2] - p[a * 3 + 2], l2 = dx * dx + dz * dz || 1e-9; let m = -1, md = 0.02; for (let i = a + 1; i < b; i++) { const ex = p[i * 3] - p[a * 3], ez = p[i * 3 + 2] - p[a * 3 + 2], t = (ex * dx + ez * dz) / l2, d = Math.max(hyp(ex - dx * t, ez - dz * t), Math.abs(p[i * 3 + 1] - p[a * 3 + 1] - dy * t)); if (d > md) { md = d; m = i; } } if (m > 0) { keep[m] = 1; st.push([a, m], [m, b]); } }
   const o: number[] = []; for (let i = 0; i < n; i++) if (keep[i]) o.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); return o;
 }
 
