@@ -1,5 +1,6 @@
 /**
  * Bus and taxi on the test stage.
+ * trav=1 puts the traveller on the ride position (ry = other floor height)
  * ?v=bus|taxi|people|wheels  mirror=0|1  doors=0..1  load=0..1  ref= head= next=  liv=0..3  ind=-1|0|1  brake=1  curve=radius  slope=grade  s=metres  far=1 (coarse level)  eye=1 (first person)  yaw, pitch (deg, with eye)  plate=eu|us|jp|plain
  */
 import * as THREE from 'three';
@@ -34,6 +35,7 @@ async function main() {
   if (q.get('eye') === '1') { const e = v.toWorld(q.has('at') ? q.get('at')!.split(',').map(Number) as [number, number, number] : v.spec.fpsEye, new THREE.Vector3()), h = v.headingAt(0) + num('yaw', 0) * Math.PI / 180, p = num('pitch', 0) * Math.PI / 180; st.camera.near = 0.05; st.camera.fov = num('fov', 70); st.camera.updateProjectionMatrix(); st.camera.position.copy(e); st.controls.target.set(e.x + Math.sin(h) * Math.cos(p), e.y + Math.sin(p), e.z - Math.cos(h) * Math.cos(p)); st.controls.update(); 
     // something to look at outside
     for (let i = 0; i < 14; i++) for (const s of [-1, 1]) { const H = 7 + (i * 37 % 5) * 2, b = new THREE.Mesh(new THREE.BoxGeometry(8, H, 11), new THREE.MeshStandardMaterial({ color: [0xead9bf, 0xe6c79c, 0xcf8a6b, 0xb9c4bd][(i + (s > 0 ? 1 : 0)) % 4], roughness: 0.9 })); b.position.set(s * 16, H / 2, i * 11.6 - 76); b.castShadow = b.receiveShadow = true; st.scene.add(b); } }
+  if (q.get('trav') === '1') { const { createTraveller } = await import('../src/actors/traveller'), t = createTraveller({ style: 'a', seed: 3 }), p = v.spec.ride.pos; t.setAnim(v.spec.ride.sit ? 'sit' : 'stand', 0); t.update(0.5); t.update(0.5); v.toWorld([p[0], num('ry', p[1]), p[2]], t.group.position); t.group.rotation.y = -(v.headingAt(p[2]) + v.spec.ride.heading); st.scene.add(t.group); }
   if (q.get('mark') === '1') for (const l of [v.spec.reader, v.spec.ride.pos, v.spec.fpsEye]) if (l) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.04), new THREE.MeshBasicMaterial({ color: 0xff00ff, depthTest: false })); m.position.copy(v.toWorld(l, m.position)); st.scene.add(m); }
   if (q.get("far") === "1") v.group.traverse((o) => { if ((o as THREE.LOD).isLOD) for (const l of (o as THREE.LOD).levels) l.distance = l.distance > 0 ? 0.001 : 0; });
   st.onTick((dt, t) => v.update(dt, t));

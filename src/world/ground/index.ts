@@ -4,3 +4,4 @@ export { Water, type BlockPart } from './Water';
 export { Bridges } from './Bridges';
 export { lookFor, LIFT, type GroundLook } from './look';
 export { RAIL_TOP } from './details-geometry';
+export { Backdrop } from './Backdrop';

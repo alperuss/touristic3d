@@ -76,7 +76,7 @@ export function design(b: BInfo): Spec {
   // no two neighbours exactly alike
   rgb = mixHex(rgb, one[2] < 0.5 ? 0x5c5148 : 0xffffff, 0.02 + 0.09 * one[3]);
 
-  const modern = !historic && !monu && (tall || mat === Wall.Glass || mat === Wall.Concrete || mat === Wall.Tile || t === BType.Office || (mat === Wall.Plaster && s.window !== 'tall' && one[4] < 0.7) || (s.window === 'tall' && one[4] < 0.22 && b.H > 9));
+  const modern = !historic && !monu && !(t === BType.Civic && b.pitched && bulk < 45) /* town halls */ && (tall || mat === Wall.Glass || mat === Wall.Concrete || mat === Wall.Tile || t === BType.Office || (mat === Wall.Plaster && s.window !== 'tall' && one[4] < 0.7) || (s.window === 'tall' && one[4] < 0.22 && b.H > 9));
   const old = !modern, q: Spec = {
     mat, rgb, trim: 0, frame: 0, win: Win.Casement, ground: Ground.Same, pitch: 2.7, ww: 1.1, wh: 1.75, sill: 0.82, gh: 3, fh: 3, nf: 1, surround: 0, shutters: false, balc: Balc.None, balcD: 0.9, glassRail: false,
     ac: false, awn: false, attic: false, quoins: false, cornice: 1, shutCol: (one[5] * 8) | 0, awnCol: (one[6] * 8) | 0, age: clamp(0.25 + 0.6 * one[7] + (historic ? 0.15 : 0), 0, 1), lit: 0, parapet: 0.9, old, blind: false,
@@ -121,7 +121,7 @@ export function design(b: BInfo): Spec {
   q.ground = shops ? Ground.Shops : t === BType.Office || t === BType.Hotel || (tall && BIG.has(t)) ? Ground.Lobby : t === BType.Commercial || t === BType.Retail ? Ground.Shops : house && s.window === 'wide' && r() < 0.35 ? Ground.Garage : old && !house && nf >= 3 && r() < 0.6 ? Ground.Base : Ground.Same;
   if (part) {
     // pieces of ordinary buildings get the same facade as whole ones; spires, piers, arches, stands and the like stay plain
-    const nave = SACRED.has(t) && !b.floating && b.H < 30 && b.H < Math.sqrt(b.area) * 1.6, block = b.H > 5.5 && b.area > 45 && b.maxEdge > 4.5 && (nave || !(MONU.has(t) || t === BType.Roof || t === BType.Small || (t === BType.Entertainment && historic)));
+    const nave = SACRED.has(t) && !b.floating && b.H < 30 && b.H < Math.sqrt(b.area) * 1.6, block = b.H > 5.5 && (b.area > 45 ? b.maxEdge > 4.5 : b.area > 9 && b.maxEdge > 6.5 && !monu) /* fronts are often mapped as strips two metres deep */ && (nave || !(MONU.has(t) || t === BType.Roof || t === BType.Small || (t === BType.Entertainment && historic)));
     if (!block) { q.blind = true; if (mat !== Wall.Glass && mat !== Wall.Metal) q.mat = known && sat(rgb) > 0.45 ? Wall.Paint : known && sat(rgb) < 0.08 && lum(rgb) < 0.62 && lum(rgb) > 0.3 ? Wall.Metal : Wall.Ashlar; q.cornice = 0; q.balc = Balc.None; q.shutters = q.ac = false; q.parapet = 0; }
     else if (nave) { q.nf = 1; q.gh = Math.round(clamp(b.H - 0.4, 3, 10) * 25) / 25; q.sill = clamp(b.H * 0.26, 1.6, 4.6); q.wh = clamp(b.H * 0.42, 1.6, 5); q.ww = 1.5; q.cornice = 1; q.parapet = 0; }
     if (!block || nave || b.floating) q.ground = Ground.Same;

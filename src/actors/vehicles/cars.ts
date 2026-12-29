@@ -4,8 +4,9 @@
  */
 import * as THREE from 'three';
 import { G } from '../../core/env';
-import { hash2 } from '../../core/math';
+import { clamp, hash2 } from '../../core/math';
 import type { StyleProfile } from '../../core/style';
+import type { CarMix } from '../../world/life/traffic';
 import { CLOTHES, Geo, Lamp, PAL_MAIN, PAL_PARS, Pat, S, SignAtlas, beamGeometry, beamMaterial, blobGeometry, blobMaterial, figure, paintPlate, plateSize, roundRect, surf, surfaceMaterial, type FigureColors, type Surf, type V2, type V3 } from './base';
 import { ROOF_SIGN, buildCarBody, dress, roofSign, trafficWheel, type CarShape, type CarSurfs } from './carbody';
 
@@ -121,7 +122,8 @@ export class TrafficCars {
   /** metres beyond which the coarse model is used, and beyond which nothing is drawn */
   nearDistance = 55; maxDistance = 900;
   private pos: Float32Array; private ang: Float32Array; private info: Int32Array; private st: Float32Array; private slots = new Map<number, Slot>(); private geos = new Map<number, THREE.BufferGeometry>();
-  private mat: THREE.MeshStandardMaterial; private beam: THREE.InstancedMesh; private blob: THREE.InstancedMesh; private sign: SignAtlas; private signMesh: THREE.InstancedMesh; private plates: THREE.InstancedMesh;
+  private mat: THREE.MeshStandardMaterial; private beam: THREE.InstancedMesh; private blob: THREE.InstancedMesh; private sign: SignAtlas; private signMesh: THREE.InstancedMesh; private plates: THREE.InstancedMesh[];
+  private eye = new THREE.Vector3(); private seen = false;
   private m = new THREE.Matrix4(); private m2 = new THREE.Matrix4(); private e = new THREE.Euler(); private c = new THREE.Color(); private paintCache = new Map<number, V3>();
   constructor(readonly max: number, private style: StyleProfile, private left: boolean) {
     this.pos = new Float32Array(max * 3); this.ang = new Float32Array(max * 2); this.info = new Int32Array(max * 2); this.st = new Float32Array(max * 4);
@@ -130,11 +132,12 @@ export class TrafficCars {
     const quad = (geo: THREE.BufferGeometry, mat: THREE.Material, order: number, cap = max) => { const im = new THREE.InstancedMesh(geo, mat, cap); im.frustumCulled = false; im.count = 0; im.renderOrder = order; this.object.add(im); return im; };
     this.blob = quad(blobGeometry(1, 1), blobMaterial(), 0); this.beam = quad(beamGeometry(0, 0.9, 10), beamMaterial(), 1);
     // roof sign text and plates share one atlas
-    const [pw, ph] = plateSize(style), K = (this.sign = new SignAtlas(256, 128, { taxi: { x: 0, y: 0, w: 160, h: 34, led: false }, plate: { x: 0, y: 40, w: 160, h: Math.round(160 * ph / pw), led: false } }, false));
-    K.paint('taxi', (c, w, h, f) => { c.fillStyle = '#fff3d6'; c.fillRect(0, 0, w, h); c.fillStyle = '#16181b'; c.font = f(h * 0.86, 800); c.textAlign = 'center'; c.textBaseline = 'middle'; SignAtlas.fit(c, style.taxiWord, w / 2, h * 0.56, w * 0.94); }); paintPlate(K, 'plate', style, 5);
+    const [pw, ph] = plateSize(style), K = (this.sign = new SignAtlas(256, 256, { taxi: { x: 0, y: 0, w: 160, h: 34, led: false }, ...Object.fromEntries([0, 1, 2, 3].map((k) => [`plate${k}`, { x: pw > 0.4 ? 0 : (k & 1) * 128, y: 38 + (pw > 0.4 ? k * 40 : (k >> 1) * 66), w: pw > 0.4 ? 160 : 124, h: Math.round((pw > 0.4 ? 160 : 124) * ph / pw), led: false }])) }, false));
+    K.paint('taxi', (c, w, h, f) => { c.fillStyle = '#fff3d6'; c.fillRect(0, 0, w, h); c.fillStyle = '#16181b'; c.font = f(h * 0.86, 800); c.textAlign = 'center'; c.textBaseline = 'middle'; SignAtlas.fit(c, style.taxiWord, w / 2, h * 0.56, w * 0.94); }); for (let k = 0; k < 4; k++) paintPlate(K, `plate${k}`, style, 5 + k * 17);
     const R = ROOF_SIGN, y = SHAPES.sedan.roof.y - 0.004 + R.y; K.quad('taxi', [0, y, 0.12 - R.z - 0.001], R.w, R.h, 'front'); K.quad('taxi', [0, y, 0.12 + R.z + 0.001], R.w, R.h, 'back'); this.signMesh = quad(K.build(), K.material, 0);
-    K.quad('plate', [0, 0, 0], pw, ph, 'front'); this.plates = quad(K.build(), K.material, 0, max * 2);
+    this.plates = [0, 1, 2, 3].map((k) => { K.quad(`plate${k}`, [0, 0, 0], pw, ph, 'front'); return quad(K.build(), K.material, 0, max * 2); });
     this.object.name = 'traffic-cars';
+    this.blob.onBeforeRender = (_r, _s, cam) => { cam.getWorldPosition(this.eye); this.object.worldToLocal(this.eye); this.seen = true; };
   }
   /**
    * x,y,z = road surface under the centre; heading as everywhere; pitch > 0 climbs. wheelSpin = metres rolled so far (the arc length works).
@@ -153,11 +156,11 @@ export class TrafficCars {
     const k = Math.abs(ci), hex = kind === CarKind.Taxi ? this.style.taxi.body : kind === CarKind.Scooter || kind === CarKind.Bicycle ? SCOOT[k % SCOOT.length] : kind === CarKind.Rickshaw ? RICK[k % RICK.length] : kind === CarKind.Van || kind === CarKind.Minibus || kind === CarKind.Truck ? BOXY[k % BOXY.length] : CAR_COLORS[k % CAR_COLORS.length];
     let v = this.paintCache.get(hex); if (!v) { this.c.set(hex); v = [this.c.r, this.c.g, this.c.b]; this.paintCache.set(hex, v); } return v;
   }
-  /** Fills the instance buffers. `eye` = camera position for the level of detail; without it everything is drawn near. */
-  commit(eye?: { x: number; y: number; z: number }): void {
+  /** Fills the instance buffers. `eye` = camera position for the level of detail; by default where the last frame was seen from. */
+  commit(eye: { x: number; y: number; z: number } | undefined = this.seen ? this.eye : undefined): void {
     const N = Math.min(this.count, this.max), lv = new Uint8Array(N), need = new Map<number, number>(), { pos, ang, info, st } = this;
     for (let i = 0; i < N; i++) { const d = eye ? Math.hypot(pos[i * 3] - eye.x, pos[i * 3 + 1] - eye.y, pos[i * 3 + 2] - eye.z) : 0; lv[i] = d > this.maxDistance ? 2 : d > this.nearDistance ? 1 : 0; if (lv[i] < 2) { const k = info[i * 2] * 2 + lv[i]; need.set(k, (need.get(k) ?? 0) + 1); } }
-    for (const s of this.slots.values()) s.n = 0; const P = this.style.people; let nb = 0, nl = 0, ns = 0, np = 0; const night = G.gEnv[1] > 0.02;
+    for (const s of this.slots.values()) s.n = 0; const P = this.style.people; let nb = 0, nl = 0, ns = 0; const np = [0, 0, 0, 0], night = G.gEnv[1] > 0.02;
     for (let i = 0; i < N; i++) {
       if (lv[i] > 1) continue; const kind = info[i * 2], ci = info[i * 2 + 1], s = this.slot(kind, lv[i] === 1, need.get(kind * 2 + lv[i])!), k = s.n++, dim = CAR_SIZE[kind]; if (!dim) { s.n--; continue; }
       const m = this.m.makeRotationFromEuler(this.e.set(ang[i * 2 + 1], -ang[i * 2], 0, 'YXZ')).setPosition(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); s.mesh.setMatrixAt(k, m); s.paint.setXYZ(k, ...this.paintOf(kind, ci)); s.state.setXYZW(k, st[i * 4], st[i * 4 + 1], st[i * 4 + 2], st[i * 4 + 3]);
@@ -165,14 +168,27 @@ export class TrafficCars {
       this.blob.setMatrixAt(nb++, this.m2.copy(m).scale(new THREE.Vector3(dim.width, 1, dim.length)));
       if (night && kind !== CarKind.Bicycle && lv[i] === 0) this.beam.setMatrixAt(nl++, this.m2.makeTranslation(0, 0, -dim.length / 2).premultiply(m));
       if (kind === CarKind.Taxi) this.signMesh.setMatrixAt(ns++, m);
-      if (lv[i] === 0 && kind < CarKind.Scooter) for (const f of PLATE_AT[kind]) this.plates.setMatrixAt(np++, this.m2.makeRotationY(f[2] > 0 ? Math.PI : 0).setPosition(f[0], f[1], f[2]).premultiply(m));
+      if (lv[i] === 0 && kind < CarKind.Scooter) for (const f of PLATE_AT[kind]) this.plates[ci & 3].setMatrixAt(np[ci & 3]++, this.m2.makeRotationY(f[2] > 0 ? Math.PI : 0).setPosition(f[0], f[1], f[2]).premultiply(m));
     }
     for (const s of this.slots.values()) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; if (s.n) { s.mesh.instanceMatrix.needsUpdate = true; s.paint.needsUpdate = s.state.needsUpdate = s.pal.needsUpdate = true; } }
-    for (const [q, n] of [[this.blob, nb], [this.beam, nl], [this.signMesh, ns], [this.plates, np]] as const) { q.count = n; q.visible = n > 0; q.instanceMatrix.needsUpdate = true; }
+    for (const [q, n] of [[this.blob, nb], [this.beam, nl], [this.signMesh, ns], ...this.plates.map((p, k) => [p, np[k]] as const)] as const) { q.count = n; q.visible = n > 0; q.instanceMatrix.needsUpdate = true; }
   }
   /** triangles of one instance, for budgets and tests */
   triangles(kind: CarKind, far: boolean): number { return this.slot(kind, far, 1).mesh.geometry.index!.count / 3; }
-  dispose(): void { this.object.removeFromParent(); for (const s of this.slots.values()) { s.mesh.geometry.dispose(); s.mesh.dispose(); } for (const g of this.geos.values()) g.dispose(); this.mat.dispose(); this.sign.dispose(); for (const q of [this.beam, this.blob, this.signMesh, this.plates]) { q.geometry.dispose(); q.dispose(); } (this.beam.material as THREE.Material).dispose(); (this.blob.material as THREE.Material).dispose(); }
+  dispose(): void { this.object.removeFromParent(); for (const s of this.slots.values()) { s.mesh.geometry.dispose(); s.mesh.dispose(); } for (const g of this.geos.values()) g.dispose(); this.mat.dispose(); this.sign.dispose(); for (const q of [this.beam, this.blob, this.signMesh, ...this.plates]) { q.geometry.dispose(); q.dispose(); } (this.beam.material as THREE.Material).dispose(); (this.blob.material as THREE.Material).dispose(); }
+}
+const RICKSHAWS: Record<string, number> = { IN: 4, BD: 6, LK: 4, PK: 4, NP: 2, TH: 1.2, KH: 4, LA: 2.5, MM: 1.5, ID: 0.5, PH: 3, EG: 1, PE: 1.2, GT: 1.2, ET: 1.5, KE: 0.5, TZ: 1.5, MG: 1.5 };
+const SUV_LAND = new Set(['US', 'CA', 'AU', 'NZ', 'AE', 'SA', 'QA', 'KW', 'BH', 'OM', 'ZA', 'IL']), SMALL_CARS = new Set(['IT', 'FR', 'ES', 'PT', 'GR', 'MT', 'CY', 'HR', 'IN', 'JP', 'MA', 'TN', 'DZ', 'EG', 'BR', 'AR', 'PE']);
+/** shared taxis and minibuses shape the street here */
+const MINIBUS_LAND = new Set(['TR', 'EG', 'MA', 'TN', 'JO', 'LB', 'RU', 'UA', 'GE', 'AM', 'ZA', 'KE', 'NG', 'GH', 'SN', 'TZ', 'PE', 'MX', 'PH', 'ID', 'TH', 'VN', 'BR']);
+/** two-wheelers rule the road here: least weight against about 9 for everything else */
+const MOPEDS: Record<string, number> = { VN: 16, TW: 7, ID: 9, TH: 5, KH: 8, LA: 7, MM: 5, PH: 4, MY: 3, IN: 6, LK: 3, NP: 6, PK: 6, BD: 2.5, UG: 5, RW: 4 };
+/** What drives and what stands at the kerb in a country, in the format of world/life/traffic.ts. */
+export function carMix(style: StyleProfile, country: string): CarMix {
+  const s = clamp(style.scooters ?? 0.1, 0, 2), b = clamp(style.bikes ?? 0.1, 0, 2), suv = SUV_LAND.has(country), small = SMALL_CARS.has(country), ri = RICKSHAWS[country] ?? 0;
+  const moving: [CarKind, number][] = [[CarKind.Sedan, small ? 2 : 3], [CarKind.Hatchback, small ? 4 : suv ? 1.3 : 3], [CarKind.Suv, suv ? 3.4 : 1.9], [CarKind.Taxi, 1.3], [CarKind.Minibus, MINIBUS_LAND.has(country) ? 0.8 : 0.25], [CarKind.Van, 0.8], [CarKind.Truck, 0.35], [CarKind.Scooter, Math.max(4 * s, MOPEDS[country] ?? 0)], [CarKind.Rickshaw, ri], [CarKind.Bicycle, 3 * b]];
+  const kerb: [CarKind, number][] = [[CarKind.Sedan, small ? 2 : 3], [CarKind.Hatchback, small ? 4.5 : suv ? 1.5 : 3.2], [CarKind.Suv, suv ? 3.4 : 2], [CarKind.Van, 0.45], [CarKind.Minibus, 0.12]];
+  return { kinds: moving.filter(([, w]) => w > 0).map(([kind, w]) => ({ kind, w, len: CAR_SIZE[kind].length })), parked: kerb.map(([kind, w]) => ({ kind, w })), colors: CAR_COLORS.length * 8 };
 }
 /** plate centres, front and rear */
 const PLATE_AT: V3[][] = [[[0, 0.36, -2.295], [0, 0.64, 2.3]], [[0, 0.36, -2.015], [0, 0.66, 2.02]], [[0, 0.48, -2.265], [0, 0.76, 2.27]], [[0, 0.36, -2.295], [0, 0.64, 2.3]], [[0, 0.42, -2.965], [0, 0.78, 2.965]], [[0, 0.42, -2.815], [0, 0.78, 2.815]], [[0, 0.52, -3.415], [0, 0.52, 3.265]]];

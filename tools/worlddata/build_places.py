@@ -151,9 +151,9 @@ def town_table(raw, sights=None):
     lon, lat, _ = centre(t); famous = np.zeros(len(L))
     if sights is not None:   # a village with real sights is a destination even if nobody lives there
         g = Near(sights["lon"], sights["lat"], 0.05); f = sights["fame"]
-        for i in np.flatnonzero((loc | hood) & wd & (pop < 3000) & (L >= 1)): j, d = g.at(lon[i], lat[i], 1.5); famous[i] = np.sort(np.maximum(0, f[j] - 28))[-5:].sum() if len(j) else 0
+        for i in np.flatnonzero((loc | hood) & wd & (pop < 3000) & (L >= 1)): j, d = g.at(lon[i], lat[i], 1.5); famous[i] = np.sort(np.maximum(0, f[j] - 15))[-8:].sum() if len(j) else 0
     city, town = (cls == "city").to_numpy(), (cls == "town").to_numpy()
-    keep = loc & ((pop >= 3000) | city | town & ((L >= 1) | wd) | wd & (L >= 8) | wd & (famous >= 45) | wd & (pop >= 1500) & (L >= 3)) | hood & wd & ((L >= 6) & (famous >= 30) | (famous >= 60))
+    keep = loc & ((pop >= 3000) | city | town & ((L >= 1) | wd) | wd & (L >= 8) | wd & (famous >= 30) | wd & (pop >= 1500) & (L >= 3)) | hood & wd & ((L >= 6) & (famous >= 60) | (famous >= 120))
     # city districts that are known abroad: Kadikoy, Shibuya, Manhattan
     r = t.filter(pa.array(keep)).select(["names", "subtype", "class", "population", "wikidata", "country", "region", "capital_of_divisions", "hierarchies", "cartography"]).to_pylist()
     ix = np.flatnonzero(keep); regions = {}
@@ -165,7 +165,7 @@ def town_table(raw, sights=None):
     for i, x in zip(ix, r):
         name, names = clean(x["names"]["primary"], pairs(x["names"]["common"])); cap = [c["subtype"] for c in x["capital_of_divisions"] or []]; p = int(pop[i])
         if x["subtype"] != "locality": p = 0
-        w = 6.6 * math.log10(max(p, {"city": 40000, "town": 4000}.get(x["class"], 700)) / 500) + 7.6 * math.log2(1 + min(L[i], 260)) + (8 if "country" in cap else 2 if "region" in cap else 0) + min(6, famous[i] / 40)
+        w = 6.6 * math.log10(max(p, {"city": 40000, "town": 4000}.get(x["class"], 700)) / 500) + 7.6 * math.log2(1 + min(L[i], 260)) + (8 if "country" in cap else 2 if "region" in cap else 0) + min(12, famous[i] / 8)
         reg = regions.get(x["region"] or "", (0, None))[1]
         if x["subtype"] != "locality":   # a district: its town is more useful than its province
             up = [h["name"] for h in (x["hierarchies"] or [[]])[0] if h["subtype"] == "locality"]; reg = (up[-1], {}) if up else reg
@@ -202,16 +202,16 @@ def osm_id(sources):
     return ""
 
 
-def building_tags(raw):
-    """OSM tags of the buildings we kept, by id"""
-    f = pq.ParquetFile(f"{raw}/building.parquet"); want = set()
+def osm_tags(raw, typ):
+    """OSM tags of the buildings and streets we kept, by id"""
+    f = pq.ParquetFile(f"{raw}/{typ}.parquet"); want = set()
     for b in f.iter_batches(100000, columns=["sources"]): want.update(map(osm_id, b["sources"].to_pylist()))
     tags = {}; keys = set(sights.TKEYS) | {"wikidata"}
     with gzip.open(f"{raw}/osmtags.txt.gz", "rt", encoding="utf8", errors="replace") as g:
         for l in g:
             k = l[:l.index("\t")]
             if k in want: tags[k] = {a: b for a, _, b in (x.partition("=") for x in l.rstrip("\n").split("\t")[1:]) if a in keys}
-    print("buildings", len(want), "with tags", len(tags), flush=True)
+    print(typ, len(want), "with tags", len(tags), flush=True)
     return lambda src: tags.get(osm_id(src), {})
 
 
@@ -230,17 +230,17 @@ def candidates(raw):
     noise = noise_map(raw); admin = set()
     for b in pq.ParquetFile(f"{raw}/division.parquet").iter_batches(400000, columns=["wikidata", "subtype"]): admin.update(b["wikidata"].filter(pc.and_(pc.is_valid(b["wikidata"]), pc.not_equal(b["subtype"], "microhood"))).to_pylist())
     out = []
-    for typ in ("outline", "land_use", "infrastructure", "land", "water", "building"):
+    for typ in ("outline", "land_use", "infrastructure", "land", "water", "building", "segment"):
         if typ != "outline" and not os.path.exists(f"{raw}/{typ}.parquet"): print("missing", typ); continue
         n0 = len(out)
-        for prim, com, L, (cat, extra), w, T, x, h, cls in sights.outline_rows(raw) if typ == "outline" else sights.raw_rows(raw, typ, building_tags(raw) if typ == "building" else None):
+        for prim, com, L, (cat, extra), w, T, x, h, cls in sights.outline_rows(raw) if typ == "outline" else sights.raw_rows(raw, typ, osm_tags(raw, typ) if typ in ("building", "segment") else None):
             if w in admin and T.get("tourism") not in sights.SEE and cat not in sights.HUB and not T.get("historic"): continue
             lon, lat = (x["xmin"] + x["xmax"]) / 2, (x["ymin"] + x["ymax"]) / 2; size = max((x["xmax"] - x["xmin"]) * math.cos(math.radians(lat)), x["ymax"] - x["ymin"]) * 111320
             name, names = clean(prim, com); f = sights.score(L, noise(lon, lat), T, w, extra, size, cat, cls)
-            if len(name) < 2 or name.isdigit(): continue
+            if len(name) < 2 or name.isdigit() or sights.NEVER.search(names.get("en", "")): continue
             try: h = float(h or T.get("height", "0").split()[0].replace("m", "").replace(",", "."))
             except ValueError: h = 0
-            out.append(dict(name=name, names=names, L=L, cat=cat, wd=w, lon=lon, lat=lat, size=size, h=h if cat not in ("nature", "park", "square", "beach") and 0 < h < 900 else 0, f=f, see=T.get("tourism") in sights.SEE or T.get("historic") is not None, src=typ[0], cls=cls, alt=None))
+            out.append(dict(name=name, names=names, L=L, cat=cat, wd=w, lon=lon, lat=lat, size=size, h=h if cat not in ("nature", "park", "square", "beach") and 0 < h < 900 else 0, f=f, see=T.get("tourism") in sights.SEE or T.get("historic") is not None, src=typ[0], cls=cls, alt=sights.aliases(T, name, names)))
         print(typ, len(out) - n0, flush=True)
     return out
 
@@ -249,9 +249,10 @@ def merge(a, b):
     """b is the same thing as a: keep the better known one, complete it"""
     for l, v in b["names"].items():
         if v != a["name"]: a["names"].setdefault(l, v)
-    if b["name"] != a["name"] and b["name"] not in a["names"].values() and not a["alt"]: a["alt"] = b["name"]
+    for v in (b["name"], *b["alt"]):
+        if v != a["name"] and v not in a["names"].values() and v not in a["alt"] and len(a["alt"]) < 6: a["alt"].append(v)
     a["h"] = max(a["h"], b["h"] if b["size"] < 400 else 0); a["wd"] = a["wd"] or b["wd"]; a["see"] |= b["see"]
-    if a["cat"] in ("other", "building") and b["cat"] not in ("other", "building"): a["cat"] = b["cat"]
+    if a["cat"] in ("other", "building") and b["cat"] not in ("other", "building", "viewpoint", "nature", "park", "square", "street"): a["cat"] = b["cat"]
     # an area says how big it is, a point does not; the footprint of the building is the better place to walk to
     if b["src"] == "b" and a["src"] != "b" and a["cat"] in ("mosque", "church", "palace", "museum", "tower", "castle", "theatre", "stadium", "temple", "building") and b["size"] > 8 and b["f"] > a["f"] - 25: a["lon"], a["lat"] = b["lon"], b["lat"]
     a["size"] = max(a["size"], b["size"] if b["size"] < 3000 else 0); a["f"] = max(a["f"], b["f"]) + 1
@@ -267,7 +268,7 @@ def dedupe(c):
     c = out; g = Near([p["lon"] for p in c], [p["lat"] for p in c], 0.005); keys = [{fold(v) for v in [p["name"], *p["names"].values()]} for p in c]; gone = set()
     for a, p in enumerate(c):
         if a in gone: continue
-        hub = p["cat"] in sights.HUB; r = 0.5 if hub else 0.25 + min(0.8, p["size"] / 2000)
+        hub = p["cat"] in sights.HUB; r = 0.5 if hub else 2.5 if p["cat"] == "street" else 0.25 + min(0.8, p["size"] / 2000)
         j, d = g.at(p["lon"], p["lat"], r)
         for b, dist in zip(j, d):
             if b <= a or b in gone or (c[b]["cat"] in sights.HUB) != hub: continue
@@ -293,7 +294,7 @@ def places_signal(raw, c):
     used = np.zeros(len(names), bool); g = Near(lon, lat, 0.01); plain = ids.keys()
     for p in c:
         if p["cat"] in sights.HUB: continue
-        mine = {ids[x] for v in (p["name"], p["names"].get("en", ""), p["alt"] or "") for x in fold(v).split() if x in plain}; rare = {x for x in mine if df[x] < 1500}
+        mine = {ids[x] for v in (p["name"], p["names"].get("en", ""), *p["alt"]) for x in fold(v).split() if x in plain}; rare = {x for x in mine if df[x] < 1500}
         if not mine: continue
         j, _ = g.at(p["lon"], p["lat"], 0.12 + min(0.4, p["size"] / 2000)); n = 0
         for a in j:
@@ -304,7 +305,7 @@ def places_signal(raw, c):
     for a in np.flatnonzero(~used & ~shut & (conf >= 0.93)):
         k = kinds[a]; cat = PCAT.get(k)
         if not cat or k in ("historic_site", "sculpture_statue", "theatre_venue", "waterfall", "cave") and conf[a] < 0.985 or NOTSIGHT.search(names[a]) or sights.JUNK.search(names[a]) or sights.EMBASSY.search(names[a]) or not 4 <= len(names[a]) <= 70: continue
-        new.append(dict(name=names[a].strip(), names={}, L=0, cat=cat, wd=None, lon=float(lon[a]), lat=float(lat[a]), size=0, h=0, f=(13 if cat == "museum" else 11 if cat in ("castle", "palace", "zoo") else 8 if k != "historic_site" else 6) + 40 * (float(conf[a]) - 0.93), see=False, src="p", cls=k, alt=None))
+        new.append(dict(name=names[a].strip(), names={}, L=0, cat=cat, wd=None, lon=float(lon[a]), lat=float(lat[a]), size=0, h=0, f=(13 if cat == "museum" else 11 if cat in ("castle", "palace", "zoo") else 8 if k != "historic_site" else 6) + 40 * (float(conf[a]) - 0.93), see=False, src="p", cls=k, alt=[]))
     new = dedupe(new); print("places: added", len(new), flush=True)
     return c + new
 
@@ -324,7 +325,7 @@ def choose(c):
     for p in c:
         if p["cat"] in sights.HUB: out.append(p); continue
         k = (p["lon"] // 0.12, p["lat"] // 0.09); r = seen.get(k, 0)
-        if p["f"] >= 20 or r < 40 and p["f"] >= 12 or r < 15 and p["f"] >= 3 or r < 5: seen[k] = r + 1; out.append(p)
+        if p["f"] >= 22 or r < 30 and p["f"] >= 13 or r < 12 and p["f"] >= 4 or r < 4: seen[k] = r + 1; out.append(p)
     return out
 
 
@@ -335,7 +336,7 @@ def fame(p):
 def write_shard(path, c):
     c = sorted(c, key=lambda p: -p["f"]); cc = sorted({p["cc"] for p in c})
     return zpk(path, {"n": len(c), "countries": cc}, {
-        **name_columns([(p["name"], p["names"]) for p in c]), "alt": lines([p["alt"] or "" for p in c]), "cat": np.array([sights.CATS.index(p["cat"]) for p in c], np.uint8), "fame": np.array([fame(p) for p in c], np.uint8),
+        **name_columns([(p["name"], p["names"]) for p in c]), "alt": lines(["\t".join(p["alt"]) for p in c]), "cat": np.array([sights.CATS.index(p["cat"]) for p in c], np.uint8), "fame": np.array([fame(p) for p in c], np.uint8),
         "country": np.array([cc.index(p["cc"]) for p in c], np.uint8), "lon": deltas([round(p["lon"] * 1e5) for p in c]), "lat": deltas([round(p["lat"] * 1e5) for p in c]), "height": varint([round(p["h"] * 2) for p in c]),
         "size": varint([min(60000, round(p["size"])) if p["size"] >= 8 else 0 for p in c]), "wd": varint([int(p["wd"][1:]) if p["wd"] else 0 for p in c])})
 
@@ -360,7 +361,7 @@ def write_sights(c, out, leaf=5000, zmax=13):
 
 if __name__ == "__main__":
     raw, out, what = sys.argv[1], sys.argv[2], (sys.argv[3:] or ["all"])[0]
-    towns = town_table(raw)
+    c = places_signal(raw, dedupe(candidates(raw))) if what != "cities" else None
+    towns = town_table(raw, c and {"lon": [p["lon"] for p in c], "lat": [p["lat"] for p in c], "fame": np.array([p["f"] if p["cat"] not in sights.HUB else 0 for p in c])})
     if what != "sights": write_cities(towns, f"{out}/cities.bin")
-    if what != "cities":
-        c = choose(places_signal(raw, dedupe(candidates(raw)))); countries(c, towns); write_sights(c, f"{out}/places")
+    if c: c = choose(c); countries(c, towns); write_sights(c, f"{out}/places")

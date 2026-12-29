@@ -9,7 +9,7 @@ import { Timeline, type JourneyEvent } from '../journey/timeline';
 import { VEHICLES } from '../contracts';
 import { makeStation, makeTunnel, makeTraveller, makeVehicle, stationAnchors, type StationModel, type TravellerModel, type VehicleModel } from './actors';
 
-export interface PlayerDeps { scene: THREE.Scene; transit: TransitData; style: StyleProfile; driveLeft: boolean; ground(x: number, z: number): number; target?: Vec3; onEvent(e: JourneyEvent): void; onEnd(): void }
+export interface PlayerDeps { scene: THREE.Scene; transit: TransitData; style: StyleProfile; driveLeft: boolean; ground(x: number, z: number): number; target?: Vec3; /** heading in which the stairs of the station entrance at x, z go down */ stairs?(stop: TransitStop, x: number, z: number): number | null; onEvent(e: JourneyEvent): void; onEnd(): void }
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class JourneyPlayer {
@@ -19,7 +19,7 @@ export class JourneyPlayer {
   private who: TravellerModel | null = null; private vehicles = new Map<string, VehicleModel>(); private cur: VehicleModel | null = null; private curKey = ''; private stations = new Map<number, StationModel>(); private tunnels = new Map<string, THREE.Object3D>(); private pending = new Set<string>(); private ev = 0; private head = new THREE.Vector3(); private v = new THREE.Vector3(); private w = new THREE.Vector3(); private eye = new THREE.Vector3(); private nextName = ''; private dead = false; private fps = false; private subject: RigSubject; private yaw = 0;
 
   constructor(readonly route: RouteOption, private d: PlayerDeps, atLeg = 0) {
-    this.timeline = new Timeline(route, { transit: d.transit, driveLeft: d.driveLeft, target: d.target, anchors: stationAnchors() }); this.t = this.timeline.legs[atLeg]?.t0 ?? 0; this.frame = this.timeline.sample(this.t); this.group.name = 'journey'; d.scene.add(this.group);
+    this.timeline = new Timeline(route, { transit: d.transit, driveLeft: d.driveLeft, target: d.target, stairs: d.stairs, anchors: stationAnchors() }); this.t = this.timeline.legs[atLeg]?.t0 ?? 0; this.frame = this.timeline.sample(this.t); this.group.name = 'journey'; d.scene.add(this.group);
     this.subject = { frame: this.frame, head: this.head, heading: 0, vehicle: null, pace: 1, target: d.target ? new THREE.Vector3(...d.target) : null }; this.seekEvents();
   }
   /** loads the models needed for this trip; call before the first frame */

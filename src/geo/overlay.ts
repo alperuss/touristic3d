@@ -78,6 +78,84 @@ export interface Arrangement {
   lo: Int32Array; hi: Int32Array; tile: Int16Array;
 }
 
+// --- the hot loops as functions of their own: a script engine compiles them once and keeps them, inside one huge function it would start over for every block
+/** adds the rounded crossing points of all pairs of segments that share a grid cell */
+function crossings(S: Int32Array, va: Int32Array, vb: Int32Array, count: Int32Array, items: Int32Array, P: PointIds) {
+  for (let c = 0; c < count.length - 1; c++) {
+    const e = count[c + 1];
+    for (let ii = count[c]; ii < e; ii++) {
+      const i = items[ii], i4 = i * 4, ax = S[i4], az = S[i4 + 1], bx = S[i4 + 2], bz = S[i4 + 3], dx = bx - ax, dz = bz - az, x0 = ax < bx ? ax : bx, x1 = ax < bx ? bx : ax, z0 = az < bz ? az : bz, z1 = az < bz ? bz : az, a = va[i], b = vb[i];
+      for (let jj = ii + 1; jj < e; jj++) {
+        const j = items[jj], j4 = j * 4, cx = S[j4], ex = S[j4 + 2]; if ((cx < x0 && ex < x0) || (cx > x1 && ex > x1)) continue;
+        const cz = S[j4 + 1], ez = S[j4 + 3]; if ((cz < z0 && ez < z0) || (cz > z1 && ez > z1)) continue;
+        const p = va[j], r = vb[j]; if (a === p || a === r || b === p || b === r) continue;
+        const o1 = dx * (cz - az) - dz * (cx - ax), o2 = dx * (ez - az) - dz * (ex - ax); if (o1 === 0 || o2 === 0 || o1 > 0 === o2 > 0) continue;
+        const fx = ex - cx, fz = ez - cz, o3 = fx * (az - cz) - fz * (ax - cx), o4 = fx * (bz - cz) - fz * (bx - cx); if (o3 === 0 || o4 === 0 || o3 > 0 === o4 > 0) continue;
+        const t = o3 / (o3 - o4), px = ax + dx * t, pz = az + dz * t, rx = Math.round(px), rz = Math.round(pz); P.id(rx, rz);
+        // exactly between two pixels: which one is right is decided by the exact test below, so offer both
+        const fx2 = Math.abs(px - Math.floor(px) - 0.5) < 1e-5, fz2 = Math.abs(pz - Math.floor(pz) - 0.5) < 1e-5; if (fx2 || fz2) { const ux = Math.floor(px), uz = Math.floor(pz); for (let i2 = 0; i2 <= (fx2 ? 1 : 0); i2++) for (let j2 = 0; j2 <= (fz2 ? 1 : 0); j2++) P.id(fx2 ? ux + i2 : rx, fz2 ? uz + j2 : rz); }
+      }
+    }
+  }
+}
+/** unique undirected edges u < v, each with a list of (layer, winding step) */
+class Edges {
+  u: Int32Array; v: Int32Array; first: Int32Array; n = 0; dNext: Int32Array; dLay: Int32Array; dVal: Int32Array; private nD = 0; private at: Int32Array; private next: Int32Array;
+  constructor(nS: number, nP: number) { const e = Math.ceil(nS * 2.6) + 1024, d = Math.ceil(nS * 2.6) + 1024; this.u = new Int32Array(e); this.v = new Int32Array(e); this.first = new Int32Array(e); this.next = new Int32Array(e); this.dNext = new Int32Array(d); this.dLay = new Int32Array(d); this.dVal = new Int32Array(d); this.at = new Int32Array(nP).fill(-1); }
+  put(a: number, b: number, layer: number) {
+    const u = a < b ? a : b, v = a < b ? b : a, val = a < b ? 1 : -1; let e = this.at[u];
+    while (e >= 0 && this.v[e] !== v) e = this.next[e];
+    if (e < 0) { if (this.n >= this.u.length) { this.u = twice(this.u); this.v = twice(this.v); this.first = twice(this.first); this.next = twice(this.next); } e = this.n++; this.u[e] = u; this.v[e] = v; this.first[e] = -1; this.next[e] = this.at[u]; this.at[u] = e; }
+    for (let d = this.first[e]; d >= 0; d = this.dNext[d]) if (this.dLay[d] === layer) { this.dVal[d] += val; return; }
+    if (this.nD >= this.dLay.length) { this.dNext = twice(this.dNext); this.dLay = twice(this.dLay); this.dVal = twice(this.dVal); }
+    this.dLay[this.nD] = layer; this.dVal[this.nD] = val; this.dNext[this.nD] = this.first[e]; this.first[e] = this.nD++;
+  }
+}
+const twice = (a: Int32Array) => { const b = new Int32Array(a.length * 2); b.set(a); return b; };
+/** leads every segment through the hot pixels it meets */
+function route(S: Int32Array, L: Int32Array, nS: number, va: Int32Array, vb: Int32Array, X: Int32Array, Z: Int32Array, vc: Int32Array, path: Int32Array, cellN: Int32Array, E: Edges) {
+  let on = new Int32Array(256), ot = new Float64Array(256); let pn = 0;
+  for (let i = 0; i < nS; i++) {
+    const i4 = i * 4, ax = S[i4], az = S[i4 + 1], dx = S[i4 + 2] - ax, dz = S[i4 + 3] - az, len2 = dx * dx + dz * dz, lim = HALF * (Math.abs(dx) + Math.abs(dz)), a = va[i], b = vb[i], x0 = Math.min(ax, ax + dx) - 1, x1 = Math.max(ax, ax + dx) + 1, z0 = Math.min(az, az + dz) - 1, z1 = Math.max(az, az + dz) + 1; let n = 0;
+    for (const pe = pn + cellN[i]; pn < pe; pn++) {
+      const c = path[pn];
+      for (let k = vc[c], ke = vc[c + 1]; k < ke; k++) {
+        const v = k, vx = X[v]; if (vx < x0 || vx > x1) continue; const vz = Z[v]; if (vz < z0 || vz > z1 || v === a || v === b) continue;
+        const rx = vx - ax, rz = vz - az, cr = dx * rz - dz * rx; if (cr > lim || cr < -lim || ((cr === lim || cr === -lim) && cr * 2 !== dx - dz)) continue; // half-open pixels: of the corners only the north-western belongs to it
+        const t = rx * dx + rz * dz; if (t <= 0 || t >= len2) continue;
+        if (n >= on.length) { const p = new Int32Array(n * 2), r = new Float64Array(n * 2); p.set(on); r.set(ot); on = p; ot = r; }
+        let j = n++; while (j > 0 && ot[j - 1] > t) { ot[j] = ot[j - 1]; on[j] = on[j - 1]; j--; } ot[j] = t; on[j] = v;
+      }
+    }
+    let p = a; for (let k = 0; k < n; k++) { E.put(p, on[k], L[i]); p = on[k]; } if (p !== b) E.put(p, b, L[i]);
+  }
+}
+/** half-edges around every vertex, sorted by angle (0..4 instead of 0..2 pi) */
+function angular(nE: number, eu: Int32Array, ev: Int32Array, X: Int32Array, Z: Int32Array, deg: Int32Array, out: Int32Array, ang: Float64Array) {
+  const df = deg.slice();
+  for (let h = 0; h < nE * 2; h++) {
+    const u = h & 1 ? ev[h >> 1] : eu[h >> 1], v = h & 1 ? eu[h >> 1] : ev[h >> 1], dx = X[v] - X[u], dz = Z[v] - Z[u], k = dz / (Math.abs(dx) + Math.abs(dz)), an = dx >= 0 ? (dz >= 0 ? k : 4 + k) : 2 - k;
+    const lo = deg[u]; let j = df[u]++; while (j > lo && ang[j - 1] > an) { ang[j] = ang[j - 1]; out[j] = out[j - 1]; j--; } ang[j] = an; out[j] = h;
+  }
+}
+/** depth-first walk over the faces from the outside in, keeping the winding number of every layer up to date */
+function wind(f0: number, cols: number, first: Int32Array, dNext: Int32Array, dLay: Int32Array, dVal: Int32Array, next: Int32Array, cyc: Int32Array, start: Int32Array, face: Int32Array, fHead: Int32Array, cNext: Int32Array, lo: Int32Array, hi: Int32Array, tile: Int16Array) {
+  const nF = lo.length, seen = new Uint8Array(nF), W = new Int32Array(64); let mLo = 0, mHi = 0;
+  const cross = (h: number) => { // stepping from the right side of h to its left
+    const e = h >> 1, sg = h & 1 ? 1 : -1;
+    for (let d = first[e]; d >= 0; d = dNext[d]) { const l = dLay[d], w = (W[l] += dVal[d] * sg); if (l < 31) mLo = w > 0 ? mLo | (1 << l) : mLo & ~(1 << l); else if (l < 61) mHi = w > 0 ? mHi | (1 << (l - 31)) : mHi & ~(1 << (l - 31)); }
+  };
+  const sEnter = new Int32Array(nF + 2), sCyc = new Int32Array(nF + 2), sH = new Int32Array(nF + 2); let sp = 0;
+  seen[f0] = 1; lo[f0] = hi[f0] = -1; sEnter[0] = -1; sCyc[0] = fHead[f0]; sH[0] = start[sCyc[0]]; sp = 1;
+  while (sp) {
+    const t = sp - 1; let c = sCyc[t]; if (c < 0) { if (sEnter[t] >= 0) cross(sEnter[t] ^ 1); sp--; continue; }
+    const h = sH[t], n = next[h]; if (n === start[c]) { c = sCyc[t] = cNext[c]; if (c >= 0) sH[t] = start[c]; } else sH[t] = n;
+    const g = face[cyc[h ^ 1]]; if (seen[g]) continue;
+    seen[g] = 1; cross(h); if (W[61] > 0) { lo[g] = mLo; hi[g] = mHi; tile[g] = W[62] + cols * W[63]; } else lo[g] = hi[g] = -1;
+    sEnter[sp] = h; sCyc[sp] = fHead[g]; sH[sp] = start[fHead[g]]; sp++;
+  }
+}
+
 export class Overlay {
   private s = new IntBuf(1 << 17); private l = new IntBuf(1 << 15);
   /** @param cutsX, cutsZ inner lines at which faces are split into tiles (tile = column + row * (cutsX.length+1)) */
@@ -126,65 +204,18 @@ export class Overlay {
     // --- hot pixels: end points and rounded crossings
     const P = new PointIds(nS * 2), va = new Int32Array(nS), vb = new Int32Array(nS);
     for (let i = 0; i < nS; i++) { va[i] = P.id(S[i * 4], S[i * 4 + 1]); vb[i] = P.id(S[i * 4 + 2], S[i * 4 + 3]); }
-    for (let c = 0; c < gw * gh; c++) {
-      const e = count[c + 1];
-      for (let ii = count[c]; ii < e; ii++) {
-        const i = items[ii], i4 = i * 4, ax = S[i4], az = S[i4 + 1], bx = S[i4 + 2], bz = S[i4 + 3], dx = bx - ax, dz = bz - az, x0 = ax < bx ? ax : bx, x1 = ax < bx ? bx : ax, z0 = az < bz ? az : bz, z1 = az < bz ? bz : az, a = va[i], b = vb[i];
-        for (let jj = ii + 1; jj < e; jj++) {
-          const j = items[jj], j4 = j * 4, cx = S[j4], ex = S[j4 + 2]; if ((cx < x0 && ex < x0) || (cx > x1 && ex > x1)) continue;
-          const cz = S[j4 + 1], ez = S[j4 + 3]; if ((cz < z0 && ez < z0) || (cz > z1 && ez > z1)) continue;
-          const p = va[j], r = vb[j]; if (a === p || a === r || b === p || b === r) continue;
-          const o1 = dx * (cz - az) - dz * (cx - ax), o2 = dx * (ez - az) - dz * (ex - ax); if (o1 === 0 || o2 === 0 || o1 > 0 === o2 > 0) continue;
-          const fx = ex - cx, fz = ez - cz, o3 = fx * (az - cz) - fz * (ax - cx), o4 = fx * (bz - cz) - fz * (bx - cx); if (o3 === 0 || o4 === 0 || o3 > 0 === o4 > 0) continue;
-          const t = o3 / (o3 - o4), px = ax + dx * t, pz = az + dz * t, rx = Math.round(px), rz = Math.round(pz); P.id(rx, rz);
-          // exactly between two pixels: which one is right is decided by the exact test below, so offer both
-          const fx2 = Math.abs(px - Math.floor(px) - 0.5) < 1e-5, fz2 = Math.abs(pz - Math.floor(pz) - 0.5) < 1e-5; if (fx2 || fz2) { const ux = Math.floor(px), uz = Math.floor(pz); for (let i2 = 0; i2 <= (fx2 ? 1 : 0); i2++) for (let j2 = 0; j2 <= (fz2 ? 1 : 0); j2++) P.id(fx2 ? ux + i2 : rx, fz2 ? uz + j2 : rz); }
-        }
-      }
-    }
+    crossings(S, va, vb, count, items, P);
     // --- vertices renumbered in the order of the grid cells: vc[c]..vc[c+1] are those of cell c, and everything that follows walks through memory in small steps
     const nP = P.n, vc = new Int32Array(gw * gh + 1), cellOf = (i: number) => ((P.z[i] >> SHIFT) - gz0) * gw + (P.x[i] >> SHIFT) - gx0, X = new Int32Array(nP), Z = new Int32Array(nP);
     for (let i = 0; i < nP; i++) vc[cellOf(i) + 1]++; for (let c = 0; c < gw * gh; c++) vc[c + 1] += vc[c];
     { const rank = new Int32Array(nP), vf = vc.slice(); for (let i = 0; i < nP; i++) { const k = vf[cellOf(i)]++; rank[i] = k; X[k] = P.x[i]; Z[k] = P.z[i]; } for (let i = 0; i < nS; i++) { va[i] = rank[va[i]]; vb[i] = rank[vb[i]]; } }
     // --- route every segment through the hot pixels it meets, collecting unique edges with their winding steps
-    let eCap = Math.ceil(nS * 2.6) + 1024; let eu = new Int32Array(eCap), ev = new Int32Array(eCap), first = new Int32Array(eCap).fill(-1), nE = 0;
-    const eAt = new Int32Array(nP).fill(-1); let eNext = new Int32Array(eCap); // edges by their lower vertex
-    let dCap = nS * 2 + 1024, dNext = new Int32Array(dCap), dLay = new Int32Array(dCap), dVal = new Int32Array(dCap), nD = 0;
-    const put = (a: number, b: number, layer: number) => {
-      const u = a < b ? a : b, v = a < b ? b : a, val = a < b ? 1 : -1; let e = eAt[u];
-      while (e >= 0 && ev[e] !== v) e = eNext[e];
-      if (e < 0) {
-        if (nE >= eCap) { eCap *= 2; const g = (o: Int32Array, f = 0) => { const n = new Int32Array(eCap).fill(f); n.set(o); return n; }; eu = g(eu); ev = g(ev); first = g(first, -1); eNext = g(eNext); }
-        e = nE++; eu[e] = u; ev[e] = v; eNext[e] = eAt[u]; eAt[u] = e;
-      }
-      for (let d = first[e]; d >= 0; d = dNext[d]) if (dLay[d] === layer) { dVal[d] += val; return; }
-      if (nD >= dCap) { dCap *= 2; const g = (o: Int32Array) => { const n = new Int32Array(dCap); n.set(o); return n; }; dNext = g(dNext); dLay = g(dLay); dVal = g(dVal); }
-      dLay[nD] = layer; dVal[nD] = val; dNext[nD] = first[e]; first[e] = nD++;
-    };
-    let on = new Int32Array(256), ot = new Float64Array(256); pn = 0;
-    for (let i = 0; i < nS; i++) {
-      const i4 = i * 4, ax = S[i4], az = S[i4 + 1], dx = S[i4 + 2] - ax, dz = S[i4 + 3] - az, len2 = dx * dx + dz * dz, lim = HALF * (Math.abs(dx) + Math.abs(dz)), a = va[i], b = vb[i], x0 = Math.min(ax, ax + dx) - 1, x1 = Math.max(ax, ax + dx) + 1, z0 = Math.min(az, az + dz) - 1, z1 = Math.max(az, az + dz) + 1; let n = 0;
-      for (const pe = pn + cellN[i]; pn < pe; pn++) {
-        const c = path[pn];
-        for (let k = vc[c], ke = vc[c + 1]; k < ke; k++) {
-          const v = k, vx = X[v]; if (vx < x0 || vx > x1) continue; const vz = Z[v]; if (vz < z0 || vz > z1 || v === a || v === b) continue;
-          const rx = vx - ax, rz = vz - az, cr = dx * rz - dz * rx; if (cr > lim || cr < -lim || ((cr === lim || cr === -lim) && cr * 2 !== dx - dz)) continue; // half-open pixels: of the corners only the north-western belongs to it
-          const t = rx * dx + rz * dz; if (t <= 0 || t >= len2) continue;
-          if (n >= on.length) { const p = new Int32Array(n * 2), r = new Float64Array(n * 2); p.set(on); r.set(ot); on = p; ot = r; }
-          let j = n++; while (j > 0 && ot[j - 1] > t) { ot[j] = ot[j - 1]; on[j] = on[j - 1]; j--; } ot[j] = t; on[j] = v;
-        }
-      }
-      let p = a; for (let k = 0; k < n; k++) { put(p, on[k], L[i]); p = on[k]; } if (p !== b) put(p, b, L[i]);
-    }
+    const E = new Edges(nS, nP); route(S, L, nS, va, vb, X, Z, vc, path, cellN, E);
     // --- drop edges that change nothing
-    let m = 0; for (let e = 0; e < nE; e++) { let any = false; for (let d = first[e]; d >= 0; d = dNext[d]) if (dVal[d]) { any = true; break; } if (any) { eu[m] = eu[e]; ev[m] = ev[e]; first[m++] = first[e]; } } nE = m;
+    const { u: eu, v: ev, first, dNext, dLay, dVal } = E; let nE = E.n, m = 0; for (let e = 0; e < nE; e++) { let any = false; for (let d = first[e]; d >= 0; d = dNext[d]) if (dVal[d]) { any = true; break; } if (any) { eu[m] = eu[e]; ev[m] = ev[e]; first[m++] = first[e]; } } nE = m;
     // --- half-edges around every vertex by angle
     const deg = new Int32Array(nP + 1); for (let e = 0; e < nE; e++) { deg[eu[e] + 1]++; deg[ev[e] + 1]++; } for (let i = 0; i < nP; i++) deg[i + 1] += deg[i];
-    const out = new Int32Array(nE * 2), ang = new Float64Array(nE * 2), df = deg.slice();
-    for (let h = 0; h < nE * 2; h++) {
-      const u = h & 1 ? ev[h >> 1] : eu[h >> 1], v = h & 1 ? eu[h >> 1] : ev[h >> 1], dx = X[v] - X[u], dz = Z[v] - Z[u], k = dz / (Math.abs(dx) + Math.abs(dz)), an = dx >= 0 ? (dz >= 0 ? k : 4 + k) : 2 - k;
-      const lo = deg[u]; let j = df[u]++; while (j > lo && ang[j - 1] > an) { ang[j] = ang[j - 1]; out[j] = out[j - 1]; j--; } ang[j] = an; out[j] = h;
-    }
+    const out = new Int32Array(nE * 2), ang = new Float64Array(nE * 2); angular(nE, eu, ev, X, Z, deg, out, ang);
     // arriving by h, leave by the outgoing edge just before twin(h) in angular order: keeps the face on the right
     const next = new Int32Array(nE * 2);
     for (let v = 0; v < nP; v++) { const lo = deg[v], hi = deg[v + 1]; for (let k = lo; k < hi; k++) next[out[k] ^ 1] = out[k === lo ? hi - 1 : k - 1]; }
@@ -227,20 +258,7 @@ export class Overlay {
     const face = new Int32Array(nC).fill(-1); let nF = 0; for (let c = 0; c < nC; c++) { const r = find(c); if (face[r] < 0) face[r] = nF++; face[c] = face[r]; }
     // cycles of one face as linked lists, then walk over the faces keeping the winding numbers up to date
     const fHead = new Int32Array(nF).fill(-1), cNext = new Int32Array(nC); for (let c = 0; c < nC; c++) { cNext[c] = fHead[face[c]]; fHead[face[c]] = c; }
-    const lo = new Int32Array(nF), hi = new Int32Array(nF), tile = new Int16Array(nF).fill(-1), seen = new Uint8Array(nF), W = new Int32Array(64), cols = cutsX.length + 1; let mLo = 0, mHi = 0;
-    const cross = (h: number) => { // stepping from the right side of h to its left
-      const e = h >> 1, sg = h & 1 ? 1 : -1;
-      for (let d = first[e]; d >= 0; d = dNext[d]) { const l = dLay[d], w = (W[l] += dVal[d] * sg); if (l < 31) mLo = w > 0 ? mLo | (1 << l) : mLo & ~(1 << l); else if (l < 61) mHi = w > 0 ? mHi | (1 << (l - 31)) : mHi & ~(1 << (l - 31)); }
-    };
-    const sEnter = new Int32Array(nF + 2), sCyc = new Int32Array(nF + 2), sH = new Int32Array(nF + 2); let sp = 0; const f0 = face[outer];
-    seen[f0] = 1; lo[f0] = hi[f0] = -1; sEnter[0] = -1; sCyc[0] = fHead[f0]; sH[0] = start[sCyc[0]]; sp = 1;
-    while (sp) {
-      const t = sp - 1; let c = sCyc[t]; if (c < 0) { if (sEnter[t] >= 0) cross(sEnter[t] ^ 1); sp--; continue; }
-      const h = sH[t], n = next[h]; if (n === start[c]) { c = sCyc[t] = cNext[c]; if (c >= 0) sH[t] = start[c]; } else sH[t] = n;
-      const g = face[cyc[h ^ 1]]; if (seen[g]) continue;
-      seen[g] = 1; cross(h); if (W[61] > 0) { lo[g] = mLo; hi[g] = mHi; tile[g] = W[62] + cols * W[63]; } else lo[g] = hi[g] = -1;
-      sEnter[sp] = h; sCyc[sp] = fHead[g]; sH[sp] = start[fHead[g]]; sp++;
-    }
+    const lo = new Int32Array(nF), hi = new Int32Array(nF), tile = new Int16Array(nF).fill(-1); wind(face[outer], cutsX.length + 1, first, dNext, dLay, dVal, next, cyc, start, face, fHead, cNext, lo, hi, tile);
     return { x: X, z: Z, nV: nP, eu, ev, nE, next, cyc, start, nC, face, nF, lo, hi, tile };
   }
 }

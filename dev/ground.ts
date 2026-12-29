@@ -10,15 +10,17 @@ import type { TileSource } from '../src/geo/tiles';
 import { Water, type BlockPart } from '../src/world/ground/Water';
 import { GroundLayer } from '../src/world/ground/GroundLayer';
 import { Bridges } from '../src/world/ground/Bridges';
+import { Backdrop } from '../src/world/ground/Backdrop';
 
 const S = createStage({ cam: [8, 1.7, 14], look: [0, 0.6, 0], ground: false }), q = S.q, num = (k: string, d: number) => Number(q.get(k) ?? d), country = q.get('country') ?? 'TR', lat = num('lat', 41), lon = num('lon', 28.977);
 const stat: Record<string, unknown> = {}; (window as never as { stat: unknown }).stat = stat;
 
-let cells: CellData[], block: BlockData | null = null;
+let cells: CellData[], block: BlockData | null = null, backdrop: Backdrop | null = null;
 if (q.get('synth')) cells = [synthCell(num('hill', 1))];
 else {
   const { makeArea, Frame } = await import('../src/geo/frame'), { FolderSource } = await import('../src/geo/tiles'), { buildBlock } = await (Object.values(import.meta.glob('../src/geo/block.ts'))[0]() as Promise<{ buildBlock: (s: TileSource, a: AreaDef, k: number) => Promise<BlockData> }>);
   const area = makeArea(lon, lat, 0, country), t = performance.now(); block = await buildBlock(new FolderSource('/__tiles'), area, new Frame(area).blockAt(0, 0)); stat.block = Math.round(performance.now() - t); cells = block.cells;
+  if (q.get('far') !== '0') { backdrop = new Backdrop(area, new FolderSource('/__tiles')); S.scene.add(backdrop.object); S.onTick((dt) => backdrop!.update({ dt, camera: S.camera, focus: S.controls.target, underground: false, quality: 'high' })); }
 }
 const layer = new GroundLayer(country, lat), cam = S.camera.position, tgt = S.controls.target;
 const cellAt = (x: number, z: number) => cells.find((c) => Math.abs(x - c.cx) <= c.w / 2 && Math.abs(z - c.cz) <= c.d / 2);
@@ -31,6 +33,7 @@ for (const c of cells) {
 }
 const parts: BlockPart[] = [new Water(lat), new Bridges(country, lat)], data: BlockData = block ?? { key: 1, cells, nets: null as never, bridges: [], rails: [], shrines: [] };
 for (const p of parts) { const t = performance.now(); S.scene.add(p.object); await p.addBlock(data); stat[p.object.name] = Math.round(performance.now() - t); }
+if (backdrop) { const t = performance.now(); await backdrop.load(0, 0, num('reach', 26000)); stat.far = Math.round(performance.now() - t); }
 stat.groundMs = Math.round(ms); stat.groundTris = tris;
 
 const WALLS = [0xead9bf, 0xe6c79c, 0xd9a679, 0xcf8a6b, 0xb9c4bd, 0xe9e4da, 0xc4b499];
@@ -48,6 +51,7 @@ function plainBuildings() {
   }
 }
 if (q.get('plain') !== '0') plainBuildings();
+(window as never as { stage: unknown }).stage = Object.assign(S, { THREE, cells });
 /** several pictures from one page load: view('x,y,z', 'x,y,z', hour); heights are above the ground there */
 (window as never as { view: unknown }).view = (a: string, b: string, hour?: number) => { const v = (t: string) => t.split(',').map(Number), c = v(a), l = v(b); cam.set(c[0], c[1] + yAt(c[0], c[2]), c[2]); tgt.set(l[0], l[1] + yAt(l[0], l[2]), l[2]); S.controls.update(); if (hour !== undefined) S.env.setHour(hour); S.ready(); };
 S.ready();

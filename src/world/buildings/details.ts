@@ -86,8 +86,8 @@ type Put = (rank: 0 | 1, round: boolean, x: number, y: number, z: number, tx: nu
 export function roofDetails(s: Shell, kit: Kit | null, cyl: Kit | null, plan: RoofPlan, q: Spec, o: RoofOpts) {
   const r = rng(o.seed * 131 + 5), st = o.style, a = plan.o.axis, tx = Math.sin(a), tz = -Math.cos(a);
   const put: Put = (rank, round, x, y, z, ux, uz, w, h, d, k, rgb, param = 0, pitch = 0) => {
-    if (kit && cyl) { (round ? cyl : kit).add(rank, x, y, z, ux, uz, w, h, d, k, rgb, param, pitch); return; }
-    if (rank || o.lod > 1 || pitch) return; s.plain(rgb, k === K.Brick ? Wall.Brick : k === K.Glass || k === K.Solar ? Wall.Glass : 9); bakeBox(s, x, y, z, ux, uz, round ? w * 0.86 : w, h, round ? d * 0.86 : d);
+    if (kit && cyl) (round ? cyl : kit).add(rank, x, y, z, ux, uz, w, h, d, k, rgb, param, pitch);
+    if (rank || o.lod > 1 || pitch) return; s.plain(rgb, k === K.Brick ? Wall.Brick : k === K.Glass || k === K.Solar ? Wall.Glass : 9); if (kit) s.twin(x, z); bakeBox(s, x, y, z, ux, uz, round ? w * 0.86 : w, h, round ? d * 0.86 : d);
   };
   for (const f of plan.finials) { put(0, true, f[0], f[1], f[2] - f[3] / 2, 1, 0, f[3], f[3] * 9, f[3], K.Iron, 0xd0a040); }
   if ((o.part && q.blind) || o.lod > 1 || o.type === BType.Roof || o.type === BType.Small && plan.area < 40) return;
@@ -105,7 +105,7 @@ export function roofDetails(s: Shell, kit: Kit | null, cyl: Kit | null, plan: Ro
       const wantD = mans ? (l.street ? 1 : 0.35) : e.k > 0.75 && plan.rise > 2.6 ? (o.historic ? 0.6 : 0.32) : 0; if (r() < wantD) {
         const every = l.n > 7 && !mans ? 3 : l.pitch < 2.1 ? 2 : l.n > 3 && !mans ? 2 : 1, w = Math.min(1.25, l.ww + 0.32), base = mans ? 0.28 : 0.55, h = Math.min(mans ? plan.rise * (plan.kind === 'band' ? 0.92 : 0.72) - 0.35 : plan.rise * 0.55, 1.75);
         if (h > 1) for (let c = (every - 1) >> 1; c < l.n; c += every) { const u = colU(l, c) + e.L / 2; if (u < w / 2 + 0.25 || u > e.L - w / 2 - 0.25) continue; const df = -(base / e.k) + 0.06, db = -((base + h) / e.k) - 0.12; dormer(s, e, u, plan.eave + base - 0.05, df, db, w, h, q, l.seed + c, plan.o, o.lod); }
-      } else if (kit && e.k < 1.7 && !mans && e.depth > 2.2 && r() < 0.35) { const u = e.L * (0.25 + 0.5 * r()), t = e.depth * 0.55, [x, z] = pw(e, u, t); put(1, false, x, plan.eave + e.k * t + 0.02, z, e.tx, e.tz, 0.78, 0.09, 1.1, K.Glass, 0x4a5a66, 0, ang); }
+      } else if (e.k < 1.7 && !mans && e.depth > 2.2 && r() < 0.35) { const u = e.L * (0.25 + 0.5 * r()), t = e.depth * 0.55, [x, z] = pw(e, u, t); put(1, false, x, plan.eave + e.k * t + 0.02, z, e.tx, e.tz, 0.78, 0.09, 1.1, K.Glass, 0x4a5a66, 0, ang); }
     }
   }
   const e = plan.slopes.reduce<RoofPlan['slopes'][0] | null>((b, v) => (!b || v.L > b.L ? v : b), null);
@@ -113,7 +113,7 @@ export function roofDetails(s: Shell, kit: Kit | null, cyl: Kit | null, plan: Ro
     const m = plan.area > 170 ? 2 : 1; for (let i = 0; i < m; i++) { const u = i ? e.L - 0.75 : e.L > 4 && r() < 0.7 ? 0.75 : e.L * 0.4, t = Math.min(mans ? e.depth + 0.9 : e.depth * (0.72 + 0.2 * r()), Math.sqrt(plan.area) * 0.45), [x, z] = pw(e, u, t + 0.45), yb = plan.eave + Math.min(plan.rise, e.k * t) - 0.5, yt = plan.eave + plan.rise + 0.55 + 0.6 * r(), pots = brick ? 2 + ((r() * 3) | 0) : 1, w = brick ? 0.35 + pots * 0.26 : 0.6, c = brick ? 0x9a5f48 : mixHex(q.rgb, 0xffffff, 0.2);
       put(0, false, x, yb, z, e.tx, e.tz, 0.52, yt - yb, w, brick ? K.Brick : K.Paint, c); const c2 = (k: number): [number, number] => [x - e.tz * k, z + e.tx * k]; const [bx, bz] = c2(-0.05); put(1, false, bx, yt, bz, e.tx, e.tz, 0.64, 0.09, w + 0.1, K.Stone, 0xb5ada0); if (brick) for (let k = 0; k < pots; k++) { const [px, pz] = c2(0.16 + k * 0.26); put(1, true, px, yt + 0.08, pz, e.tx, e.tz, 0.2, 0.34, 0.2, K.Clay, 0xb06a48); } else { const [px, pz] = c2(0.02); put(1, false, px, yt + 0.24, pz, e.tx, e.tz, 0.62, 0.06, w - 0.04, K.Clay, plan.o.rgb); put(1, false, px, yt + 0.08, pz, e.tx, e.tz, 0.4, 0.17, w - 0.2, K.Dark, 0x3a3634); } }
   }
-  if (kit && r() < 0.25 && e) aerial(put, ...pw(e, e.L * 0.6, e.depth * 0.9), plan.eave + plan.rise * 0.9, r);
+  if (r() < 0.25 && e) aerial(put, ...pw(e, e.L * 0.6, e.depth * 0.9), plan.eave + plan.rise * 0.9, r);
 }
 
 function dormer(s: Shell, e: { x: number; z: number; tx: number; tz: number }, u: number, y: number, df: number, db: number, w: number, h: number, q: Spec, seed: number, ro: RoofPlan['o'], lod: number) {

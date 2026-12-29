@@ -6,7 +6,7 @@ import { Polyline3, angleDelta, clamp, damp, rng } from '../../core/math';
 import { LifeGraph, type GEdge } from './graph';
 
 /** what the instanced car renderer offers (src/actors/vehicles/cars.ts) */
-export interface CarSink { set(i: number, x: number, y: number, z: number, heading: number, pitch: number, kind: number, colorIndex: number, braking: boolean, wheelSpin: number): void; count: number; commit(): void }
+export interface CarSink { set(i: number, x: number, y: number, z: number, heading: number, pitch: number, kind: number, colorIndex: number, braking: boolean, wheelSpin: number, indicator?: number, steer?: number): void; count: number; commit(): void }
 export interface CarMix { kinds: { kind: number; w: number; len: number }[]; parked: { kind: number; w: number }[]; colors: number }
 interface Car { on: boolean; kind: number; len: number; color: number; e: GEdge; fwd: boolean; lane: number; path: Polyline3; s: number; v: number; vmax: number; nextE: GEdge | null; nextF: boolean; link: boolean; spin: number; h: number; brake: boolean; x: number; z: number; far: number }
 
@@ -17,7 +17,7 @@ export const signalGo = (x: number, z: number, heading: number, time: number) =>
 export class Traffic {
   private g = new LifeGraph(); private cars: Car[] = []; private r = rng(99); private lanes = new Map<string, Polyline3>(); private signals: Float32Array = new Float32Array(0); private sigNear = new Set<string>(); private parkedAt = { x: 1e9, z: 1e9 }; private parked: number[] = []; private on = true; private boss: { x: number; z: number; h: number; len: number; v: number } | null = null;
   constructor(private sink: CarSink, private mix: CarMix, private max: number, private maxParked: number, private left: boolean) {}
-  addBlock(b: NetBlock) { const d = b.drive; this.g.add(b.key, d, (i) => d.len[i] > 1.5 && (d.bus[i] === 0 || d.lanes[i] > 0)); this.parkedAt.x = 1e9; }
+  addBlock(b: NetBlock) { const d = b.drive; this.g.add(b.key, d, (i) => d.len[i] > 1.5 && d.bus[i] === 0); this.parkedAt.x = 1e9; }
   removeBlock(key: number) { this.g.remove(key); for (const c of this.cars) if (c.e.block === key || c.nextE?.block === key) c.on = false; for (const k of [...this.lanes.keys()]) if (!this.g.edges.has(Number(k.split('|')[0]))) this.lanes.delete(k); this.parkedAt.x = 1e9; }
   /** positions of signalised crossings and junctions: x,z,... */
   setSignals(xz: Float32Array) { this.signals = xz; this.sigNear.clear(); for (let i = 0; i < xz.length; i += 2) this.sigNear.add(`${Math.round(xz[i] / 16)},${Math.round(xz[i + 1] / 16)}`); }
@@ -66,7 +66,7 @@ export class Traffic {
     this.cars = this.cars.filter((c) => c.on && Math.hypot(c.x - focus.x, c.z - focus.z) < o.radius * 1.25);
     if (Math.hypot(focus.x - this.parkedAt.x, focus.z - this.parkedAt.z) > 60) this.park(focus, Math.min(o.radius, 320));
     let n = 0; const P = this.parked; for (let i = 0; i < P.length; i += 7) this.sink.set(n++, P[i], P[i + 1], P[i + 2], P[i + 3], P[i + 4], P[i + 5], P[i + 6], false, 0);
-    for (const c of this.cars) { const p = c.path.smoothAt(c.s, 3.2); c.h += angleDelta(c.h, p.heading) * damp(9, dt); c.x = p.x; c.z = p.z; this.sink.set(n++, p.x, p.y, p.z, c.h, p.pitch, c.kind, c.color, c.brake, c.spin); }
+    for (const c of this.cars) { const p = c.path.smoothAt(c.s, 3.2), turn = angleDelta(c.h, c.path.smoothAt(Math.min(c.path.length, c.s + 9), 3.2).heading); c.h += angleDelta(c.h, p.heading) * damp(9, dt); c.x = p.x; c.z = p.z; this.sink.set(n++, p.x, p.y, p.z, c.h, p.pitch, c.kind, c.color, c.brake, c.spin, Math.abs(turn) > 0.4 ? Math.sign(turn) : 0, Math.max(-0.55, Math.min(0.55, turn * 0.7))); }
     this.sink.count = n; this.sink.commit();
   }
 

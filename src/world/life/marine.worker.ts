@@ -1,0 +1,2 @@
+import { planMarine, type MarineInput } from './marine-loops';
+self.onmessage = (e: MessageEvent<MarineInput>) => { try { const p = planMarine(e.data); (self as unknown as Worker).postMessage(p, [...p.lanes.map((l) => l.pts.buffer as ArrayBuffer), ...p.ferry.map((f) => f.buffer as ArrayBuffer), p.coast.buffer as ArrayBuffer]); } catch (x) { (self as unknown as Worker).postMessage({ key: e.data.key, error: String(x) }); } };

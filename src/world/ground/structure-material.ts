@@ -1,6 +1,7 @@
 /** One material for everything steel, concrete or timber in the block: bridges, railings, rails, cables. Kind and colour come per vertex, see `solid.ts`. */
 import * as THREE from 'three';
 import { extend } from '../../core/env';
+import { lean } from './material';
 import { noiseTex } from './noise';
 import { Kd } from './solid';
 
@@ -20,7 +21,7 @@ export function structureMaterial(): THREE.MeshStandardMaterial {
     key: 'ground-structure', uniforms: { uNoise: { value: noiseTex() } }, vertexPars: 'attribute vec4 aInfo; attribute vec2 aUv; flat varying vec4 vS; varying vec2 vT;', vertex: 'vS = aInfo; vT = aUv;', fragmentPars: PARS,
     color: /* glsl */`
       float sk = floor( vS.x + 0.5 ), sr = 0.6, sm = 0.0; vec3 sc = pow( vS.yzw / 255.0, vec3( 2.2 ) ); vec2 sf = fwidth( vT ); vec4 sn = texture2D( uNoise, vT / 1.7 + vFogW.xz * 0.013 ), sg = texture2D( uNoise, vT / vec2( 0.31, 0.27 ) );
-      if ( sk == ${Kd.Baluster}.0 || sk == ${Kd.Mesh}.0 ) { if ( sPanel( vT, sf, sk ) < 0.06 + 0.88 * sDither( gl_FragCoord.xy ) ) discard; sr = 0.45; sm = 0.3; }
+      if ( sk == ${Kd.Baluster}.0 || sk == ${Kd.Mesh}.0 ) { float sp = sPanel( vT, sf, sk ); if ( sp < mix( 0.5, 0.06 + 0.88 * sDither( gl_FragCoord.xy ), smoothstep( 0.12, 0.3, sf.x / 0.11 ) ) ) discard; sr = 0.45; sm = 0.3; }
       else if ( sk == ${Kd.Paint}.0 ) { sc *= 0.92 + 0.22 * ( sn.r - 0.5 ) + 0.05 * ( sg.g - 0.5 ); sr = 0.42 + 0.2 * sn.g; sm = 0.15; }
       else if ( sk == ${Kd.Concrete}.0 ) { // shuttering joints, rain streaks, grain
         float j = sBar( vT.x / 2.5 + 0.5, 0.01, sf.x / 2.5 ) * ( 1.0 - smoothstep( 0.2, 1.0, sf.x / 0.05 ) ); float run = texture2D( uNoise, vec2( vT.x / 1.9, vT.y / 14.0 ) ).r;
@@ -29,15 +30,15 @@ export function structureMaterial(): THREE.MeshStandardMaterial {
       else if ( sk == ${Kd.Steel}.0 ) { // running surface polished by wheels, flanks rusty
         float t = step( 0.999, vT.y ); sc = mix( sc * ( 0.8 + 0.6 * sn.r ), vec3( 0.5, 0.5, 0.49 ), t * ( 0.75 + 0.25 * sn.g ) ); sr = mix( 0.85, 0.24, t ); sm = mix( 0.1, 0.85, t ); }
       else if ( sk == ${Kd.Rail}.0 ) { // grooved rail: v < 0 is the inner side
-        float v = vT.y, f = max( sf.y, 1e-4 ); float head = clamp( ( v + 0.004 ) / f + 0.5, 0.0, 1.0 ) * clamp( ( 0.056 - v ) / f + 0.5, 0.0, 1.0 ), gro = clamp( ( v + 0.046 ) / f + 0.5, 0.0, 1.0 ) * clamp( ( -0.004 - v ) / f + 0.5, 0.0, 1.0 ), lip = clamp( ( v + 0.066 ) / f + 0.5, 0.0, 1.0 ) * clamp( ( -0.046 - v ) / f + 0.5, 0.0, 1.0 );
-        float al = clamp( head + gro + lip, 0.0, 1.0 ); if ( al < 0.04 + 0.92 * sDither( gl_FragCoord.xy ) ) discard;
+        float v = vT.y, f = max( sf.y, 1e-4 ), hw = max( 0.03, f * 0.6 ); float head = clamp( ( hw - abs( v - 0.026 ) ) / f + 0.5, 0.0, 1.0 ), gro = clamp( ( v + 0.046 ) / f + 0.5, 0.0, 1.0 ) * clamp( ( -0.004 - v ) / f + 0.5, 0.0, 1.0 ) * ( 1.0 - head ), lip = clamp( ( v + 0.066 ) / f + 0.5, 0.0, 1.0 ) * clamp( ( -0.046 - v ) / f + 0.5, 0.0, 1.0 );
+        float al = clamp( head + gro + lip, 0.0, 1.0 ); if ( al < 0.5 ) discard; head *= mix( 1.0, 0.6, smoothstep( 0.05, 0.15, f ) );
         sc = ( vec3( 0.46, 0.46, 0.45 ) * ( 0.85 + 0.3 * sn.g ) * head + vec3( 0.012 ) * gro + vec3( 0.16, 0.14, 0.12 ) * lip ) / max( al, 0.01 ); sr = mix( 0.8, 0.26, head ); sm = 0.75 * head; }
       else if ( sk == ${Kd.Timber}.0 ) { float P = 0.145, id = floor( vT.x / P ); float gap = sBar( vT.x / P + 0.5, 0.06, sf.x / P ) * ( 1.0 - smoothstep( 0.4, 1.0, sf.x / P ) ); float gr = texture2D( uNoise, vec2( vT.x / 0.12, vT.y / 2.3 + id * 0.37 ) ).g; sc *= ( 0.8 + 0.5 * fract( sin( id * 12.99 ) * 437.5 ) * 0.5 + 0.35 * ( gr - 0.5 ) ) * ( 1.0 - 0.8 * gap ); sr = 0.85; }
       else if ( sk == ${Kd.Joint}.0 ) { float c = sBar( vT.x / 0.06, 0.55, sf.x / 0.06 ); sc = mix( vec3( 0.02 ), vec3( 0.2 ), c ); sr = 0.5; sm = 0.4; }
       diffuseColor.rgb = sc;`,
     rough: 'roughnessFactor = sr; metalnessFactor = sm;',
   });
-  return mat;
+  return lean(mat, `aInfo.x == ${Kd.Rail}.0 || aInfo.x == ${Kd.Joint}.0`);
 }
 /** shadows of railings are as see-through as the railings */
 export function structureDepth(): THREE.MeshDepthMaterial {

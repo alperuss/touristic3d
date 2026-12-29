@@ -1,8 +1,9 @@
 /* Reads OSM PBF blobs (whole BlobHeader+Blob sequence) from stdin, prints the ways/relations that carry one of the wanted keys.
  * Output, one per line: <w|r><id> \t key=value \t key=value ...   (tabs and newlines inside values become blanks)
  * Only the tags are read, no node references, so a 31 GB planet section takes a few CPU minutes.
- * With a file of ids (w123, r456 per line) as argument: prints these objects with all their tags, preceded by up to 4 references
+ * With a file of ids (n12, w123, r456 per line) as argument: prints these objects with all their tags, preceded by up to 4 references
  * spread over the outline (\t@n<node> for ways, \t@w<way> or \t@n<node> for relations, outer members first).
+ * With "nodes" as argument: the named nodes that are a sight, as "n<id> \t lon \t lat \t 0 \t key=value ...".
  * Build: cc -O2 -o osmtags osmtags.c -lz */
 #include <stdint.h>
 #include <stdio.h>
@@ -22,7 +23,7 @@ static int cmp(const void *a, const void *b) { uint64_t x = *(uint64_t *)a, y = 
 static void pick(P p, P e, char c) {
   int64_t id = 0; P k = 0, ke = 0, v = 0, r = 0, re = 0, ro = 0, ty = 0; static int64_t *ref; static size_t rc;
   while (p < e) { uint64_t t = vi(&p); int f = t >> 3;
-    if (f == 1 && !(t & 7)) { id = vi(&p); uint64_t w = (uint64_t)id * 2 + (c == 'r'); if (!bsearch(&w, want, nw, 8, cmp)) return; }
+    if (f == 1 && !(t & 7)) { id = vi(&p); uint64_t w = (uint64_t)id * 4 + (c == 'r' ? 2 : 1); if (!bsearch(&w, want, nw, 8, cmp)) return; }
     else if ((t & 7) == 2) { uint64_t n = vi(&p); if (f == 2) k = p, ke = p + n; else if (f == 3) v = p; else if (f == 8) { if (c == 'w') r = p, re = p + n; else ro = p; } else if (f == 9 && c == 'r') r = p, re = p + n; else if (f == 10) ty = p; p += n; }
     else skip(&p, t & 7); }
   size_t n = 0; int64_t a = 0;
@@ -31,6 +32,26 @@ static void pick(P p, P e, char c) {
   for (size_t i = 0; i < got; i++) { int64_t o = ref[i * m / got]; printf("\t@%c%lld", c == 'w' || !(o & 3) ? 'n' : 'w', (long long)(o >> 2)); }
   while (k < ke) { uint64_t x = vi(&k), y = vi(&v); putchar('\t'); out(st[x], sl[x]); putchar('='); out(st[y], sl[y]); }
   putchar('\n');
+}
+/* dense nodes: "n<id> \t lon \t lat" in 1e-7 degrees */
+static void dense(P p, P e) {
+  P i = 0, ie = 0, y = 0, x = 0; while (p < e) { uint64_t t = vi(&p); if ((t & 7) == 2) { uint64_t n = vi(&p); if (t >> 3 == 1) i = p, ie = p + n; else if (t >> 3 == 8) y = p; else if (t >> 3 == 9) x = p; p += n; } else skip(&p, t & 7); }
+  int64_t id = 0, la = 0, lo = 0; size_t a = 0, b = nw; int first = 1;
+  #define DELTA(v, q) { uint64_t z = vi(&q); v += (int64_t)(z >> 1) ^ -(int64_t)(z & 1); }
+  while (i < ie) { DELTA(id, i) if (first) { first = 0; while (a < b) { size_t m = (a + b) / 2; if (want[m] < (uint64_t)id * 4) a = m + 1; else b = m; } if (a == nw || want[a] > ((uint64_t)id + 40000000) * 4) return; }
+    DELTA(la, y) DELTA(lo, x)
+    while (a < nw && want[a] < (uint64_t)id * 4) a++; if (a == nw) return;
+    if (want[a] == (uint64_t)id * 4) printf("n%lld\t%lld\t%lld\n", (long long)id, (long long)lo, (long long)la); }
+}
+static int is(uint32_t i, const char *s) { size_t n = strlen(s); return sl[i] == n && !memcmp(st[i], s, n); }
+static const char *SEE[] = {"attraction", "museum", "gallery", "zoo", "aquarium", "theme_park", 0}, *AMEN[] = {"place_of_worship", "theatre", "marketplace", "arts_centre", "monastery", "fountain", 0}, *TALL[] = {"tower", "lighthouse", "obelisk", "windmill", "observatory", 0};
+static int nodes; static uint32_t kT, kH, kW, kA, kM, kN;
+static void sight(P p, P e) {
+  P i = 0, ie = 0, y = 0, x = 0, t = 0, te = 0; while (p < e) { uint64_t u = vi(&p); if ((u & 7) == 2) { uint64_t n = vi(&p); int f = u >> 3; if (f == 1) i = p, ie = p + n; else if (f == 8) y = p; else if (f == 9) x = p; else if (f == 10) t = p, te = p + n; p += n; } else skip(&p, u & 7); }
+  int64_t id = 0, la = 0, lo = 0; if (!t) return;
+  while (i < ie && t < te) { DELTA(id, i) DELTA(la, y) DELTA(lo, x) P b = t; int name = 0, wd = 0, hit = 0; uint64_t k;
+    while (t < te && (k = vi(&t))) { uint64_t v = vi(&t); if (k == kN) name = 1; else if (k == kW) wd = 1; else if (k == kT) hit |= in(st[v], sl[v], SEE) ? 2 : 0; else if (k == kH) hit |= is(v, "wayside_cross") || is(v, "wayside_shrine") || is(v, "memorial") ? 0 : 1; else if (k == kA) hit |= in(st[v], sl[v], AMEN); else if (k == kM) hit |= in(st[v], sl[v], TALL); }
+    if (name && (hit & 2 || (hit && wd))) { printf("n%lld\t%.6f\t%.6f\t0", (long long)id, lo / 1e7, la / 1e7); while ((k = vi(&b))) { uint64_t v = vi(&b); putchar('\t'); out(st[k], sl[k]); putchar('='); out(st[v], sl[v]); } putchar('\n'); } }
 }
 static void entity(P p, P e, char c) {
   int64_t id = 0; P k = 0, ke = 0, v = 0; int hit = 0;
@@ -49,11 +70,13 @@ static void block(P p, P e) {
   while (p < e) { uint64_t t = vi(&p); if (t == 10) { uint64_t L = vi(&p); P q = p, qe = p + L; while (q < qe) { uint64_t u = vi(&q); if (u != 10) { skip(&q, u & 7); continue; } uint64_t m = vi(&q);
         if (n == cap) { cap = cap ? cap * 2 : 65536; st = realloc(st, cap * sizeof *st); sl = realloc(sl, cap * 4); kind = realloc(kind, cap); }
         st[n] = q; sl[n] = m; kind[n] = m > 3 && in(q, m, KEEP) ? (in(q, m, NEED) ? 2 : 1) : 0; n++; q += m; } p = qe; } else skip(&p, t & 7); }
+  if (nodes) { kT = kH = kW = kA = kM = kN = ~0u; for (size_t j = 0; j < n; j++) { if (is(j, "tourism")) kT = j; else if (is(j, "historic")) kH = j; else if (is(j, "wikidata")) kW = j; else if (is(j, "amenity")) kA = j; else if (is(j, "man_made")) kM = j; else if (is(j, "name")) kN = j; } }
   p = g;
-  while (p < e) { uint64_t t = vi(&p); if (t == 18) { uint64_t L = vi(&p); P q = p, qe = p + L; while (q < qe) { uint64_t u = vi(&q); if (u == 26 || u == 34) { uint64_t m = vi(&q); (want ? pick : entity)(q, q + m, u == 26 ? 'w' : 'r'); q += m; } else skip(&q, u & 7); } p = qe; } else skip(&p, t & 7); }
+  while (p < e) { uint64_t t = vi(&p); if (t == 18) { uint64_t L = vi(&p); P q = p, qe = p + L; while (q < qe) { uint64_t u = vi(&q); if (u == 26 || u == 34) { uint64_t m = vi(&q); (want ? pick : entity)(q, q + m, u == 26 ? 'w' : 'r'); q += m; } else if (u == 18 && (want || nodes)) { uint64_t m = vi(&q); (nodes ? sight : dense)(q, q + m); q += m; } else skip(&q, u & 7); } p = qe; } else skip(&p, t & 7); }
 }
 int main(int argc, char **argv) {
-  if (argc > 1) { FILE *f = fopen(argv[1], "r"); char c; unsigned long long i; size_t n = 0; while (f && fscanf(f, " %c%llu", &c, &i) == 2) { if (nw == n) want = realloc(want, (n = n ? n * 2 : 4096) * 8); want[nw++] = i * 2 + (c == 'r'); } if (!nw) return 4; qsort(want, nw, 8, cmp); }
+  if (argc > 1 && !strcmp(argv[1], "nodes")) nodes = 1;
+  else if (argc > 1) { FILE *f = fopen(argv[1], "r"); char c; unsigned long long i; size_t n = 0; while (f && fscanf(f, " %c%llu", &c, &i) == 2) { if (nw == n) want = realloc(want, (n = n ? n * 2 : 4096) * 8); want[nw++] = i * 4 + (c == 'r' ? 2 : c == 'w'); } if (!nw) return 4; qsort(want, nw, 8, cmp); }
   static unsigned char head[65536]; unsigned char *z = 0, *raw = 0; size_t zc = 0, rc = 0; unsigned char l[4];
   while (fread(l, 1, 4, stdin) == 4) {
     uint32_t n = l[0] << 24 | l[1] << 16 | l[2] << 8 | l[3]; if (n > sizeof head || fread(head, 1, n, stdin) != n) break;

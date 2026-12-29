@@ -10,9 +10,10 @@ import { Mesh, type MeshData } from './mesh';
 import { Kd, Solid, stations, type Station, type V3 } from './solid';
 import type { Lines } from './details-geometry';
 import { Decks, type Deck } from './bridge-family';
+import { Dk } from './geometry';
 
 export interface BridgeInput extends BlockInput { bridges: BridgeDef[]; roads: (Lines & { half: Float32Array }) | null }
-export interface BridgeMeshes { ground: MeshData | null; solid: MeshData | null }
+export interface BridgeMeshes { ground: MeshData | null; solid: MeshData | null; decal: MeshData | null }
 export type Super = 'none' | 'arch-stone' | 'truss' | 'tied-arch' | 'stayed' | 'suspension';
 
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
@@ -27,11 +28,17 @@ export function superOf(b: Pick<BridgeDef, 'kind' | 'overWater' | 'span' | 'widt
 function superStyle(k: Deck, S: BlockSurface, old: boolean): Super { let clear = 0, wide = 0; for (const q of k.st) if (S.wet(q.x, q.z)) { clear = Math.max(clear, q.y - S.waterY(q.x, q.z)); wide += 6; } return superOf({ ...k.d, width: k.R * 2, overWater: k.d.overWater && wide > 0 }, k.L, old, clear, k.cutA || k.cutB); }
 const PAINTS = [0x5f7470, 0x7d8a90, 0x4d6a74, 0x86503f, 0xb9bdb8, 0x3f5a52];
 
-export function buildBridges(b: BridgeInput, look: GroundLook, old: boolean): BridgeMeshes {
-  const S = new BlockSurface(b), G = new Mesh(), K = new Solid(); const D = new Decks(b); for (const d of D.list) try { bridge(d, D, S, b.roads, G, K, look, old); } catch { /* one odd outline must not cost the others */ }
-  return { ground: G.nx ? G.done() : null, solid: K.nx ? K.done() : null };
+export function buildBridges(b: BridgeInput, look: GroundLook, old: boolean, S = new BlockSurface(b)): BridgeMeshes {
+  const G = new Mesh(), K = new Solid(), M = new Mesh(); const D = new Decks(b); for (const d of D.list) try { { bridge(d, D, S, b.roads, G, K, look, old); lanes(d, M, look); } } catch { /* one odd outline must not cost the others */ }
+  return { ground: G.nx ? G.done() : null, solid: K.nx ? K.done() : null, decal: M.nx ? M.done() : null };
 }
 
+/** lane lines on the carriageway; the data does not say which way each lane runs, so they stay neutral dashes */
+function lanes(me: Deck, M: Mesh, look: GroundLook) {
+  if (me.d.kind !== 'road') return; const W = me.W, walk = Math.min(me.d.sidewalk, W * 0.6), carW = W - (walk > 0.5 ? walk : 0.45), n = Math.round((2 * carW) / 3.3);
+  const line = (o: number, k: Dk) => { let p = -1; for (const q of me.st) { const put = (e: number) => M.vert(q.x + q.lx * (o + e), q.y + 0.01, q.z + q.lz * (o + e), 0, 1, 0, k, 0, 0, 0, q.s, e), a = put(-0.3); put(0.3); if (p >= 0) M.quad(p, a, a + 1, p + 1); p = a; } };
+  for (let k = 1; k < n; k++) line(-carW + (k * 2 * carW) / n, Dk.Dash); if (walk <= 0.5 && W > 3) for (const s of [-1, 1]) line(s * (carW - 0.3), Dk.Line); void look;
+}
 function bridge(me: Deck, D: Decks, S: BlockSurface, roads: BridgeInput['roads'], G: Mesh, K: Solid, look: GroundLook, old: boolean) {
   const b = me.d, st = me.st, L = me.L, boss = me.lead, r = rng(hash(boss.d.id)), W = me.W, walk = b.kind === 'road' ? Math.min(b.sidewalk, W * 0.6) : 0, sup = superStyle(boss, S, old), T = Math.min(2.6, Math.max(0.35, b.thickness || 0.8));
   const paint = PAINTS[Math.floor(r() * PAINTS.length)], P = (q: Station, o: number, y: number): V3 => [q.x + q.lx * o, q.y + y, q.z + q.lz * o], ground = (x: number, z: number) => (S.inside(x, z) ? (S.wet(x, z) ? S.waterY(x, z) - 3 : S.lat.y(x, z) - 0.4) : NaN);
@@ -128,7 +135,7 @@ function fence(K: Solid, st: Station[], o: number, y0: number, h: number, L: num
     if (!seg(i)) continue; const p = st[i], q = st[i + 1]; K.beam(P(p, y0 + h), P(q, y0 + h), 0.07, 0.05, [0, 1, 0], false); K.beam(P(p, y0 + 0.12), P(q, y0 + 0.12), 0.04, 0.04, [0, 1, 0], false); if (!bars) K.beam(P(p, y0 + h * 0.55), P(q, y0 + h * 0.55), 0.035, 0.035, [0, 1, 0], false);
     else { K.pen(Kd.Baluster, col); const a = P(p, y0 + 0.13), b = P(q, y0 + 0.13), c = P(q, y0 + h - 0.02), d = P(p, y0 + h - 0.02), uv = [p.s, 0, q.s, 0, q.s, h, p.s, h]; K.q(a, b, c, d, uv); K.q(b, a, d, c, [q.s, 0, p.s, 0, p.s, h, q.s, h]); K.pen(Kd.Paint, col); }
   }
-  const n = Math.max(1, Math.round(L / 2)); let i = 0; for (let k = 0; k <= n; k++) { const s = (L * k) / n; while (i < st.length - 2 && st[i + 1].s < s) i++; if (!seg(i)) continue; const a = st[i], b = st[i + 1], f = Math.min(1, (s - a.s) / (b.s - a.s || 1)), q = { ...a, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f }; K.beam(P(q, y0 - 0.02), P(q, y0 + h), 0.05, 0.05, [q.tx, 0, q.tz], false); }
+  const n = Math.max(1, Math.round(L / (L > 150 ? 3.5 : 2))); let i = 0; for (let k = 0; k <= n; k++) { const s = (L * k) / n; while (i < st.length - 2 && st[i + 1].s < s) i++; if (!seg(i)) continue; const a = st[i], b = st[i + 1], f = Math.min(1, (s - a.s) / (b.s - a.s || 1)), q = { ...a, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f }; K.beam(P(q, y0 - 0.02), P(q, y0 + h), 0.05, 0.05, [q.tx, 0, q.tz], false); }
 }
 /** masonry: spandrel walls with round openings, a vault below, cutwaters at the piers */
 function arches(st: Station[], wet: boolean[], S: BlockSurface, G: Mesh, cen: number, W: number, T: number, L: number, rim: ((q: Station) => number)[], under: (q: Station) => number) {

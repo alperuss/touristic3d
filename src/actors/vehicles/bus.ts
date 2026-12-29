@@ -275,8 +275,9 @@ class Bus implements Vehicle {
   private mats: VehicleMaterials; private body = new THREE.Group(); private near = new THREE.Group(); private far = new THREE.Group(); private lod = new THREE.LOD(); private geos: THREE.BufferGeometry[] = [];
   private sign: SignAtlas; private doors: DoorLeaves; private people: Passengers; private wheels: THREE.InstancedMesh; private rig: RigidRig;
   private info = { ref: '', headsign: '', next: '', color: '#1f4e9e', textColor: '#ffffff' };
+  private mirror: boolean;
   constructor(o: VehicleOptions) {
-    this.spec = o.mirror ? mirrorSpec(SPEC) : SPEC; const liv = o.style.bus[Math.abs(o.seed) % o.style.bus.length], white = 0xefe9dc, mk = () => new Geo(o.mirror);
+    this.mirror = o.mirror; this.spec = o.mirror ? mirrorSpec(SPEC) : SPEC; const liv = o.style.bus[Math.abs(o.seed) % o.style.bus.length], white = 0xefe9dc, mk = () => new Geo(o.mirror);
     this.mats = new VehicleMaterials({ accent: liv.accent, rear: liv.body, sweep: [2.75, 0.95, 0.3] }); const lp = (c: number | THREE.Color) => surf(c, 0.26, 0, { pat: Pat.Livery });
     const P: Paint = { body: lp(liv.body), upper: lp(white), dark: surf(0x24272b, 0.6), black: surf(0x08090b, 0.07), seam: surf(shade(liv.body, 0.32), 0.7), trim: surf(liv.accent, 0.3) };
     const fab = new THREE.Color(liv.body).lerp(new THREE.Color(0x24344e), 0.5).multiplyScalar(0.75), rail = surf(0xe9b11e, 0.42);
@@ -311,7 +312,7 @@ class Bus implements Vehicle {
   setNextStop(name: string) { if (name === this.info.next) return; this.info.next = name; this.tft(); }
   /** lights the STOP lamps and the sign on the screens */
   setStopRequested(on: boolean) { if (on === this.mats.lamps.stop) return; this.mats.lamps.stop = on; this.tft(); }
-  setState(o: VehicleState) { const L = this.mats.lamps; if (o.braking !== undefined) L.braking = o.braking; if (o.indicator !== undefined) L.indicator = o.indicator; if (o.night !== undefined) L.night = o.night; if (o.speed !== undefined) this.rig.speed = o.speed; if (o.interior !== undefined) { for (const l of this.lod.levels) if (l.object === this.far) l.distance = o.interior ? 1e6 : 85; } }
+  setState(o: VehicleState) { const L = this.mats.lamps; if (o.braking !== undefined) L.braking = o.braking; if (o.indicator !== undefined) L.indicator = (this.mirror ? -o.indicator || 0 : o.indicator) as -1 | 0 | 1; if (o.night !== undefined) L.night = o.night; if (o.speed !== undefined) this.rig.speed = o.speed; if (o.interior !== undefined) { for (const l of this.lod.levels) if (l.object === this.far) l.distance = o.interior ? 1e6 : 85; } }
   setPassengers(seed: number, load: number) { this.people.set(seed, load); }
   toWorld(l: V3, out: THREE.Vector3) { return out.set(l[0], l[1], l[2]).applyMatrix4(this.rig.full); }
   headingAt() { return frameHeading(this.rig.full); }

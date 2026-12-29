@@ -1,4 +1,5 @@
 /** Elevation: terrarium PNG tiles -> clean land surface + water levels for a block. */
+import { levelGround, placeHeroes } from '../world/landmarks/hero/table';
 import { BLOCK_Z, CELLS, GRID, CELL_Z } from '../contracts';
 import { type Frame, type Rect, keyTile, tileKey } from './frame';
 import type { TileSource } from './tiles';
@@ -73,12 +74,23 @@ export function sampleGrid(g: Float32Array, n: number, r: Rect, x: number, z: nu
 }
 
 /** `sea`, `inland`: water polygon rings in local metres (may overhang the block; the DEM margin uses them). */
+/** Elevation models see roofs and tree tops. A minimum followed by a maximum over r pixels keeps hills and drops everything narrower than that. */
+function opened(h: Float32Array, ok: Uint8Array, n: number, r: number): Float32Array {
+  const w = new Float32Array(n * n), v = new Float32Array(n * n); for (let i = 0; i < n * n; i++) if (ok[i]) { w[i] = 1; v[i] = h[i]; } // light smoothing first: single low pixels must not dig holes
+  const bw = blur(w, n, 1.2), bv = blur(v, n, 1.2); let a = new Float32Array(n * n), b = new Float32Array(n * n); for (let i = 0; i < n * n; i++) a[i] = ok[i] ? bv[i] / bw[i] : 1e9;
+  for (const sg of [1, -1]) {
+    if (sg < 0) for (let i = 0; i < n * n; i++) if (a[i] > 1e8) a[i] = -1e9;
+    for (let axis = 0; axis < 2; axis++) { const p = axis ? n : 1, q = axis ? 1 : n; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let m = sg * 1e9; for (let k = Math.max(0, i - r); k <= Math.min(n - 1, i + r); k++) { const t = a[j * q + k * p]; if (sg > 0 ? t < m : t > m) m = t; } b[j * q + i * p] = m; } [a, b] = [b, a]; }
+  }
+  return a;
+}
 export async function buildDem(src: TileSource, frame: Frame, key: number, sea: number[][][], inland: number[][][]): Promise<BlockDem> {
-  const [bx, by] = keyTile(BLOCK_Z, key), M = 40, S = 256 + 2 * M, rect = frame.rect(BLOCK_Z, bx, by), y0 = frame.a.y0;
+  const [bx, by] = keyTile(BLOCK_Z, key), rect = frame.rect(BLOCK_Z, bx, by), y0 = frame.a.y0, sx = (rect.x1 - rect.x0) / 256, sz = (rect.z1 - rect.z0) / 256, OPEN = 70 / sx; // metres -> pixels
+  const M = Math.min(120, Math.max(40, Math.ceil(2 * OPEN + 78 / sx) + 5)), S = 256 + 2 * M; // the margin holds the reach of all filters, so neighbouring blocks agree
   const tiles = await Promise.all([-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => demTile(src, BLOCK_Z, bx + dx, by + dy))));
   const h = new Float32Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const gx = x - M + 256, gy = y - M + 256, t = tiles[(gy >> 8) * 3 + (gx >> 8)] ?? tiles[4]; h[y * S + x] = t ? t[(gy & 255) * 256 + (gx & 255)] : 0; }
-  const sx = (rect.x1 - rect.x0) / 256, sz = (rect.z1 - rect.z0) / 256, ox = rect.x0 - M * sx, oz = rect.z0 - M * sz;
+  const ox = rect.x0 - M * sx, oz = rect.z0 - M * sz;
   const wet = new Uint8Array(S * S); // 1 inland, 2 sea
   for (const p of inland) rasterize(p, S, ox, oz, sx, sz, wet, 1);
   for (const p of sea) rasterize(p, S, ox, oz, sx, sz, wet, 2);
@@ -87,6 +99,7 @@ export async function buildDem(src: TileSource, frame: Frame, key: number, sea: 
   for (let i = 0; i < S * S; i++) { if (wet[i] === 2) anySea = true; else if (wet[i] === 1) anyInland = true; if (!wet[i] && !(h[i] < -30)) { land[i] = 1; w[i] = 1; v[i] = h[i]; any = true; } }
   // harbours and lakes carry depths (or plain rubbish, -1800 m in Sydney) in the source: water never lies below its lowest shores
   if (anyInland) { const q: number[] = []; for (let i = 0; i < S * S; i += 7) if (!wet[i] && h[i] > -500) q.push(h[i]); q.sort((a, b) => a - b); const p = q.length > 50 ? q[Math.floor(q.length * 0.05)] : NaN, low = p > 0.3 ? 0 : p - 1.5; if (low < 0.1) for (let i = 0; i < S * S; i++) if (h[i] < low) h[i] = low; }
+  if (any) { const o = opened(h, land, S, Math.round(OPEN)); for (let i = 0; i < S * S; i++) if (land[i] && o[i] > -1e8) v[i] = o[i]; }
   const sig = 26 / sx, bw = blur(w, S, sig), bv = blur(v, S, sig), L = new Float32Array(S * S);
   const near = any ? distance(land, S).near : null;
   for (let i = 0; i < S * S; i++) L[i] = bw[i] > 0.03 ? bv[i] / bw[i] : NaN;
@@ -110,7 +123,8 @@ export async function buildDem(src: TileSource, frame: Frame, key: number, sea: 
   }
   const LL = blur(L, S, 1), out = new Float32Array(N * N), wo = new Float32Array(N * N), step = 256 / (N - 1);
   const bil = (g: Float32Array, fx: number, fy: number) => { const x = Math.floor(fx), y = Math.floor(fy), a = fx - x, b = fy - y, i = y * S + x; return (g[i] * (1 - a) + g[i + 1] * a) * (1 - b) + (g[i + S] * (1 - a) + g[i + S + 1] * a) * b; };
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const fx = M + i * step - 0.5, fy = M + j * step - 0.5; out[j * N + i] = bil(LL, fx, fy) - y0; wo[j * N + i] = bil(W, fx, fy) - y0; }
+  const H = placeHeroes(frame).filter((p) => p.x > rect.x0 - 300 && p.x < rect.x1 + 300 && p.z > rect.z0 - 300 && p.z < rect.z1 + 300);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const fx = M + i * step - 0.5, fy = M + j * step - 0.5; out[j * N + i] = levelGround(H, rect.x0 + (i / (N - 1)) * (rect.x1 - rect.x0), rect.z0 + (j / (N - 1)) * (rect.z1 - rect.z0), bil(LL, fx, fy) - y0); wo[j * N + i] = bil(W, fx, fy) - y0; }
   return { n: N, rect, land: out, water: wo };
 }
 

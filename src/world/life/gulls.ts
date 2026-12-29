@@ -83,6 +83,13 @@ export class Birds implements WorldPart {
     if (!this.target) this.target = { p: p.clone(), v: new THREE.Vector3(), h: heading, set: false }; const T = this.target; this.next.copy(p); T.h = heading; if (!T.set) { T.p.copy(p); T.set = true; }
   }
   private next = new THREE.Vector3();
+  /** Moves the whole flock to another place at once; for places the camera does not look at, or when a new district opens. */
+  settle(x: number, y: number, z: number, radius = this.o.radius) {
+    this.home.set(x, y, z); this.o.radius = radius; for (const b of this.birds) { b.mode = Mode.Fly; b.fold = b.peck = 0; if (b.sits) { this.spot(b); b.x = b.tx; b.y = b.ty; b.z = b.tz; b.mode = Mode.Sit; b.fold = 1; b.vx = b.vy = b.vz = 0; b.until = this.t + 5 + b.r[4] * 40; } else { const d = this.orbit(b, this.home, 0), e = this.orbit(b, this.home, 0.1); [b.x, b.y, b.z] = d; b.vx = (e[0] - d[0]) * 10; b.vz = (e[2] - d[2]) * 10; b.vy = 0; } }
+  }
+  /** Birds further than `far` from the point start again on a ring around it, out of sight of somebody at its centre. */
+  gather(p: THREE.Vector3, far = 220) { for (const b of this.birds) if (Math.hypot(b.x - p.x, b.z - p.z) > far) { const a = b.r[2] * TAU, d = 110 + b.r[0] * 90; b.x = p.x + Math.cos(a) * d; b.z = p.z + Math.sin(a) * d; b.y = p.y + 6 + b.r[1] * 24; b.vx = -Math.cos(a) * 6; b.vz = -Math.sin(a) * 6; b.vy = 0; b.mode = Mode.Fly; b.fold = 0; } }
+  get centre(): THREE.Vector3 { return this.home; }
   /** Everything sitting within `radius` of the point takes off. */
   scatter(x: number, z: number, radius = 4) { for (const b of this.birds) if (b.mode === Mode.Sit && Math.hypot(b.x - x, b.z - z) < radius) this.takeOff(b, x, z); }
   /** share of the flock in the air, for the sound */

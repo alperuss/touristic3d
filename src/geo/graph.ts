@@ -24,7 +24,7 @@ export class Graph {
   elen = new Float32Array(0); ekind = new Uint8Array(0); ename = new Int32Array(0);
   /** geometry of edge e: vertices g0[e] .. g1[e] (exclusive) of `v` (xyz) */
   g0 = new Int32Array(0); g1 = new Int32Array(0); v = new Float32Array(0); private nv = 0;
-  /** optional per-edge attributes of drive and rail nets */
+  /** optional per-edge attributes of drive and rail nets; `bus`: 0 everybody, 1 buses only, 2 closed to traffic, used by a bus line only where nothing else connects its stops */
   oneway = new Uint8Array(0); half = new Float32Array(0); lanes = new Uint8Array(0); speed = new Uint8Array(0); bus = new Uint8Array(0); under = new Uint8Array(0);
   /** grows with every change; caches can compare it */
   version = 0;
@@ -53,6 +53,7 @@ export class Graph {
       const i = (back ? n - k : k - 1) * 3, j = (back ? n - k - 1 : k) * 3, l = Math.hypot(g[j] - g[i], g[j + 1] - g[i + 1], g[j + 2] - g[i + 2]); if (l < 1e-6) continue; const a = Math.max(s0, acc), b = Math.min(s1, acc + l);
       if (b >= a) for (const s of [a, b]) { const t = (s - acc) / l; put(g[i] + (g[j] - g[i]) * t, g[i + 1] + (g[j + 1] - g[i + 1]) * t, g[i + 2] + (g[j + 2] - g[i + 2]) * t); } acc += l;
     }
+    if (!o.length) { const i = (back ? 0 : n - 1) * 3; o.push(g[i], g[i + 1], g[i + 2]); } // beyond the end by a rounding error
     if (o.length === 3) o.push(o[0], o[1], o[2]); return o;
   }
   /** heading (radians, 0 north, clockwise) at the start or at the end of a half edge, measured over about 5 m */

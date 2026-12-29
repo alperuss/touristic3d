@@ -25,10 +25,10 @@ def tag_names(path):
 
 
 def main(tags, out, typ):
-    theme, rest = ("buildings", ["bbox", "height", "sources.list.element.record_id"]) if typ == "building" else ("transportation", ["bbox"])
+    theme, rest = ("buildings", ["bbox", "height", "sources.list.element.record_id"]) if typ == "building" else ("transportation", ["bbox", "sources.list.element.record_id"])
     known = tag_names(tags) if typ == "building" else None; print("names", len(known) if known is not None else "-", flush=True)
     def keep(t):
-        if typ == "segment": return isin(t, "subtype", "road") & (langs(t) >= 3)
+        if typ == "segment": return isin(t, "subtype", "road") & (langs(t) >= 3) & ~isin(t, "class", "motorway trunk service track path cycleway steps bridleway unknown")
         return named(t) & ((langs(t) >= 3) | isin(t, "class", CLS) | np.asarray(pc.fill_null(pc.is_in(pc.struct_field(t["names"], "primary"), known), False)))
     f = fs(); files = sorted(i.path for i in f.get_file_info(pafs.FileSelector(f"overturemaps-us-west-2/release/{RELEASE}/theme={theme}/type={typ}")) if i.path.endswith(".parquet"))
     part = f"{out}/{typ}"; os.makedirs(part, exist_ok=True)

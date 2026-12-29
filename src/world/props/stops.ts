@@ -191,7 +191,7 @@ export class Stops implements WorldPart {
       const near = d < NEAR ? this.model(s, false) : null, needMid = d > NEAR * (1 - BAND) || !near, mid = needMid ? this.model(s, true) : null, main = near ?? mid; if (!main) continue; if (near) used.add(s.key + ':n'); if (needMid) used.add(s.key + ':m');
       const layer = d < SIGNS ? this.signs!.layer(s.sign, () => this.info(s.stop)) : -1; add(s, main, main === mid, layer < 0 ? ['glass'] : ['glass', 'signs'], layer); if (near) add(s, near, false, ['solid', 'pit', 'lid'], 0); if (mid && (d > NEAR * (1 - BAND) || !near)) add(s, mid, true, ['solid'], 0);
       if (s.hole && near) pits.push(s);
-      if (main.lights.length) { lampKey += `${s.x.toFixed(1)},${s.z.toFixed(1)},${main.lights.length};`; const c = Math.cos(s.h), n = Math.sin(s.h); for (let i = 0; i < main.lights.length; i += 5) { const x = -main.lights[i], z = -main.lights[i + 2]; lights.push(s.x + x * c - z * n, s.y + main.lights[i + 1], s.z + x * n + z * c, 0, main.lights[i + 3], 0, main.lights[i + 4], 0.3, WHITE_LIGHT[0] * 0.8, WHITE_LIGHT[1] * 0.8, WHITE_LIGHT[2] * 0.8, 0, 0); } }
+      if (main.lights.length) { lampKey += `${s.x.toFixed(1)},${s.z.toFixed(1)},${main.lights.length};`; const c = Math.cos(s.h), n = Math.sin(s.h); for (let i = 0; i < main.lights.length; i += 5) { const x = -main.lights[i], z = -main.lights[i + 2]; lights.push(s.x + x * c - z * n, s.y + main.lights[i + 1], s.z + x * n + z * c, 0, main.lights[i + 3] > 3.1 ? main.lights[i + 3] : -5 /* light strips under a roof have no halo: hide it in the ground */, 0, main.lights[i + 4], 0.3, WHITE_LIGHT[0] * 0.8, WHITE_LIGHT[1] * 0.8, WHITE_LIGHT[2] * 0.8, 0, 0); } }
     }
     const M = new THREE.Matrix4();
     for (const [id, w] of want) {

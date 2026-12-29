@@ -14,7 +14,7 @@ import { setLook, setMsaa, shell } from './materials';
 import { makeAtlas } from './signs';
 
 /** reach in metres of the relief around the camera: large parts, small parts */
-const REACH: Record<Quality, [number, number]> = { low: [70, 25], medium: [120, 45], high: [170, 70], ultra: [230, 100] };
+const REACH: Record<Quality, [number, number]> = { low: [70, 25], medium: [120, 45], high: [170, 70], ultra: [205, 100] /* stays inside the radius of lod 0 */ };
 
 class Pool {
   private w: Worker[] = []; private open = new Map<number, { ok(o: CellOut): void; cell: CellIn; opts: BuildOpts; w: number }>(); private seq = 0; private load: number[] = []; private dead = false;

@@ -2,7 +2,7 @@
 import type { StyleProfile } from '../../../core/style';
 import { type Arch, Builder, chamfer, type DomeShape, K, ngon, type Op, type P2, PI, polyN, rect, squareN, TAU, tint } from './kit';
 
-export interface Ctx { b: Builder; near: boolean; w: number; d: number; h: number; r: () => number; cc: string /* ISO country or '' */; style: StyleProfile; towers: { x: number; z: number; h: number }[]; name: string; kind: string }
+export interface Ctx { b: Builder; near: boolean; w: number; d: number; h: number; r: () => number; cc: string /* ISO country or '' */; style: StyleProfile; towers: { x: number; z: number; h: number }[]; name: string; kind: string; /** heroes: no minarets from the generator, great window walls instead of side semi-domes */ bare?: boolean; tympana?: boolean }
 
 export const LEAD = 0xa4acb1, STONE = 0xd2c5ac, MARBLE = 0xe9e5dc, GOLD = 0xd9a441, WHITE = 0xf0ece2;
 export const pickOf = <T,>(r: number, l: readonly T[]): T => l[Math.min(l.length - 1, Math.floor(r * l.length))];

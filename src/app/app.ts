@@ -20,7 +20,9 @@ import type { AppActions, AppMode, CreateUi, Endpoint, LonLat, Playback, UiHandl
 import type { FrameInfo } from '../world/layer';
 import { Scenery, buildLayers } from '../world/scenery';
 import { World } from '../world/world';
-import { loadUnderground } from './actors';
+import { lightHall, loadUnderground } from './actors';
+import { entranceHeading } from '../world/props/stops';
+import { HEROES } from '../world/landmarks/hero/table';
 import { Planner } from './planner';
 import { Engine } from './engine';
 import { Plates, Ribbons, type Plate } from './overlay';
@@ -32,18 +34,19 @@ const REACH = 14000; // metres around the centre that belong to an area
 
 export class App {
   readonly engine: Engine; readonly rig: CameraRig; readonly audio = new CityAudio(); ui!: UiHandle; private st: AreaState | null = null; private places: PlacesWorld; private transitW: TransitWorld; private source: SourceDef | null; private mode: AppMode = 'landing';
-  private ribbons = new Ribbons(); private plates = new Plates(); private player: JourneyPlayer | null = null; private route: RouteOption | null = null; private picker: ((e: Endpoint | null) => void) | null = null; private camMode: CameraMode = 'tps'; private token = 0; private wasStreaming = false; private keys = new Set<string>(); private hour = 10; private platesT = 0; private subject: RigSubject | null = null; private ends: { from?: RouteEnd; to?: RouteEnd } = {}; private lang: Lang = 'en'; private sceneKey = '';
+  private ribbons = new Ribbons(); private plates = new Plates(); private player: JourneyPlayer | null = null; private route: RouteOption | null = null; private picker: ((e: Endpoint | null) => void) | null = null; private camMode: CameraMode = 'tps'; private token = 0; private wasStreaming = false; private keys = new Set<string>(); private hour = 10; private platesT = 0; private subject: RigSubject | null = null; private ends: { from?: RouteEnd; to?: RouteEnd } = {}; private lang: Lang = 'en'; private sceneKey = ''; private stern = new THREE.Vector3();
 
   constructor(private o: AppOptions) {
     this.source = o.source ?? null; this.places = new PlacesWorld(o.base + 'world'); this.transitW = new TransitWorld(o.base + 'world/transit/');
     this.engine = new Engine(o.canvas, (dt) => this.frame(dt)); this.engine.scene.add(this.ribbons.object, this.plates.object);
     this.rig = new CameraRig(this.engine.camera, o.canvas, { ground: (x, z) => this.st?.world.terrain.at(x, z) ?? 0, clear: (a, b) => this.st?.world.obstacles.clear01(a.x, a.y, a.z, b.x, b.y, b.z) ?? 1 }); this.rig.onTap = (x, y) => this.tap(x, y); this.rig.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.engine.onQuality = (q) => { if (this.st) { this.st.world.quality = q; this.st.scenery.setQuality(q); } this.ui?.setQuality(q); };
-    this.ui = o.createUi({ root: o.root, actions: this.actions(), hour: this.hour, dataDate: { overture: '2026-12', osm: '2026-12' } }); this.lang = this.ui.lang; this.engine.env.setHour(this.hour);
+    this.ui = o.createUi({ root: o.root, actions: this.actions(), hour: this.hour, dataDate: this.dates }); this.lang = this.ui.lang; this.engine.env.setHour(this.hour);
     window.addEventListener('keydown', (e) => { if (!(e.target as HTMLElement).closest?.('input,textarea,select')) this.keys.add(e.code); }); window.addEventListener('keyup', (e) => this.keys.delete(e.code)); window.addEventListener('blur', () => this.keys.clear()); this.engine.start();
     if (o.start) void this.goTo(o.start, o.start.country).catch((e) => { console.error(e); this.ui.problem('load', () => void this.goTo(o.start!)); });
   }
-  private async src(): Promise<SourceDef> { return (this.source ??= { kind: 'live', release: await latestRelease() }); }
+  private dates = { overture: '2026-12', osm: '2026-12' }; // the interface reads it when the credits open
+  private async src(): Promise<SourceDef> { if (!this.source) { const release = await latestRelease(); this.source = { kind: 'live', release }; this.dates.overture = release; } return this.source; }
 
   // --- areas -----------------------------------------------------------------------------
   /** for the screenshot tool */
@@ -58,8 +61,8 @@ export class App {
     const box = { x0: -REACH, z0: -REACH, x1: REACH, z1: REACH }, first = world.blocksAround(0, 0, 420); say(0.06, 'data'); this.rig.flyTo(0, 0, 760, { yaw: 0.35, pitch: 0.6, instant: true }); this.rig.setMode('free');
     const data = Promise.all([this.transitW.load(area, frame, box).catch((e: unknown) => { console.warn('transit', e); return { stops: [], lines: [] } as TransitData; }), this.places.near(lon, lat, REACH / 1000).catch(() => [] as Place[])]);
     await world.needBlocks(first, (n, all) => say(0.08 + (0.62 * n) / Math.max(1, all), n ? 'world' : 'data')); if (id !== this.token) return; if (!first.some((k) => world.has(k))) throw new Error('no map data');
-    say(0.74, 'transit'); const [transit, sights] = await data; if (id !== this.token) return; st.transit = transit; for (const p of sights) { p.x = frame.x(p.lon); p.z = frame.z(p.lat); } st.sights = sights; st.plan = new Planner({ frame, nets, transit, shapes: new ShapeBuilder(nets, world.terrain, area), needNets: (p, f) => world.needNets(p, f) }); st.plan.refine();
-    scenery.setTransit(transit); scenery.setSights(sights); say(0.84, 'finish'); this.mode = 'explore'; const t0 = performance.now(); while (id === this.token && performance.now() - t0 < 9000) { await new Promise((r) => setTimeout(r, 120)); const m = world.missing; say(0.84 + 0.15 * clamp(1 - m / 120, 0, 1), 'finish'); if (!m && performance.now() - t0 > 500) break; } if (id !== this.token) return;
+    say(0.74, 'transit'); const [transit, sights] = await data; if (id !== this.token) return; st.transit = transit; for (const p of sights) { p.x = frame.x(p.lon); p.z = frame.z(p.lat); } for (const h of HEROES) { const p = sights.find((q) => q.id === h.wikidata || q.wikidata === h.wikidata); if (p) { p.lon = h.lon; p.lat = h.lat; p.x = frame.x(h.lon); p.z = frame.z(h.lat); p.height = h.height; p.fame = Math.max(p.fame, 92); } } st.sights = sights; st.plan = new Planner({ frame, nets, transit, shapes: new ShapeBuilder(nets, world.terrain, area), needNets: (p, f) => world.needNets(p, f) }); st.plan.refine();
+    scenery.setTransit(transit); scenery.setSights(sights); say(0.84, 'finish'); const horizon = scenery.horizon(); this.mode = 'explore'; const t0 = performance.now(); while (id === this.token && performance.now() - t0 < 9000) { await new Promise((r) => setTimeout(r, 120)); const m = world.missing; say(0.84 + 0.15 * clamp(1 - m / 120, 0, 1), 'finish'); if (!m && performance.now() - t0 > 500) break; } await horizon; if (id !== this.token) return;
     this.ui.area({ city, country: cc, lon, lat, sights, hasTransit: transit.lines.length > 0 }); this.rig.flyTo(0, 0, 620, { yaw: -0.25, pitch: 0.52 }); this.refreshPlates(); this.booted = true;
   }
   /** the sea stays at 0; inland areas are lowered so that fog and shadows work with small numbers */
@@ -114,7 +117,7 @@ export class App {
   private async begin(r: RouteOption, leg: number) {
     const s = this.st; if (!s) return; const id = ++this.token; void this.audio.start(); this.stopJourney(); this.mode = 'journey'; this.ui.streaming(true); try {
       const f = await s.plan.prepare(r); if (id !== this.token) return; if (!f) throw new Error('no drivable way'); const place = s.sights.find((p) => p.id === f.to.place), h = place ? s.world.terrain.at(place.x, place.z) + clamp((place.height ?? 24) * 0.55, 6, 90) : 0, target: Vec3 | undefined = place ? [place.x, h, place.z] : undefined; if (f.option.legs.some((l) => l.kind === 'ride' && ((l.from.stop !== undefined && s.transit.stops[l.from.stop].underground) || (l.to.stop !== undefined && s.transit.stops[l.to.stop].underground)))) await loadUnderground();
-      const p = new JourneyPlayer(f.option, { scene: this.engine.scene, transit: s.transit, style: s.style, driveLeft: s.left, ground: (x, z) => s.world.terrain.at(x, z), target, onEvent: (e) => this.audio.event(e), onEnd: () => this.ui.finished(f.option) }, leg);
+      const p = new JourneyPlayer(f.option, { scene: this.engine.scene, transit: s.transit, style: s.style, driveLeft: s.left, ground: (x, z) => s.world.terrain.at(x, z), target, stairs: (q, x, z) => { const c = q.access.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a), q.access[0]); return c ? entranceHeading(c, q, s.scenery.around).heading : null; }, onEvent: (e) => this.audio.event(e), onEnd: () => this.ui.finished(f.option) }, leg);
       const a = p.frame.avatar; await Promise.all([p.prepare(), s.world.needBlocks(s.world.blocksAround(a.x, a.z, 260))]); if (id !== this.token) { p.dispose(); return; } this.player = p; this.route = f.option; this.ribbons.set(this.legLines(f.option, true), 0.35); this.rig.setMode(this.camMode); this.rig.cut(2.2); this.refreshPlates(); p.play();
     } catch (e) { console.error(e); this.ui.hint('noRoutes'); this.exit(); } finally { this.ui.streaming(false); }
   }
@@ -148,10 +151,10 @@ export class App {
     const s = this.st, e = this.engine; if (!s) { this.audio.update(dt, { frame: null, pace: 1, height: 200, night: 0, coast: 0, green: 0, busy: 0, inside: false, vehicleDist: 1e3, playing: false }); return; } if (this.rig.mode === 'free') for (const k of this.keys) this.rig.key(k, dt);
     const p = this.player, sub = (this.subject = p ? p.update(dt) : null), f = sub?.frame ?? null; this.rig.update(dt, sub); const cam = e.camera, focus = sub ? sub.head : this.rig.at, height = cam.position.y - s.world.terrain.at(cam.position.x, cam.position.z), under = !!f?.underground;
     if (p && f) this.ahead(p); const info: FrameInfo = { dt, time: e.time, camera: cam, focus, hour: this.hour, night: e.env.night, mode: this.rig.mode, underground: under, quality: s.world.quality };
-    e.env.shadowRadius = clamp(sub && this.rig.mode !== 'bird' ? 34 + height * 1.6 : cam.position.distanceTo(focus) * 1.05, 34, 900); e.env.dome.visible = !under; e.env.update(e.time, focus, e.renderer);
+    e.env.shadowRadius = clamp(sub && this.rig.mode !== 'bird' ? 34 + height * 1.6 : cam.position.distanceTo(focus) * 1.05, 34, 900); e.env.dome.visible = !under; lightHall(e.env, under); e.env.update(e.time, focus, e.renderer);
     const riding = !!f?.avatar.inVehicle && !under; e.setCutaway(sub && this.rig.mode !== 'fps' && !under ? (riding ? sub.vehicle!?.pos ?? sub.head : sub.head) : null, this.rig.mode === 'bird' ? 0.8 : 1);
-    s.world.update(info); const sc = p?.scene() ?? null, key = sc ? `${sc.stop.id}${sc.arriving}` : ''; if (key !== this.sceneKey) { this.sceneKey = key; s.scenery.setScene(sc?.stop ?? null, sc?.arriving ?? false); } s.scenery.update(info, { door: p?.door ?? null, boss: sub?.vehicle && f?.vehicle ? { x: sub.vehicle.pos.x, z: sub.vehicle.pos.z, h: sub.vehicle.heading, len: sub.vehicle.spec.length, v: f.vehicle.speed } : null, avatar: sub && f && !f.avatar.inVehicle ? sub.head : null, pace: p?.playing ? sub!.pace : 1, height });
-    this.ribbons.update(e.size.w, e.size.h); this.ribbons.object.visible = !under && !(p && this.rig.mode === 'cinema'); this.plates.update(dt, cam, e.size.w, e.size.h, under || (!!p && this.rig.mode === 'cinema')); if ((this.platesT -= dt) < 0 && this.mode === 'explore') { this.platesT = 1.2; this.refreshPlates(); this.refineLoaded(); }
+    s.world.update(info); const sc = p?.scene() ?? null, key = sc ? `${sc.stop.id}${sc.arriving}` : ''; if (key !== this.sceneKey) { this.sceneKey = key; s.scenery.setScene(sc?.stop ?? null, sc?.arriving ?? false); } s.scenery.update(info, { door: p?.door ?? null, boss: sub?.vehicle && f?.vehicle ? { x: sub.vehicle.pos.x, z: sub.vehicle.pos.z, h: sub.vehicle.heading, len: sub.vehicle.spec.length, v: f.vehicle.speed } : null, avatar: sub && f && !f.avatar.inVehicle ? sub.head : null, pace: p?.playing ? sub!.pace : 1, height, stern: f?.vehicle?.kind === 'ferry' && f.avatar.inVehicle && sub?.vehicle ? this.stern.set(sub.vehicle.pos.x - Math.sin(sub.vehicle.heading) * 26, sub.vehicle.pos.y + 6, sub.vehicle.pos.z + Math.cos(sub.vehicle.heading) * 26) : null });
+    this.ribbons.update(e.size.w, e.size.h); this.ribbons.ghost(!(f?.avatar.inVehicle && this.rig.mode === 'fps')); this.ribbons.object.visible = !under && !(p && this.rig.mode === 'cinema'); this.plates.update(dt, cam, e.size.w, e.size.h, under || (!!p && this.rig.mode === 'cinema')); if ((this.platesT -= dt) < 0 && this.mode === 'explore') { this.platesT = 1.2; this.refreshPlates(); this.refineLoaded(); }
     if (p && f) { this.pb.playing = p.playing; this.pb.speed = p.speed; this.pb.t = p.t; this.pb.duration = p.timeline.duration; this.pb.frame = f; this.pb.route = this.routeOf(p); this.pb.camera = this.camMode; this.pb.upcoming = p.upcoming(); this.ui.playback(this.pb); }
     const busy = !p && s.world.missing > 6; if (busy !== this.wasStreaming) { this.wasStreaming = busy; this.ui.streaming(busy); }
     this.audio.update(dt, { frame: f, pace: sub?.pace ?? 1, height, night: e.env.night, ...s.scenery.mood(focus), inside: !!f?.avatar.inVehicle && (this.rig.mode === 'fps' || under), vehicleDist: sub?.vehicle ? cam.position.distanceTo(sub.vehicle.pos) : 1e3, playing: !p || p.playing });

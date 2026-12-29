@@ -54,7 +54,7 @@ export class Dialogs {
       h('h3', null, i.t('abMap')), src(MAP), h('p', 'fine', i.t('abDates', { d: `OpenStreetMap ${osm}, Overture Maps ${overture}` })), extra.length > 0 && [h('h4', null, i.t('abExtra')), h('ul', 'plain', extra.map((x) => h('li', { dir: 'auto' }, x)))],
       h('h3', null, i.t('abHeights')), h('p', null, h('b', { dir: 'ltr' }, link('Terrain Tiles (Mapzen / Tilezen, Amazon Web Services Open Data)', 'https://registry.opendata.aws/terrain-tiles/')), h('br'), i.t('srcTerrain')), h('details', null, h('summary', null, icon('chevron', 16), i.t('details')), h('ul', { class: 'plain', dir: 'ltr', lang: 'en' }, TERRAIN.map((x) => h('li', null, x)))),
       h('h3', null, i.t('abSights')), src(SIGHTS),
-      h('h3', null, i.t('abSoftware')), h('p', null, i.t('srcLib')), h('ul', { class: 'libs', dir: 'ltr' }, LIBS.map(([n, l, u]) => h('li', null, link(n, u), h('small', null, l)))),
+      h('h3', null, i.t('abSoftware')), h('p', null, i.t('srcLib')), h('ul', { class: 'libs', dir: 'ltr' }, LIBS.map(([n, l, u]) => h('li', null, link(n, u), h('small', null, l)))), h('p', null, own(`${i.t('abLicence')} (licences.txt)`, 'licences.txt')),
       h('h3', null, i.t('abFonts')), h('p', null, i.t('srcFonts')), h('ul', { class: 'libs', dir: 'ltr' }, FONTS.map(([n, u, lic]) => h('li', null, link(n, u), h('small', null, own('SIL Open Font License 1.1', lic)))))];
   }
 }

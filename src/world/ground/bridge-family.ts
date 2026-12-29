@@ -11,7 +11,7 @@ export class Decks {
   readonly list: Deck[] = []; private grid = new Map<number, number[]>(); private readonly C = 32;
   constructor(b: BlockInput & { bridges: BridgeDef[] }) {
     const edge = (q: Station) => Math.min(b.w / 2 - Math.abs(q.x), b.d / 2 - Math.abs(q.z)) < 3;
-    for (const d of b.bridges) { const st = stations(d.pts, b.cx, b.cz, 6); if (st.length < 2) continue; const k = { d, st, L: st[st.length - 1].s, W: Math.max(1.6, d.width) / 2, c: 0, R: 0, members: [] } as unknown as Deck; k.lead = k; k.cutA = edge(st[0]); k.cutB = edge(st[st.length - 1]); this.list.push(k); }
+    for (const d of b.bridges) { const st = stations(d.pts, b.cx, b.cz, 9); if (st.length < 2) continue; const k = { d, st, L: st[st.length - 1].s, W: Math.max(1.6, d.width) / 2, c: 0, R: 0, members: [] } as unknown as Deck; k.lead = k; k.cutA = edge(st[0]); k.cutB = edge(st[st.length - 1]); this.list.push(k); }
     this.list.forEach((k, i) => { const m = k.W + 10, C = this.C; for (let j = 0; j + 1 < k.st.length; j++) { const p = k.st[j], q = k.st[j + 1]; for (let gz = Math.floor((Math.min(p.z, q.z) - m) / C); gz <= Math.floor((Math.max(p.z, q.z) + m) / C); gz++) for (let gx = Math.floor((Math.min(p.x, q.x) - m) / C); gx <= Math.floor((Math.max(p.x, q.x) + m) / C); gx++) { const h = gz * 4096 + gx, l = this.grid.get(h); if (l) l.push(i, j); else this.grid.set(h, [i, j]); } } });
     // side by side for at least half of the shorter one: same bridge
     const order = [...this.list].sort((a, e) => e.L * e.W * (e.d.kind === 'foot' ? 0.2 : 1) - a.L * a.W * (a.d.kind === 'foot' ? 0.2 : 1));

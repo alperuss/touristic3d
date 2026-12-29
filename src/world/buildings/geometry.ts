@@ -21,10 +21,10 @@ export function sampler(c: Pick<CellIn, 'w' | 'd' | 'height'>) {
 const hexAt = (a: Uint8Array, i: number) => (a[i * 3] << 16) | (a[i * 3 + 1] << 8) | a[i * 3 + 2];
 const lum = (c: number) => (0.3 * (c >> 16) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255)) / 255;
 
-function roofMaterial(rgb: number, flat: boolean, o: { style: StyleProfile; country: string; type: BType; part: boolean; known: boolean; r: () => number; nf: number; roof: Roof; area: number }): { mat: RMat; rgb: number } {
+function roofMaterial(rgb: number, flat: boolean, o: { style: StyleProfile; country: string; type: BType; part: boolean; blind: boolean; known: boolean; r: () => number; nf: number; roof: Roof; area: number }): { mat: RMat; rgb: number } {
   const r = rgb >> 16, g = (rgb >> 8) & 255, b = rgb & 255, red = r > g * 1.22 && r > b * 1.35, green = g > r * 1.02 && g > b * 1.02, L = lum(rgb);
   if (flat) {
-    if (o.part) return { mat: L > 0.75 ? RMat.Concrete : RMat.Seam, rgb };
+    if (o.part && o.blind) return { mat: L > 0.75 ? RMat.Concrete : RMat.Seam, rgb };
     if (o.type === BType.Industrial) return { mat: o.r() < 0.6 ? RMat.Seam : RMat.Membrane, rgb: mixHex(rgb, 0x9a9c9a, 0.6) };
     const warm = red || o.style.roofTanks > 0.35, q = o.r(); // hot countries live on their roofs
     if (warm && q < 0.45) return { mat: RMat.Terrace, rgb: red ? mixHex(rgb, 0xb08a70, 0.5) : mixHex(rgb, 0xc2b39c, 0.5) };
@@ -41,8 +41,9 @@ function roofMaterial(rgb: number, flat: boolean, o: { style: StyleProfile; coun
   return { mat: o.roof === Roof.Mansard || o.r() < 0.35 ? RMat.Seam : RMat.Slate, rgb };
 }
 
+const SHELL = new Shell(), BOX = new Kit(), CYL = new Kit(), KEEP = new Uint32Array(8);
 export function buildCell(c: CellIn, o: BuildOpts): CellOut {
-  const t0 = performance.now(), b = c.b, s = new Shell(), lod = o.lod, near = lod === 0, kit = near ? new Kit() : null, cyl = near ? new Kit() : null, gy = sampler(c), st = o.style, pal = palette(st), upright = st.verticalSigns ?? 0; let count = 0, walls = 0;
+  const t0 = performance.now(), b = c.b, s = SHELL.reset(), lod = o.lod, near = lod === 0, kit = near ? BOX.reset() : null, cyl = near ? CYL.reset() : null, gy = sampler(c), st = o.style, pal = palette(st), upright = st.verticalSigns ?? 0; let count = 0, walls = 0;
   const bulk = new Map<number, number>(); for (let i = 0; i < b.n; i++) if (b.flags[i] & BFlag.Part) bulk.set(b.seed[i], Math.max(bulk.get(b.seed[i]) ?? 0, b.height[i])); // parts share the seed of their building
   for (let i = 0; i < b.n; i++) {
     const fl = b.flags[i]; if (fl & BFlag.Hidden) continue;
@@ -62,8 +63,8 @@ export function buildCell(c: CellIn, o: BuildOpts): CellOut {
     let rise = clamp(b.roofHeight[i], 0, (top - y0) * (part ? 1 : 0.75)), pitched = roof !== Roof.Flat && rise > 0.25, band = 0, floors = b.floors[i];
     // deep blocks around courtyards get a steep zinc or slate attic all around instead of a plain flat top
     if (!pitched && !part && st.mansard && area > 60 && top - y0 > 11 && top - y0 < 34 && floors >= 4 && (type === BType.Residential || type === BType.Generic || type === BType.Hotel || type === BType.Commercial || type === BType.Office || type === BType.Civic) && r() < st.mansard * 1.15) { band = 0.95; rise = 2.7; floors--; pitched = true; }
-    const wallC = hexAt(b.color, i) || pick(st.walls, r()).hex, roofC = hexAt(b.roofColor, i) || pick(pitched ? st.roofs : st.flatRoofs ?? st.roofs, r()).hex;
-    const q = design({ type, flags: fl, H: top - (pitched ? rise : 0) - y0, floors, area, color: wallC, seed, style: st, pitched, maxEdge, edges: n, country: o.country, pal, bulk: part ? bulk.get(seed) : undefined, floating }), rm = roofMaterial(roofC, !pitched, { style: st, country: o.country, type, part, known: (fl & BFlag.ColorKnown) !== 0, r, nf: q.nf, roof, area });
+    const wallC = hexAt(b.color, i) || pick(st.walls, r()).hex, spire = part && b.roofHeight[i] > Math.sqrt(area) * 1.2, roofC = hexAt(b.roofColor, i) || (spire ? (type === BType.Mosque ? 0x8f9aa3 : mixHex(wallC, 0xa89a83, 0.7)) /* lead or stone, not house tiles */ : 0) || pick(pitched ? st.roofs : st.flatRoofs ?? st.roofs, r()).hex;
+    const q = design({ type, flags: fl, H: top - (pitched ? rise : 0) - y0, floors, area, color: wallC, seed, style: st, pitched, maxEdge, edges: n, country: o.country, pal, bulk: part ? bulk.get(seed) : undefined, floating }), rm = roofMaterial(roofC, !pitched, { style: st, country: o.country, type, part, known: (fl & BFlag.ColorKnown) !== 0, blind: q.blind, r, nf: q.nf, roof, area });
     const plan = new RoofPlan({ band, capRgb: pick(st.flatRoofs ?? st.roofs, 0.5).hex, outer, outerFl, holes, roof, top, rise, axis: b.axis[i], rgb: rm.rgb, mat: rm.mat, age: q.age, lod, part, parapet: Math.min(q.parapet, (top - y0) * 0.2), trim: q.trim, wallRgb: q.rgb, seed, gableFront: GABLE_FRONT.has(o.country) && !!(fl & BFlag.Historic) || GABLE_FRONT.has(o.country) && o.country !== 'DE' && area < 180, overhang: type === BType.House ? 0.45 : q.old ? 0.38 : 0.3, canopy: type === BType.Roof });
     const base = floating ? bottom : b.groundMin[i] - 0.6, H = plan.eave - y0, layouts = new Map<number, Layout>();
 
@@ -84,9 +85,9 @@ export function buildCell(c: CellIn, o: BuildOpts): CellOut {
     side(outer, outerFl, 0); holes.forEach((h, k) => side(h.p, h.fl, k + 1));
     if (floating && b.minHeight[i] > 1.5 && lod < 2) { s.plain(mixHex(q.rgb, 0, 0.1), Wall.Paint); plan.soffit(s, bottom); }
     plan.emit(s, kit, (ring, src, pts) => {
-      const l = layouts.get(ring * 65536 + src); const m = pts.length / 3, bx = pts[0], bz = pts[2], ax = pts[3], az = pts[5], L = Math.hypot(bx - ax, bz - az) || 1, nx = (bz - az) / L, nz = -(bx - ax) / L; if (l) s.set(l.w); else s.plain(q.rgb, q.mat);
+      KEEP.set(s.w); const l = layouts.get(ring * 65536 + src); const m = pts.length / 3, bx = pts[0], bz = pts[2], ax = pts[3], az = pts[5], L = Math.hypot(bx - ax, bz - az) || 1, nx = (bz - az) / L, nz = -(bx - ax) / L; if (l) s.set(l.w); else s.plain(q.rgb, q.mat);
       const id: number[] = []; for (let k = 0; k < m; k++) { const x = pts[k * 3], z = pts[k * 3 + 2]; id.push(s.v(x, pts[k * 3 + 1], z, nx, 0, nz, -((x - (ax + bx) / 2) * (bx - ax) + (z - (az + bz) / 2) * (bz - az)) / L, pts[k * 3 + 1] - y0)); }
-      for (let k = 1; k + 1 < m; k++) s.t(id[0], id[k], id[k + 1]);
+      for (let k = 1; k + 1 < m; k++) s.t(id[0], id[k], id[k + 1]); s.set(KEEP); // the roof goes on in its own material
     });
     if (lod < 2) roofDetails(s, kit, cyl, plan, q, { pal, style: st, country: o.country, type, nf: q.nf, H, lod, seed, part, historic: (fl & BFlag.Historic) !== 0, layouts, groundY: y0 });
   }

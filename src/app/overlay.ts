@@ -22,6 +22,8 @@ export class Ribbons {
     });
     this.mats = [mk(true), mk(false)];
   }
+  /** the faint line behind walls; off inside a cabin, where it would shine through the seats */
+  ghost(on: boolean) { const g = this.object.children[0]; if (g) g.visible = on; }
   clear() { for (const c of [...this.object.children]) { (c as THREE.Mesh).geometry.dispose(); } this.object.clear(); this.progress.value = -1; }
   /** lines: xyz.. ; dotted for walking. Arc length counts on over all lines. */
   set(lines: { pts: ArrayLike<number>; color: string; dotted: boolean; width?: number }[], lift = 0.5) {

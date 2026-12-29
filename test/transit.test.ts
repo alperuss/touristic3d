@@ -51,7 +51,7 @@ describe('transit dataset', () => {
     const at = (d: TransitData, mode: Mode, name: RegExp) => d.stops.find((s) => s.mode === mode && name.test(s.name))?.underground;
     const p = await near(2.32, 48.858), b = await near(100.53, 13.745), i = await near(28.977, 41.006);
     expect(at(p, 'metro', /^Bir-Hakeim/)).toBe(false); expect(at(p, 'metro', /^Trocadéro/)).toBe(true); expect(at(p, 'rail', /^Saint-Michel/)).toBe(true);
-    expect(at(b, 'metro', /^สยาม/)).toBe(false); expect(at(i, 'metro', /^Taksim/)).toBe(true); expect(at(i, 'tram', /^Sultanahmet/)).toBe(false);
+    expect(at(b, 'metro', /^สยาม/)).toBe(false); expect(at(i, 'metro', /^Taksim/)).toBe(true); expect(at(i, 'tram', /^Sultanahmet/)).toBe(false); expect(at(i, 'tram', /^Topkapı/)).toBe(false); // only a road bridge above
   });
 
   it('is internally consistent, also across shard borders', async () => {

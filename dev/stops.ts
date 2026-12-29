@@ -36,6 +36,7 @@ const part = new Stops(style, country, ctx); S.scene.add(part.object); part.setS
 const info = (dt: number, time: number): FrameInfo => ({ dt, time, camera: S.camera, focus: S.controls.target, hour: S.env.hour, night: S.env.night, mode: 'free', underground: false, quality: (q.get('q') ?? 'high') as Quality });
 S.onTick((dt, t) => { const f = info(dt, t); for (const l of layers) l.update?.(f); part.update(f); });
 // models arrive from the worker: give them a moment before the picture is taken
-for (let i = 0; i < 12; i++) { part.update(info(0, i * 2)); await new Promise((r) => setTimeout(r, 120)); }
+const t0 = performance.now(); part.update(info(0, 0)); stat.firstPlanMs = Math.round(performance.now() - t0); const t1 = performance.now(); part.update(info(0, 3)); stat.nextPlanMs = Math.round(performance.now() - t1);
+for (let i = 3; i < 15; i++) { part.update(info(0, i * 2)); await new Promise((r) => setTimeout(r, 120)); }
 stat.draw = part.stats; if (q.has('person')) { const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.25, 4, 12), new THREE.MeshStandardMaterial({ color: 0xd8452e })); m.position.copy(near).setY(near.y + 0.86); m.castShadow = true; S.scene.add(m); }
 S.ready();

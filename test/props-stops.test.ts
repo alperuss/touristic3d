@@ -19,6 +19,10 @@ describe('transit stop models', () => {
     for (const q of [g.solid, g.glass, g.signs, g.pit]) if (q) { expect(q.position.every(Number.isFinite)).toBe(true); expect(q.normal.every(Number.isFinite)).toBe(true); expect(flipped(q)).toBeLessThan(0.01); }
     expect(tris).toBeGreaterThanOrEqual(12) /* at least a box: the distant totem has 16 */; expect(tris).toBeLessThan(mid ? 2500 : 20000); expect(g.signs.index.length).toBeGreaterThan(0); expect(g.lights.length % 5).toBe(0);
   });
+  it('the walls of the metro stairs face the people on them', () => {
+    const g = buildStop({ t: 'stop', mid: false, style: propStyle('TR'), colors: { main: 1, accent: 1 }, kind: 'metro', o: { lift: false, slope: [0, 0] } }).pit!; let walls = 0;
+    for (let i = 0; i < g.normal.length; i += 3) if (Math.abs(g.normal[i]) > 0.99 && Math.abs(Math.abs(g.position[i]) - 1.3) < 0.001) { walls++; expect(g.normal[i] * g.position[i]).toBeLessThan(0); } expect(walls).toBeGreaterThan(20);
+  });
   it('platforms leave the vehicle its room', () => { const g = buildStop({ t: 'stop', mid: true, style: propStyle('DE'), colors: { main: 1, accent: 1 }, kind: 'platform', o: { length: 60, width: 3, drop: 1, canopy: 0, tram: false, gap: 0.82 } }); let z = 0; for (let i = 2; i < g.solid.position.length; i += 3) z = Math.min(z, g.solid.position[i]); expect(z).toBeGreaterThan(-0.86); }); // front = -z
   it('clearings turn with the heading', () => { const q = { x: 10, z: 10, h: Math.PI / 2, r0: -1, r1: 1, f0: 0, f1: 5 }; expect(inClearing(q, 14, 10)).toBe(true); expect(inClearing(q, 10, 6)).toBe(false); expect(inClearing(q, 8, 10)).toBe(false); });
 });

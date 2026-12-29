@@ -71,6 +71,8 @@ export class Builder {
   constructor(readonly near: boolean) {}
   /** pick a tessellation */
   q(near: number, far: number) { return this.near ? near : far; }
+  /** back to the origin after a failed build */
+  reset() { this.m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]; this.nm = [1, 0, 0, 0, 1, 0, 0, 0, 1]; this.flip = this.inv = false; }
   get tris() { return this.idx.length / 3; }
 
   mat(k: K, hex: number, seed = 0.5): this { this.k = k; col.set(hex); this.r = col.r; this.g = col.g; this.b = col.b; this.seed = seed; return this; }
@@ -341,14 +343,21 @@ export class Builder {
   private hts: number[] = [];
   /** tells the shader the foot and the height of a building (contact shade, floodlight); call once per vertex range */
   finish(from: number, y0: number, h: number) { for (let i = from; i < this.pos.length / 3; i++) { this.hts[i * 2] = this.pos[i * 3 + 1] - y0; this.hts[i * 2 + 1] = h; } }
-  geometry(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry(), n = this.pos.length / 3, u8 = (a: number[]) => { const o = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) o[i] = Math.max(0, Math.min(255, Math.round(a[i] * 255))); return o; };
-    const nn = new Int8Array(n * 4), c = new Uint16Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { nn[i * 4 + k] = Math.round(this.nor[i * 3 + k] * 127); c[i * 4 + k] = Math.round(Math.min(1, Math.max(0, this.rgb[i * 3 + k])) * 65535); }
-    const ib = (a: Int8Array | Uint16Array, s: number) => new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(a, 4), s, 0, true);
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3)); g.setAttribute('normal', ib(nn, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2)); g.setAttribute('color', ib(c, 3)); g.setAttribute('aM', new THREE.BufferAttribute(u8(this.am), 4, true));
-    const ht = new Uint16Array(n * 2); for (let i = 0; i < n * 2; i++) ht[i] = Math.max(0, Math.min(65535, Math.round((this.hts[i] ?? (i % 2 ? 20 : 5)) * 100))); g.setAttribute('aH', new THREE.BufferAttribute(ht, 2, true));
-    g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
+  /** transferable arrays, so that models can be built in a worker */
+  data(): MeshData {
+    const n = this.pos.length / 3, m = new Uint8Array(n * 4), nor = new Int8Array(n * 4), col16 = new Uint16Array(n * 4), ht = new Uint16Array(n * 2), P = this.pos;
+    for (let i = 0; i < n * 4; i++) m[i] = Math.max(0, Math.min(255, Math.round(this.am[i] * 255))); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { nor[i * 4 + k] = Math.round(this.nor[i * 3 + k] * 127); col16[i * 4 + k] = Math.round(Math.min(1, Math.max(0, this.rgb[i * 3 + k])) * 65535); }
+    for (let i = 0; i < n * 2; i++) ht[i] = Math.max(0, Math.min(65535, Math.round((this.hts[i] ?? (i % 2 ? 20 : 5)) * 100)));
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < n * 3; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; }
+    return { pos: new Float32Array(P), nor, uv: new Float32Array(this.uv), col: col16, m, ht, idx: n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), box: n ? [...lo, ...hi] : [0, 0, 0, 0, 0, 0] };
   }
+  geometry(): THREE.BufferGeometry { return toGeometry(this.data()); }
+}
+export interface MeshData { pos: Float32Array<ArrayBuffer>; nor: Int8Array<ArrayBuffer>; uv: Float32Array<ArrayBuffer>; col: Uint16Array<ArrayBuffer>; m: Uint8Array<ArrayBuffer>; ht: Uint16Array<ArrayBuffer>; idx: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>; box: number[] }
+export function toGeometry(d: MeshData): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry(), ib = (a: Int8Array | Uint16Array, s: number) => new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(a, 4), s, 0, true), [a, b, c, x, y, z] = d.box;
+  g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('normal', ib(d.nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2)); g.setAttribute('color', ib(d.col, 3)); g.setAttribute('aM', new THREE.BufferAttribute(d.m, 4, true)); g.setAttribute('aH', new THREE.BufferAttribute(d.ht, 2, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1));
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(a, b, c), new THREE.Vector3(x, y, z)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere()); return g;
 }
 
 // ---------------------------------------------------------------------------------------

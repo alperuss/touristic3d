@@ -1,7 +1,7 @@
 """Public transport lines of the whole planet -> public/world/transit/{index.json,*.bin}
 
 Input : relations.osm.pbf (all OSM relations), stops.parquet (fetch_stops.py), division.parquet (fetch_places.py),
-        optional water.parquet (this script, stage "water": ferry ways from the Overture segments)
+        optional water.parquet and rail.parquet (this script, stages "water" and "rail": ferry ways, metro tracks and rail tunnels from the Overture segments)
 Usage : python build_transit.py WORK RELATIONS STOPS DIVISIONS OUT [stage ...]
         stages in order: relations stops cities water rail lines group pack   (default: all; every stage caches its result in WORK)
 
@@ -130,6 +130,7 @@ def stage_rail(work):
         return pa.array(ok)
     r = scan("transportation", "segment", ["subtype", "class", "rail_flags"], keep, ["geometry"], workers=8)
     pq.write_table(r, f"{work}/rail.parquet", compression="zstd"); log("rail", r.num_rows)
+    del r; rail_points(work)
 
 
 # ---------------------------------------------------------------- lines
@@ -584,7 +585,8 @@ def stage_group(work):
     log("all stops", len(SX), {MODES[[0, 3, 4, 5, 6, 7][g]]: c for g, c in Counter(SG).items()}, "unnamed", sum(not x for x in SN))
     sx, sy = np.array(SX) / 1e5, np.array(SY) / 1e5; skx = np.cos(np.radians(sy)) * 111320
     sd = lambda i, j: math.hypot((sx[i] - sx[j]) * skx[i], (sy[i] - sy[j]) * 111000)
-    for q, h in enumerate(hal): hal[q] = [s for j, s in enumerate(h) if j == 0 or s != h[j - 1]]
+    twin = lambda i, j: SG[i] in (1, 2) and sd(i, j) < 350 and SN[i] and SN[j] and (norm(SN[i]).startswith(norm(SN[j])) or norm(SN[j]).startswith(norm(SN[i])))       # two halves of one large station
+    for q, h in enumerate(hal): hal[q] = [s for j, s in enumerate(h) if j == 0 or s != h[j - 1] and not twin(s, h[j - 1])]
 
     # ---- lines: route_master, else same mode + number + network whose areas touch
     mast = {}
@@ -663,7 +665,7 @@ def stage_group(work):
         js = btree.query_ball_point(unit(sx[c], sy[c]), 60000); js = [j for j in js if np.linalg.norm(bx[j] - unit(sx[c], sy[c])) < R[j]]
         rows.append((max((bp[j] for j in js), default=5000), np.median([nl[s] for s in h]), np.median(seg), seg.sum(), len(h)))
     A = np.array(rows); km = np.array([l["known"] for l in L]); md = np.array([l["m"] for l in L])
-    for l, h in zip(L, headways(A, md)): l["hw"] = min(max(round(l["known"]), 1), 1440) if l["known"] else h
+    for l, h in zip(L, headways(A, md)): l["hw"] = min(max(round(l["known"]), 1), 1440) if l["known"] else h if l["m"] != RAIL else max(round(h / min(math.sqrt(max(len(l["pats"]) / 2, 1)), 2.5)), 4)      # S-Bahn, RER: many branches share the trunk
     pickle.dump(dict(L=L, A=A, SX=SX, SY=SY, SN=SN, SE=SE, SG=SG, SF=SF), open(f"{work}/lines.pkl", "wb"), 4)
     log("headway tags", int((km > 0).sum()))
 
@@ -723,26 +725,41 @@ def encode(lines, S):
     return gzip.compress(raw, 9, mtime=0), [len(c) for c in cols], cols
 
 
-def track_level(work, x, y, mode):
-    """1 the tracks at this stop run in a tunnel, 2 they do not, 0 unknown; and whether that beats the tags of the stop"""
+RAIL_CLASS = ("subway", "light_rail", "monorail", "tram", "funicular", "other")
+
+
+def rail_points(work):
+    """rail.parquet -> a point every 20 m of track: position, in a tunnel?, class"""
     import pyarrow.compute as pc, pyarrow.parquet as pq, shapely
-    from scipy.spatial import cKDTree
-    lev = np.zeros(len(x), np.int8); sure = np.zeros(len(x), bool)
-    if not os.path.exists(f"{work}/rail.parquet"): return lev, sure
-    t = pq.read_table(f"{work}/rail.parquet"); C = ("subway", "light_rail", "monorail"); cl = np.array([C.index(c) if c in C else 3 for c in t["class"].to_pylist()], np.int8); P, F, I = [], [], []
-    for i, (g, fl) in enumerate(zip(shapely.from_wkb(t["geometry"].to_numpy(zero_copy_only=False)), t["rail_flags"].to_pylist())):
+    t = pq.read_table(f"{work}/rail.parquet"); P, F, I = [], [], []
+    cl = np.array([RAIL_CLASS.index(c) if c in RAIL_CLASS else 5 for c in t["class"].to_pylist()], np.int8)
+    for g, fl in zip(shapely.from_wkb(t["geometry"].to_numpy(zero_copy_only=False)), t["rail_flags"].to_pylist()):
         c = shapely.get_coordinates(g); s = np.insert(np.cumsum(np.hypot(np.diff(c[:, 0]) * math.cos(math.radians(c[0, 1])) * 111320, np.diff(c[:, 1]) * 111000)), 0, 0); n = max(int(s[-1] / 20), 1) + 1
         q = np.linspace(0, s[-1], n); tun = np.zeros(n, bool)
         for f in fl or ():
             if "is_tunnel" in (f["values"] or ()): a, b = f["between"] or (0, 1); tun |= (q >= a * s[-1] - 1) & (q <= b * s[-1] + 1)
         P.append(np.stack([np.interp(q, s, c[:, 0]), np.interp(q, s, c[:, 1])], 1)); F.append(tun); I.append(n)
-    P, F, cl = np.concatenate(P), np.concatenate(F), np.repeat(cl, I)
-    for m, cs, tunnelsOnly, near, reach in ((METRO, ("subway",), False, 30, 160), (METRO, ("light_rail", "monorail"), False, 30, 160), (MONO, ("monorail",), False, 30, 160), (RAIL, ("light_rail", "subway"), False, 20, 20),
-                                           (RAIL, None, True, 20, 20), (TRAM, None, True, 12, 12), (FUNI, None, True, 25, 60)):
-        s = F.copy() if tunnelsOnly else np.isin(cl, [C.index(c) for c in cs]); u = np.flatnonzero((mode == m) & (lev == 0))
+    np.savez(f"{work}/rail.npz", P=np.concatenate(P), F=np.concatenate(F), cl=np.repeat(cl, I)); log("rail points", sum(I))
+
+
+def track_level(work, x, y, mode):
+    """1 the tracks at this stop run in a tunnel, 2 they do not, 0 unknown; and whether that beats the tags of the stop"""
+    from scipy.spatial import cKDTree
+    lev = np.zeros(len(x), np.int8); sure = np.zeros(len(x), bool)
+    if not os.path.exists(f"{work}/rail.npz"): return lev, sure
+    Z = np.load(f"{work}/rail.npz"); P, F, cl = Z["P"], Z["F"], Z["cl"]
+    # of the metro-like classes all tracks are in the file, of the others only the tunnels: a miss proves nothing there
+    for m, cs, near, reach, only in ((METRO, ("subway",), 30, 160, False), (METRO, ("light_rail", "monorail"), 30, 160, False), (MONO, ("monorail",), 30, 160, False), (RAIL, ("light_rail", "subway"), 20, 20, False), (RAIL, ("other",), 20, 20, True),
+                                     (TRAM, ("light_rail",), 12, 12, False), (TRAM, ("tram",), 12, 12, True), (FUNI, ("funicular", "other"), 25, 60, True)):
+        s = np.isin(cl, [RAIL_CLASS.index(c) for c in cs]); s &= F | (not only); u = np.flatnonzero((mode == m) & (lev == 0))
         if not s.any() or not len(u): continue
-        d, j = cKDTree(unit(P[s, 0], P[s, 1])).query(unit(x[u], y[u]), distance_upper_bound=reach); ok = d <= reach; u = u[ok]; lev[u] = np.where(F[s][j[ok]], 1, 2); sure[u] = d[ok] <= near
-        if tunnelsOnly: sure[u] = False                                                         # a tunnel below a surface station proves nothing against its tags
+        tree = cKDTree(unit(P[s, 0], P[s, 1])); q = unit(x[u], y[u]); d, j = tree.query(q, distance_upper_bound=reach); ok = d <= reach
+        tun = np.zeros(len(u), bool); tun[ok] = F[s][j[ok]]
+        if m != FUNI and tun.any():                                                             # an underpass is no underground station: the tunnel must be as long as a platform
+            Q = unit(P[s & F, 0], P[s & F, 1]); k = np.flatnonzero(tun)
+            tun[k] = [bool(len(h)) and np.linalg.norm(np.ptp(Q[h], axis=0)) >= 55 for h in cKDTree(Q).query_ball_point(q[k], 60)]
+        if only: ok &= tun
+        u = u[ok]; lev[u] = np.where(tun[ok], 1, 2); sure[u] = (d[ok] <= near) & (not only)      # a tunnel below a surface station proves nothing against its tags
     return lev, sure
 
 

@@ -66,7 +66,7 @@ export function buildCarBody(g: Geo, c: CarShape, s: CarSurfs, o: CarBuild): Car
   const axles = [c.axF, c.axR].filter((a) => a > B.zF && a < B.zR);
   const ts = fine ? [0, 0.08, 0.16, 0.3, 0.46, 0.56, 0.66, 0.78, 0.87, 0.94, 1] : lod ? [0, 0.16, 0.5, 0.8, 0.94, 1] : [0, 1];
   const low = (z: number) => { for (const a of axles) { const d = Math.abs(z - a); if (d < arch) return clamp((ay + Math.sqrt(arch * arch - d * d) - c.sill) / (B.belt(z) - c.sill), 0, 0.96); } return 0; };
-  const zs: number[] = [B.zF]; for (const a of axles) { const na = n(14, 6, 3); for (let i = 0; i <= na; i++) zs.push(a - Math.cos(i / na * Math.PI) * arch * 0.9995); } zs.push(B.zR); const gap = n(0.16, 0.7, 2), extra = o.doorZ ? [...o.doorZ] : []; const all = [...zs, ...extra].sort((a, b) => a - b), cols: number[] = []; all.forEach((z, i) => { if (i) { const p = all[i - 1], k = Math.max(1, Math.round((z - p) / gap)); for (let j = 1; j <= k; j++) cols.push(lerp(p, z, j / k)); } else cols.push(z); });
+  const zs: number[] = [B.zF]; for (const a of axles) { const na = n(14, 6, 3); for (let i = 0; i <= na; i++) zs.push(a - Math.cos(i / na * Math.PI) * arch * 0.9995); if (lod) for (const s of [-1.004, 1.004]) { const z = a + s * arch; if (z > B.zF && z < B.zR) zs.push(z); } /* below the axle the opening goes straight down */ } zs.push(B.zR); const gap = n(0.16, 0.7, 2), extra = o.doorZ ? [...o.doorZ] : []; const all = [...zs, ...extra].sort((a, b) => a - b), cols: number[] = []; all.forEach((z, i) => { if (i) { const p = all[i - 1], k = Math.max(1, Math.round((z - p) / gap)); for (let j = 1; j <= k; j++) cols.push(lerp(p, z, j / k)); } else cols.push(z); });
   const uz = cols.filter((z, i) => i === 0 || z - cols[i - 1] > 1e-3), Lz = B.zR - B.zF, us = uz.map((z) => (z - B.zF) / Lz);
   const inDoor = (z: number, t: number) => !!o.door && z > o.doorZ![0] && z < o.doorZ![1] && t > 0.12;
   for (const sd of [1, -1]) {
@@ -79,9 +79,9 @@ export function buildCarBody(g: Geo, c: CarShape, s: CarSurfs, o: CarBuild): Car
     for (const door of o.door && sd === o.doorSide ? [false, true] : [false]) for (const sf of groups) (door ? o.door! : g).grid(0, 0, fn, sf, { us, vs: tsD, face: [sd, 0, 0], skip: (i, j) => { if (pass(door)(i, j)) return true; const [z, t] = mid(i, j); return !plain && col((z - B.zF) / Lz, t) !== sf; } });
     if (c.cladding && lod) for (const a of axles) g.grid(n(16, 8, 4), 1, (u, v) => { const an = lerp(-0.12, Math.PI + 0.12, u), r = arch + 0.065 * v, y = ay + Math.sin(an) * r, z = a - Math.cos(an) * r; return B.side(sd, z, clamp((y - c.sill) / (B.belt(z) - c.sill), -0.05, 1), 0.007); }, clad, { face: [sd, 0, 0] });
     // wheel wells
-    if (lod) for (const a of axles) { const x0 = sd * (c.w * 0.97), x1 = sd * (c.w - 0.3), k = n(14, 6, 4); g.grid(k, 1, (u, v) => { const t = lerp(-0.2, Math.PI + 0.2, u); return [lerp(x0, x1, v), ay + Math.sin(t) * (arch - 0.002), a + Math.cos(t) * (arch - 0.002)]; }, S.under, { face: [0, -1, 0] }); g.quad(...(sd > 0 ? [[x1, 0.12, a + arch], [x1, 0.12, a - arch], [x1, ay + arch, a - arch], [x1, ay + arch, a + arch]] : [[x1, 0.12, a - arch], [x1, 0.12, a + arch], [x1, ay + arch, a + arch], [x1, ay + arch, a - arch]]) as [V3, V3, V3, V3], S.under); }
+    if (lod) for (const a of axles) { const x0 = sd * (c.w * 0.97), x1 = sd * (c.w - 0.3), k = n(14, 6, 4); g.grid(k, 1, (u, v) => { const t = lerp(-0.2, Math.PI + 0.2, u); return [lerp(x0, x1, v), ay + Math.sin(t) * (arch - 0.002), a + Math.cos(t) * (arch - 0.002)]; }, S.under, { face: [0, -1, 0] }); g.quad(...(sd > 0 ? [[x1, c.sill, a + arch], [x1, c.sill, a - arch], [x1, ay + arch, a - arch], [x1, ay + arch, a + arch]] : [[x1, c.sill, a - arch], [x1, c.sill, a + arch], [x1, ay + arch, a + arch], [x1, ay + arch, a - arch]]) as [V3, V3, V3, V3], S.under); }
   }
-  const zc = [c.axF, c.axR]; if (!lod) g.quad([-c.w * 0.9, c.sill + 0.01, c.L * 0.93], [-c.w * 0.9, c.sill + 0.01, -c.L * 0.93], [c.w * 0.9, c.sill + 0.01, -c.L * 0.93], [c.w * 0.9, c.sill + 0.01, c.L * 0.93], S.under); else if (axles.length === 2) g.box(c.w * 1.86, 0.03, zc[1] - zc[0] - arch * 2, S.under, 0, [0, c.sill + 0.02, (zc[0] + zc[1]) / 2]); if (lod) g.box(c.w * 1.3, 0.03, c.L * 2 - 0.3, S.under, 0, [0, c.sill + 0.03, 0]);
+  const zc = [c.axF, c.axR]; if (!lod) g.quad([-c.w * 0.9, c.sill + 0.01, c.L * 0.93], [-c.w * 0.9, c.sill + 0.01, -c.L * 0.93], [c.w * 0.9, c.sill + 0.01, -c.L * 0.93], [c.w * 0.9, c.sill + 0.01, c.L * 0.93], S.under); else if (axles.length === 2) g.box(c.w * 1.72, 0.03, zc[1] - zc[0] - arch * 2, S.under, 0, [0, c.sill + 0.02, (zc[0] + zc[1]) / 2]); if (lod) g.box(c.w * 1.3, 0.03, c.L * 2 - 0.3, S.under, 0, [0, c.sill + 0.03, 0]);
   // ---- nose and tail ----
   const nu = n(22, 8, 4), te = lod ? ts : [0, 0.3, 1];
   for (const f of [true, false]) {
@@ -95,8 +95,8 @@ export function buildCarBody(g: Geo, c: CarShape, s: CarSurfs, o: CarBuild): Car
       if (lod) patch(...U(ui, uo), bot, top, f ? S.gloss : surf(0x4a0c0e, 0.12), 0.006, n(9, 3, 1));
       const w = uo - ui, ind = sd > 0 ? S.indR : S.indL;
       if (f) { patch(...U(ui + w * 0.16, ui + w * 0.62), ...shrink(0, 0.3, 0.86), S.head, 0.01, n(4, 1, 1)); if (lod) { patch(...U(ui + w * 0.05, uo - 0.02), ...shrink(0, 0.06, 0.2), S.drl, 0.011, n(9, 2, 1)); patch(...U(ui + w * 0.68, uo - 0.03), ...shrink(0, 0.34, 0.8), ind, 0.01, n(4, 1, 1)); } }
-      else { patch(...U(ui + w * 0.3, uo - 0.02), ...shrink(0, 0.5, 0.92), S.tail, 0.011, n(6, 2, 1)); patch(...U(ui + w * 0.05, ui + w * 0.3), ...shrink(0, 0.3, 0.92), S.brake, 0.011, n(3, 1, 1)); if (lod) { patch(...U(ui + w * 0.3, uo - 0.02), ...shrink(0, 0.1, 0.42), ind, 0.011, n(6, 2, 1)); patch(...U(ui + w * 0.05, ui + w * 0.28), ...shrink(0, 0.06, 0.24), S.reverse, 0.011, n(3, 1, 1)); } }
-      if (lod && !f) patch(...U(0.62, 0.8), k(0.13), k(0.18), S.markerRed, 0.006, 1);
+      else { patch(...U(ui + w * 0.3, uo - 0.02), ...shrink(0, 0.5, 0.92), S.tail, 0.011, n(6, 2, 1)); patch(...U(ui + w * 0.05, ui + w * 0.3), ...shrink(0, 0.3, 0.92), S.brake, 0.011, n(4, 1, 1)); if (lod) { patch(...U(ui + w * 0.3, uo - 0.02), ...shrink(0, 0.1, 0.42), ind, 0.011, n(6, 2, 1)); patch(...U(ui + w * 0.05, ui + w * 0.28), ...shrink(0, 0.06, 0.24), S.reverse, 0.011, n(3, 1, 1)); } }
+      if (lod && !f) patch(...U(0.62, 0.8), k(0.13), k(0.18), S.markerRed, 0.008, n(6, 2, 1));
       if (fine && f) { patch(...U(0.58, 0.8), k(0.14), k(0.27), S.blackMatt, 0.004, 4); const p = B.end(true, sd * 0.68, 0.205, 0.006); g.at(p[0], p[1], p[2], () => g.at(0, 0, 0, () => g.cyl(0.035, 0.012, 12, S.reverse, 0.004), 0, -Math.PI / 2), -sd * 0.25); }
     }
     if (f) { const gr = c.grille ?? [0.16, 0.42]; if (lod) patch(-0.5, 0.5, k(gr[0]), k(gr[1]), surf(0x141619, 0.4), 0.006, n(12, 4, 1)); if (fine) for (let i = 1; i < 6; i++) { const t = lerp(gr[0], gr[1], i / 6); patch(-0.48, 0.48, k(t - 0.006), k(t + 0.006), S.darkSteel, 0.014, 10); } }
@@ -139,14 +139,16 @@ export function trafficWheel(g: Geo, R: number, w: number, rim: number, lod: num
 }
 
 /** seams, handles, mirrors, wipers of a car body, all as slim geometry just above the skin */
-export function dress(g: Geo, c: CarShape, B: CarBody, doors: number[], handles: number[], o: { mirrorZ: number; paint?: Surf }) {
+export function dress(g: Geo, c: CarShape, B: CarBody, doors: number[], handles: number[], o: { mirrorZ: number; paint?: Surf; /** true = this handle is drawn elsewhere (on a moving door) */ skip?: (sd: number, z: number) => boolean }) {
+  const foot = (z: number) => { let t = 0.13; for (const a of [c.axF, c.axR]) { const d = Math.abs(z - a), r = c.R + 0.05; if (d < r) t = Math.max(t, (c.R + 0.01 + Math.sqrt(r * r - d * d) - c.sill) / (B.belt(z) - c.sill)); } return t; };
   const seam = surf(0x101113, 0.8), paint = o.paint ?? surf(0xffffff, 0.3, 0, { paint: true }), black = surf(0x111214, 0.3), strip = (sd: number, z0: number, t0: number, z1: number, t1: number, w = 0.006) => { const dz = z1 - z0, dt = t1 - t0, vert = Math.abs(dt) > Math.abs(dz) * 0.3, k = vert ? 3 : 2; g.grid(k, 1, (u, v) => { const e = (v - 0.5) * 2 * w; return B.side(sd, z0 + dz * u + (vert ? e : 0), t0 + dt * u + (vert ? 0 : e / 0.7), 0.003); }, seam, { face: [sd, 0, 0] }); };
   for (const sd of [1, -1]) {
-    for (const z of doors) strip(sd, z, 0.13, z, 1); if (doors.length > 1) strip(sd, doors[0], 0.13, doors[doors.length - 1], 0.13);
-    for (const z of handles) { const p = B.side(sd, z, 0.84, 0.012); g.box(0.022, 0.022, 0.15, paint, 0.008, [p[0], p[1], p[2]]); }
+    for (const z of doors) strip(sd, z, foot(z), z, 1); if (doors.length > 1) { let z1 = doors[doors.length - 1]; while (foot(z1) > 0.13) z1 -= 0.02; strip(sd, doors[0], 0.13, z1, 0.13); }
+    for (const z of handles) if (!o.skip?.(sd, z)) doorHandle(g, B, sd, z, paint);
     const m = B.side(sd, o.mirrorZ, 1); g.at(m[0] + sd * 0.1, m[1] + 0.075, m[2], () => { g.box(0.17, 0.125, 0.075, paint, 0.035); g.quad([-0.07, -0.045, 0.0385], [0.07, -0.045, 0.0385], [0.07, 0.045, 0.0385], [-0.07, 0.045, 0.0385], S.chrome); }); g.box(0.1, 0.03, 0.05, black, 0, [m[0] + sd * 0.01, m[1] + 0.03, m[2]]);
   }
   for (const [a0, a1] of [[-0.05, -0.72], [0.62, 0.02]]) { const p = B.screen(true, a0, 0.03, 0.012), q = B.screen(true, a1, 0.1, 0.012); g.tube([p, q], 0.007, 3, S.blackMatt); }
 }
+export const doorHandle = (g: Geo, B: CarBody, sd: number, z: number, paint: Surf) => { const p = B.side(sd, z, 0.84, 0.012); g.box(0.022, 0.022, 0.15, paint, 0.008, [p[0], p[1], p[2]]); };
 export function roofSign(g: Geo, y: number, z: number) { g.at(0, y, z, () => { g.pad(roundRect(-0.27, -0.0, 0.27, 0.13, [0.01, 0.01, 0.05, 0.05], 2), -0.065, 0.065, 0.02, surf(0xfff4d8, 0.4, 0, { lamp: Lamp.Sign }), { back: true }); g.box(0.6, 0.02, 0.18, S.blackMatt, 0.005, [0, 0.0, 0]); }); }
 export const ROOF_SIGN = { y: 0.066, z: 0.067, w: 0.46, h: 0.095 };

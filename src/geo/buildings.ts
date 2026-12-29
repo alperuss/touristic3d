@@ -44,7 +44,9 @@ export const isRetail = memo((c) => RETAIL.test(c) && !/storage|supplier|b2b|bar
 
 const num = (v: unknown): number => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '')); return Number.isFinite(n) ? n : NaN; };
 /** mappers type #FF0000 for brick red: pull such values into the range of real paint */
-function tame(c: number): number { const r = c >> 16, g = (c >> 8) & 255, b = c & 255, l = 0.3 * r + 0.59 * g + 0.11 * b, sat = (Math.max(r, g, b) - Math.min(r, g, b)) / 255, k = 0.08 + 0.3 * sat * sat, f = (v: number) => Math.round(38 + (v + (l - v) * k) * 0.8); return (f(r) << 16) | (f(g) << 8) | f(b); }
+function tame(c: number): number { const r = c >> 16, g = (c >> 8) & 255, b = c & 255, l = 0.3 * r + 0.59 * g + 0.11 * b, sat = (Math.max(r, g, b) - Math.min(r, g, b)) / 255, k = 0.08 + (g > r && g > b || b > r && b > g || r > g * 1.3 && b > g * 1.3 ? 0.55 : 0.3) * sat * sat /* poison green, pure blue, magenta: nobody paints houses like that */, f = (v: number) => Math.round(38 + (v + (l - v) * k) * 0.8); return (f(r) << 16) | (f(g) << 8) | f(b); }
+/** 'red' on a roof means clay tiles, not signal red */
+function tiled(c: number): number { const r = c >> 16, g = (c >> 8) & 255, b = c & 255; if (!(r > g * 1.7 && r > b * 1.5)) return c; const l = Math.min(1.25, Math.max(0.6, (0.3 * r + 0.59 * g + 0.11 * b) / 95)), f = (v: number, w: number) => Math.min(255, Math.round((v * 0.25 + w * 0.75) * l)); return (f(r, 0xb0) << 16) | (f(g, 0x5a) << 8) | f(b, 0x3e); }
 function colour(v: unknown): number {
   if (typeof v !== 'string') return 0; const s = v.trim().toLowerCase(); let m = /^#?([0-9a-f]{6})/.exec(s); if (m) return tame(parseInt(m[1], 16));
   if ((m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(s))) return tame(parseInt(m[1] + m[1] + m[2] + m[2] + m[3] + m[3], 16)); return NAMED[s.replace(/[ _-]/g, '')] ?? 0;
@@ -223,7 +225,7 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
       if (b.type === BType.Castle || b.flags & BFlag.Monument && (b.f.sub === 'religious' || famous.count(b.x, b.z, Math.sqrt(b.area)) > 0)) b.flags |= BFlag.Historic;
     }
     b.color = colour(p.facade_color) || (up ? up.color : 0); if (!b.color && p.facade_material) b.color = FACADE_MAT[String(p.facade_material)] ?? 0; if (b.color) b.flags |= BFlag.ColorKnown;
-    b.roofColor = colour(p.roof_color) || ROOF_MAT[String(p.roof_material ?? '')] || (up ? up.roofColor : 0) || (b.part ? b.color : 0); // untagged roofs of parts are of the same stuff as the walls
+    b.roofColor = tiled(colour(p.roof_color)) || ROOF_MAT[String(p.roof_material ?? '')] || (up ? up.roofColor : 0) || (b.part ? b.color : 0); // untagged roofs of parts are of the same stuff as the walls
   }
 
   // ---- heights: what the data says
@@ -443,24 +445,26 @@ function facades(live: B[], ctx: BlockContext, masks: Masks, retail: PointGrid) 
     const b = live[bi]; if (b.ghost) { b.edge = b.rings.map((r) => new Array<number>(r.length / 2).fill(0)); continue; }
     const wallTop = b.top - b.roofH; let best = 0, bestRing = 0, bestEdge = -1, hasShop = false;
     for (let ri = 0; ri < b.rings.length; ri++) {
-      const r = b.rings[ri], out: number[] = [], fl: number[] = [];
+      const r = b.rings[ri], out: number[] = [], fl: number[] = [], back: number[] = [];
       for (let v = 0; v < r.length; v += 2) {
-        const w = (v + 2) % r.length, ax = r[v], az = r[v + 1], dx = r[w] - ax, dz = r[w + 1] - az, l = Math.hypot(dx, dz); if (l < 1e-6) continue; const ux = dx / l, uz = dz / l, nx = uz, nz = -ux; cut.length = 0;
+        const w = (v + 2) % r.length, ax = r[v], az = r[v + 1], dx = r[w] - ax, dz = r[w + 1] - az, l = Math.hypot(dx, dz); if (l < 1e-6) continue; const ux = dx / l, uz = dz / l, nx = uz, nz = -ux; cut.length = 0; let twin = 0;
         for (const e of grid.query(Math.min(ax, r[w]) - NEAR, Math.min(az, r[w + 1]) - NEAR, Math.max(ax, r[w]) + NEAR, Math.max(az, r[w + 1]) + NEAR)) {
           if (who[e] === bi) continue; const o = live[who[e]], q = e * 4; let t0 = (seg[q] - ax) * ux + (seg[q + 1] - az) * uz, t1 = (seg[q + 2] - ax) * ux + (seg[q + 3] - az) * uz; if (Math.max(t0, t1) < 0.05 || Math.min(t0, t1) > l - 0.05) continue;
-          let d0 = (seg[q] - ax) * nx + (seg[q + 1] - az) * nz, d1 = (seg[q + 2] - ax) * nx + (seg[q + 3] - az) * nz; if (t0 > t1) { let t = t0; t0 = t1; t1 = t; t = d0; d0 = d1; d1 = t; } const s = t1 - t0; if (s < 0.3) continue;
+          let d0 = (seg[q] - ax) * nx + (seg[q + 1] - az) * nz, d1 = (seg[q + 2] - ax) * nx + (seg[q + 3] - az) * nz; const same = t0 < t1 /* a neighbour's wall runs the other way; the same way means the two volumes overlap and share a front */; if (!same) { let t = t0; t0 = t1; t1 = t; t = d0; d0 = d1; d1 = t; } const s = t1 - t0; if (s < 0.3) continue;
           const at = (t: number) => d0 + ((d1 - d0) * (t - t0)) / s; let a = Math.max(0, t0), c = Math.min(l, t1); const k = (d1 - d0) / s; if (Math.abs(k) > 0.35) continue;
           if (Math.abs(k) > 1e-6) { const p = t0 + (-NEAR - d0) / k, g = t0 + (NEAR - d0) / k; a = Math.max(a, Math.min(p, g)); c = Math.min(c, Math.max(p, g)); } else if (Math.abs(at(a)) > NEAR) continue; if (c - a < 0.35) continue;
           // a much lower neighbour does not blind the wall; stacked parts do not touch at all
           const oTop = o.top - o.roofH * 0.5, mine = wallTop - b.min, both = Math.min(oTop, wallTop) - Math.max(o.min, b.min); if (both < mine * (b.part && o.part && b.id === o.id ? 0.75 : 0.45)) continue;
+          if (same) { const oWall = o.top - o.roofH; if (wallTop > oWall + 0.05 || (wallTop > oWall - 0.05 && (b.area > o.area || (b.area === o.area && bi < who[e])))) continue; twin = Math.max(twin, c - a); } // one of them keeps the facade, the other steps back behind it
           cut.push(a, c);
         }
         // merge the touching stretches, then split the wall where it changes from blind to open
         const iv: number[] = []; if (cut.length) { const p: [number, number][] = []; for (let i = 0; i < cut.length; i += 2) p.push([cut[i], cut[i + 1]]); p.sort((q, g) => q[0] - g[0]); for (const [a, c] of p) { const m = iv.length; if (m && a <= iv[m - 1] + 0.9) iv[m - 1] = Math.max(iv[m - 1], c); else iv.push(a, c); } }
         if (iv.length && iv[0] < 1.1) iv[0] = 0; if (iv.length && iv[iv.length - 1] > l - 1.1) iv[iv.length - 1] = l;
         let pos = 0; const emit = (a: number, c: number, party: boolean) => { if (c - a < 0.02) return; out.push(ax + ux * a, az + uz * a); fl.push(party ? Edge.Party : open(ax + ux * a, az + uz * a, ux, uz, nx, nz, c - a, out.length / 2 - 1, ri)); };
-        for (let i = 0; i < iv.length; i += 2) { if (iv[i + 1] - iv[i] < 1.1 && l > 2) continue; emit(pos, iv[i], false); emit(iv[i], iv[i + 1], true); pos = iv[i + 1]; } emit(pos, l, false);
+        for (let i = 0; i < iv.length; i += 2) { if (iv[i + 1] - iv[i] < 1.1 && l > 2) continue; emit(pos, iv[i], false); emit(iv[i], iv[i + 1], true); pos = iv[i + 1]; } emit(pos, l, false); if (twin > l * 0.6) back.push(out.length / 2 - 1);
       }
+      for (const k of back) { const j = (k + 1) % fl.length, dx = out[j * 2] - out[k * 2], dz = out[j * 2 + 1] - out[k * 2 + 1], l = Math.hypot(dx, dz) || 1; for (const q of [k, j]) { out[q * 2] -= (dz / l) * 0.07; out[q * 2 + 1] += (dx / l) * 0.07; } }
       b.rings[ri] = out; b.edge[ri] = fl;
     }
     if (!b.part && b.roof !== Roof.Flat) rowRoof(b, country);

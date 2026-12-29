@@ -14,8 +14,8 @@ export interface Details { ground: MeshData | null; solid: MeshData | null; deca
 export const RAIL_TOP = 0.15;
 const GAUGE = 1.435;
 
-export function buildDetails(b: DetailInput, look: GroundLook): Details {
-  const S = new BlockSurface(b), G = new Mesh(), K = new Solid(), D = new Mesh();
+export function buildDetails(b: DetailInput, look: GroundLook, S = new BlockSurface(b)): Details {
+  const G = new Mesh(), K = new Solid(), D = new Mesh();
   for (const r of b.rails) if (r.kind !== 'subway' || !r.bridge || r.pts.length > 5) track(r, S, G, K);
   if (b.walk) for (let e = 0; e < b.walk.kind.length; e++) if (b.walk.kind[e] === Walk.Steps) stairs(b.walk.v.subarray(b.walk.geo[e] * 3, b.walk.geo[e + 1] * 3), S, G, K);
   if (b.drive) wear(b.drive, S, D, look);
@@ -23,13 +23,13 @@ export function buildDetails(b: DetailInput, look: GroundLook): Details {
 }
 
 function track(r: RailDef, S: BlockSurface, G: Mesh, K: Solid) {
-  const lat = S.lat, st = stations(r.pts, S.b.cx, S.b.cz, r.bridge ? 8 : 6); if (st.length < 2) return; const street = r.kind === 'tram', mono = r.kind === 'monorail';
+  const lat = S.lat, st = stations(r.pts, S.b.cx, S.b.cz, r.bridge ? 4 : 6); if (st.length < 2) return; const street = r.kind === 'tram', mono = r.kind === 'monorail';
   const at = (i: number) => { const q = st[i]; if (r.bridge || !S.inside(q.x, q.z, 1)) return q.y; const g = lat.y(q.x, q.z); return street || Math.abs(g - q.y) < 0.6 ? g : q.y; };
   const ys = st.map((_, i) => at(i)), P = (i: number, o: number, y: number): V3 => [st[i].x + st[i].lx * o, y, st[i].z + st[i].lz * o]; let prev: number[] | null = null;
   if (mono) { K.pen(Kd.Concrete, 0xc9c5bb); for (let i = 0; i + 1 < st.length; i++) K.beam(P(i, 0, ys[i] - 0.65), P(i + 1, 0, ys[i + 1] - 0.65), 0.85, 1.4, [0, 1, 0], i === 0 || i + 2 === st.length); return; }
   if (street) {
     // each rail: a flat strip with head and groove, following the paving across its own width
-    for (const side of [-1, 1]) { let q = -1; for (let i = 0; i < st.length; i++) { const c = side * GAUGE * 0.5, y = (o: number) => (r.bridge ? ys[i] : lat.y(st[i].x + st[i].lx * o, st[i].z + st[i].lz * o)) + 0.012, a = P(i, c - 0.085, y(c - 0.085)), e = P(i, c + 0.085, y(c + 0.085)), k = K.vert(...a, 0, 1, 0, Kd.Rail, 0, 0, 0, st[i].s, -side * 0.085); K.vert(...e, 0, 1, 0, Kd.Rail, 0, 0, 0, st[i].s, side * 0.085); if (q >= 0) K.quad(q, k, k + 1, q + 1); q = k; } }
+    for (const side of [-1, 1]) { let q = -1; for (let i = 0; i < st.length; i++) { const c = side * GAUGE * 0.5, y = (o: number) => (r.bridge ? ys[i] : lat.y(st[i].x + st[i].lx * o, st[i].z + st[i].lz * o)) + (r.bridge ? 0.03 : 0.012), a = P(i, c - 0.085, y(c - 0.085)), e = P(i, c + 0.085, y(c + 0.085)), k = K.vert(...a, 0, 1, 0, Kd.Rail, 0, 0, 0, st[i].s, -side * 0.085); K.vert(...e, 0, 1, 0, Kd.Rail, 0, 0, 0, st[i].s, side * 0.085); if (q >= 0) K.quad(q, k, k + 1, q + 1); q = k; } }
     return;
   }
   for (let i = 0; i < st.length; i++) {

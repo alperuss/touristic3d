@@ -32,8 +32,8 @@ const NORMAL = /* glsl */`{ vec3 n = bS.n; if( dot( bS.bump, bS.bump ) > 1e-6 ){
 
 export const shell = lit(extend(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
     key: 'bld-shell', cutaway: true, uniforms: looks as unknown as Record<string, THREE.IUniform>,
-    vertexPars: `attribute uvec4 aA; attribute uvec4 aB; attribute vec2 aUv; flat varying uvec4 vA; flat varying uvec4 vB; varying vec2 vP; varying vec3 vNw;`,
-    vertex: `vA = aA; vB = aB; vP = vec2( aUv.x / 50.0, aUv.y / 50.0 + 300.0 ); vNw = normal;`,
+    vertexPars: `attribute uvec4 aA; attribute uvec4 aB; attribute vec2 aUv; uniform vec4 uKit; flat varying uvec4 vA; flat varying uvec4 vB; varying vec2 vP; varying vec3 vNw;`,
+    vertex: `vA = aA; vB = aB; if( ( aB.w & 0x80000000u ) != 0u ){ vB.yzw = uvec3( 0u ); if( distance( vec2( aB.y & 0xffffu, aB.y >> 16 ) * 0.01 - 327.0 + modelMatrix[3].xz, uKit.xy ) <= uKit.z ) transformed = vec3( 0.0, -1000.0, 0.0 ); } vP = vec2( aUv.x / 50.0, aUv.y / 50.0 + 300.0 ); vNw = normal;`,
     fragmentPars: `flat varying uvec4 vA; flat varying uvec4 vB; varying vec2 vP; varying vec3 vNw;\n${PALETTES}\n${NOISE}\n${SURFACES}\n${OPENINGS}\n${FACADE}\nSurf bS;`,
     color: /* glsl */`{ vec2 fw = max( fwidth( vP ), vec2( 1e-4 ) ); vec3 N = normalize( vNw ); bS.sun = 1.0; bS.ao = 1.0; bS.env = 1.0; bS.emit = vec3( 0.0 ); bS.n = N;
       uint m = vA.x >> 24; if( m >= 16u ) roofSurface( m, vP, fw, srgb( vA.x ), float( vB.x >> 24 ) / 255.0, bS ); else if( abs( N.y ) > 0.9 ){ wallSurface( m, vP, fw, srgb( vA.x ), 0.3, -50.0, 0.0, vec2( 3.0 ), bS ); } else facade( bS, vP, fw, N );

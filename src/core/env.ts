@@ -111,12 +111,12 @@ interface Key { e: number; zen: RGB; hor: RGB; sun: RGB; sunI: number; amb: numb
 const hex = (h: number): RGB => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 /** Look keyed by sun elevation in degrees. */
 const KEYS: Key[] = [
-  { e: -14, zen: hex(0x0d1735), hor: hex(0x2f3f68), sun: hex(0x9fb6e6), sunI: 0.75, amb: 1.0, sky: hex(0x4a60a0), gnd: hex(0x4a3c30), night: 1, fog: 1.0, exposure: 1.4 },
-  { e: -5, zen: hex(0x16234d), hor: hex(0x7a5a72), sun: hex(0x9aa0d0), sunI: 0.55, amb: 0.95, sky: hex(0x5a6399), gnd: hex(0x3a2f2c), night: 0.85, fog: 1.1, exposure: 1.18 },
-  { e: 1, zen: hex(0x34508c), hor: hex(0xf0a070), sun: hex(0xff8a4a), sunI: 1.7, amb: 0.85, sky: hex(0x8a8fbe), gnd: hex(0x6a5244), night: 0.35, fog: 1.2, exposure: 1.06 },
-  { e: 9, zen: hex(0x3f6cae), hor: hex(0xf2cfa4), sun: hex(0xffbe7e), sunI: 3.0, amb: 1.0, sky: hex(0xa9bbdc), gnd: hex(0x8a7460), night: 0.04, fog: 1.1, exposure: 1.0 },
-  { e: 24, zen: hex(0x2f6fc0), hor: hex(0xcfe0ec), sun: hex(0xffe6c0), sunI: 3.5, amb: 1.08, sky: hex(0xb4cdec), gnd: hex(0x9c8b76), night: 0, fog: 0.9, exposure: 0.98 },
-  { e: 70, zen: hex(0x2464b8), hor: hex(0xc0d9ec), sun: hex(0xfff4e2), sunI: 3.7, amb: 1.1, sky: hex(0xb6d2f2), gnd: hex(0xa39684), night: 0, fog: 0.8, exposure: 0.96 },
+  { e: -14, zen: hex(0x0d1735), hor: hex(0x2f3f68), sun: hex(0xb4c0da), sunI: 0.8, amb: 1.3, sky: hex(0x6d7896), gnd: hex(0x7a5c3c), night: 1, fog: 1.0, exposure: 1.4 },
+  { e: -5, zen: hex(0x16234d), hor: hex(0x7a5a72), sun: hex(0xa9aecb), sunI: 0.6, amb: 1.15, sky: hex(0x747c9c), gnd: hex(0x66503e), night: 0.85, fog: 1.1, exposure: 1.18 },
+  { e: 1, zen: hex(0x34508c), hor: hex(0xf0a070), sun: hex(0xff8a4a), sunI: 1.7, amb: 0.85, sky: hex(0x9a9dbd), gnd: hex(0x745a48), night: 0.35, fog: 1.2, exposure: 1.06 },
+  { e: 9, zen: hex(0x3f6cae), hor: hex(0xf2cfa4), sun: hex(0xffbe7e), sunI: 3.0, amb: 1.0, sky: hex(0xb4c1d8), gnd: hex(0x92795f), night: 0.04, fog: 1.1, exposure: 1.0 },
+  { e: 24, zen: hex(0x2f6fc0), hor: hex(0xcfe0ec), sun: hex(0xffe6c0), sunI: 3.5, amb: 1.08, sky: hex(0xc2d2e6), gnd: hex(0xa39279), night: 0, fog: 0.9, exposure: 0.98 },
+  { e: 70, zen: hex(0x2464b8), hor: hex(0xc0d9ec), sun: hex(0xfff4e2), sunI: 3.7, amb: 1.1, sky: hex(0xc4d6ea), gnd: hex(0xaa9c88), night: 0, fog: 0.8, exposure: 0.96 },
 ];
 const mix3 = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 

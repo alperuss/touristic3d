@@ -15,7 +15,9 @@ NEVER = re.compile(r"^(entry|exit|entrance|main entrance)( only)?$|^street art$|
 JUNK = re.compile(r"\bparking\b|otopark|駐車場|停车场|停車場|toilet|wc\b|playground|dog park|hundewiese|spielplatz|minimarket|supermarket|headquarters|kindergarten|\bschool\b|okulu\b|schule\b|公民館|hospital\b|hastanesi|lisesi|\bclinic\b|dormitor|yurdu\b|police station|fire station|consulting|insurance|sigorta|\bbank\b", re.I)
 PALACE = re.compile(r"palace|palais|palast|palazzo|palacio|palácio|palau|saray|sarayı|дворец|палац|pałac|palác|palota|قصر|कोठी|महल|\bmahal\b|宫|宮殿|궁|παλάτι|ανάκτορ|schloss|residenz|keraton|istana", re.I)
 BRIDGE = re.compile(r"bridge|köprü|\bpont\b|ponte\b|puente|brück|\bmost\b|мост|міст|міс[тц]|جسر|قنطرة|پل|橋|桥|大橋|대교|교$|สะพาน|γέφυρα|γεφύρι|\bhíd|\bbro\b|bron\b|bru\b|broen|silta|\btilt|\bpod\b|podul|\bbrug|\bjembatan|\bcầu\b|पुल|সেতু|setu\b|viadu|viadotto|acued|aqued|ura\b|хид|ხიდი|կամուրջ|גשר|pasarela|footbridge|walkway|high line", re.I)
-TKEYS = ("tourism", "historic", "heritage", "building", "amenity", "man_made", "leisure", "place", "museum", "castle_type", "religion", "tower:type", "height", "office", "shop", "natural", "wikipedia", "wikimedia_commons", "fee", "iata", "railway", "station", "memorial", "attraction", "military", "landuse", "waterway", "highway", "ele", "bridge", "disused", "abandoned", "status", "tunnel", "government", "highspeed", "usage", "tomb", "website", "opening_hours", "boundary", "denomination", "aeroway", "artwork_type", "train", "subway", "usage")
+STATUE = re.compile(r"statue|monument|memorial|anıt|heykel|denkmal|estatua|statua|статуя|памятник|монумент|تمثال|نصب|銅像|記念碑|纪念碑|紀念碑|obelis[ck]|dikilitaş|\\bcolumn\\b|colonna\\b|sütun|triumph|arch of|\\barco d", re.I)
+WORSHIP = ((re.compile(r"mosqu|cami\\b|camii|camisi|mescid|masjid|мечет|مسجد|جامع|moschee|xhami|džamija|清真寺|모스크", re.I), "mosque"), (re.compile(r"[寺院]$|神社|大社|神宮|稲荷|天満宮|八幡|[宮宫廟庙祠]$|templ|shrine|\\bwat\\b|mandir|pagod|วัด|मंदिर|मन्दिर|stupa|gurdwara|synagog|sinagog|jinja|taisha|chùa|đền|vihar|gompa|monastery of buddh|[사궁]$", re.I), "temple"))
+TKEYS = ("tourism", "historic", "heritage", "building", "amenity", "man_made", "leisure", "place", "museum", "castle_type", "religion", "tower:type", "height", "office", "shop", "natural", "wikipedia", "wikimedia_commons", "fee", "iata", "railway", "station", "memorial", "attraction", "military", "landuse", "waterway", "highway", "ele", "bridge", "disused", "abandoned", "status", "tunnel", "government", "highspeed", "usage", "tomb", "website", "opening_hours", "boundary", "denomination", "aeroway", "artwork_type", "train", "subway", "alt_name", "loc_name", "short_name", "official_name")
 SEE = {"attraction", "museum", "gallery", "theme_park", "zoo", "aquarium"}
 REL = {"muslim": "mosque", "christian": "church", "jewish": "temple", "buddhist": "temple", "shinto": "temple", "hindu": "temple", "taoist": "temple", "sikh": "temple", "jain": "temple", "chinese_folk": "temple", "confucian": "temple"}
 BLD = {"mosque": "mosque", "church": "church", "cathedral": "church", "chapel": "church", "basilica": "church", "monastery": "church", "temple": "temple", "shrine": "temple", "synagogue": "temple", "pagoda": "temple", "palace": "palace", "castle": "castle", "museum": "museum", "stadium": "stadium", "theatre": "theatre", "tower": "tower", "lighthouse": "tower", "train_station": "station"}
@@ -38,11 +40,12 @@ def kind(typ, sub, cls, T, L, wd, name):
     if g("military") and not (see or hi): return None
     # what the mappers say it is
     c = None; x = 0
-    if hi in ("castle", "palace", "manor", "fort", "fortress", "citadel", "kremlin", "castle_wall"): c = "palace" if hi == "palace" or g("castle_type") in ("palace", "stately") or PALACE.search(name) and g("castle_type") not in ("defensive", "fortress") else "castle"
-    elif PALACE.search(name) and (see or hi) and am != "place_of_worship": c = "palace"
+    if re.search("taj mahal|ताज महल", name, re.I): c = "monument"
+    elif hi in ("castle", "palace", "manor", "fort", "fortress", "citadel", "kremlin", "castle_wall"): c = "palace" if hi == "palace" or g("castle_type") in ("palace", "stately") or PALACE.search(name) and g("castle_type") not in ("defensive", "fortress") else "castle"
+    elif PALACE.search(name) and (see or hi) and am != "place_of_worship" and hi not in ("tomb", "monument", "memorial", "mausoleum", "archaeological_site"): c = "palace"
     elif am in ("place_of_worship", "monastery") or bu in ("mosque", "church", "cathedral", "chapel", "basilica", "temple", "shrine", "synagogue", "monastery", "pagoda") or hi in ("church", "mosque", "monastery", "cathedral", "chapel", "wayside_shrine", "wayside_cross"):
         if hi in ("wayside_shrine", "wayside_cross") and not (wd or L > 1): return None
-        c = REL.get(g("religion")) or BLD.get(bu) or BLD.get(hi) or BLD.get(cls) or "church"; x = -4 if to == "museum" else -5 if not (see or hi or g("heritage")) and L < 8 else 0
+        c = REL.get(g("religion")) or BLD.get(bu) or BLD.get(hi) or BLD.get(cls) or next((v for r, v in WORSHIP if r.search(name)), "church"); x = -4 if to == "museum" else -5 if not (see or hi or g("heritage")) and L < 8 else 0
     elif to in ("museum", "gallery"): c = "museum" if hi not in RUIN else "ruins"
     elif to in ("zoo", "aquarium"): c = "zoo"
     elif to == "theme_park": c = "park"
@@ -58,7 +61,7 @@ def kind(typ, sub, cls, T, L, wd, name):
     elif to == "viewpoint": c = "viewpoint"
     elif to == "artwork":
         if not (wd or L >= 2): return None
-        c = "monument"; x = -10 if not hi else 0
+        c = "monument"; x = -14
     elif am == "fountain": c = "monument"
     if c is None:
         see2 = see or hi or g("heritage")
@@ -70,7 +73,7 @@ def kind(typ, sub, cls, T, L, wd, name):
             elif cls in ("theme_park", "water_park"): c = "park"
             elif cls == "zoo": c = "zoo"
             elif cls == "stadium": c = "stadium"
-            elif cls == "religious": c = "church"; x = -6
+            elif cls == "religious": c = next((v for r, v in WORSHIP if r.search(name)), "church"); x = -6
             elif cls == "castle": c = "castle"
             elif cls == "pedestrian": c = "square"
             elif sub == "protected": c = "nature"; x = -6 if cls == "national_park" else -10
@@ -101,12 +104,15 @@ def kind(typ, sub, cls, T, L, wd, name):
             elif cls in ("lake", "lagoon", "reservoir"): c = "nature" if see or wd and L >= 12 else None; x = -12
             elif see: c = "nature"
         elif typ == "building":
-            c = BLD.get(cls) if cls != "train_station" else "station" if see2 else None
-            if c == "station": c = "building"
-            if c is None: c = "building" if see2 or wd and L >= 3 else None; x = -10 if not see2 else 0
+            c = BLD.get(cls) if cls != "train_station" else None
+            if c is None: c = "building" if see2 or wd and L >= 3 else None; x = (-10 if not see2 else 0) - (14 if cls == "train_station" else 0)
             if c and (am in ("university", "townhall", "courthouse", "library", "public_building", "conference_centre") or bu in ("university", "government", "office", "commercial", "public", "school", "hospital", "apartments", "residential", "house", "retail", "hotel", "industrial") or g("office") or am == "townhall"): x -= 5 if see2 else 8
+        elif typ == "segment":
+            if not (see2 or wd and L >= 3 or L >= 9 and cls in ("pedestrian", "living_street")): return None
+            c = "street"; x = (0 if cls in ("pedestrian", "living_street", "footway") else -14) - (0 if see2 or wd else 10)
         elif typ == "outline": c = "nature" if g("natural") or g("boundary") in ("protected_area", "national_park") else "pier" if hi == "ship" else "bridge" if ma == "bridge" or g("bridge") else "tower" if hi == "tower" else "other" if see2 else None; x = 0 if see else -4
     if c is None: return None
+    if c in ("building", "other") and STATUE.search(name): c = "monument"
     if JUNK.search(name) and not see: return None
     return c, x
 
@@ -116,7 +122,7 @@ def raw_rows(raw, typ, tag_of, batch=60000):
     f = pq.ParquetFile(f"{raw}/{typ}.parquet"); cols = set(f.schema_arrow.names)
     for b in f.iter_batches(batch, columns=[c for c in ("names", "subtype", "class", "wikidata", "bbox", "source_tags", "height", "sources") if c in cols]):
         L = np.diff(np.asarray(pc.struct_field(b["names"], "common").offsets)); sub, cls = b["subtype"].to_pylist(), b["class"].to_pylist(); wd = b["wikidata"].to_pylist() if "wikidata" in cols else [None] * len(L)
-        if typ == "building": tags = [tag_of(s) for s in b["sources"].to_pylist()]
+        if "sources" in cols: tags = [tag_of(s) for s in b["sources"].to_pylist()]
         else: tags = [{k: v for k, v in t or [] if k in TKEYS} for t in b["source_tags"].to_pylist()]
         prim = pc.struct_field(b["names"], "primary").to_pylist(); h = b["height"].to_pylist() if "height" in cols else [None] * len(L); keep = []
         for i in range(len(L)):
@@ -132,16 +138,24 @@ def raw_rows(raw, typ, tag_of, batch=60000):
 
 def outline_rows(raw):
     """the same from fetch_outlines.py: OSM areas that Overture leaves out"""
-    if not os.path.exists(f"{raw}/outlines.txt.gz"): print("missing outlines.txt.gz"); return
-    for l in gzip.open(f"{raw}/outlines.txt.gz", "rt", encoding="utf8", errors="replace"):
+    for l in (l for f in ("outlines", "points") if os.path.exists(f"{raw}/{f}.txt.gz") for l in gzip.open(f"{raw}/{f}.txt.gz", "rt", encoding="utf8", errors="replace")):
         i, lon, lat, size, *t = l.rstrip("\n").split("\t"); A = {k: v for k, _, v in (x.partition("=") for x in t)}; T = {k: v for k, v in A.items() if k in TKEYS}
         com = {k[5:]: v for k, v in A.items() if re.fullmatch(r"name:[a-z]{2,3}(-[A-Z][a-z]{3})?", k)}; w = A.get("wikidata", "").split(";")[0].strip(); w = w if re.fullmatch(r"Q\d{1,10}", w) else None
-        if not A.get("name") or A.get("type") == "route" or "building" in T and T["building"] == "no" and False: continue
+        if not A.get("name") or A.get("type") == "route": continue
         k = kind("outline", None, None, T, len(com), w, A["name"])
         if k: h = float(size) / 111320 / 2; lo, la = float(lon), float(lat); c = max(0.05, math.cos(math.radians(la))); yield A["name"], com, len(com), k, w, T, {"xmin": lo - h / c, "xmax": lo + h / c, "ymin": la - h, "ymax": la + h}, None, None
 
 
 OPEN = {"plaza", "stadium", "zoo", "theme_park", "national_park", "natural_monument", "castle", "railway_station", "subway_station", "ferry_terminal", "bus_station", "international_airport", "airport", "beach", "volcano", "waterfall", "viewpoint", "lighthouse", "museum", "palace", "cathedral", "monastery", "basilica", "water_park", "clock_tower", "minaret", "observation"}
+
+
+def aliases(T, name, names):
+    """other names people search for: Big Ben for the Elizabeth Tower. The title of the Wikipedia article is part of the OSM tag."""
+    w = T.get("wikipedia", ""); w = w.split(":", 1)[1] if re.match(r"[a-z-]{2,12}:", w) else ""; have = {name, *names.values()}; out = []
+    for v in [re.sub(r"\s*\(.*\)$|#.*", "", w).replace("_", " ")] + [x for k in ("alt_name", "loc_name", "short_name", "official_name") for x in T.get(k, "").split(";")[:2]]:
+        v = re.sub(r"\s+", " ", v).strip()
+        if 2 < len(v) < 60 and v not in have: have.add(v); out.append(v)
+    return out[:4]
 
 
 def score(L, noise, T, wd, extra, size, cat, cls):

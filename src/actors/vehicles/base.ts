@@ -114,7 +114,8 @@ export interface LampState { night: number; braking: boolean; indicator: -1 | 0 
 export class VehicleMaterials {
   readonly lamp = new Float32Array(16); readonly cabin = new THREE.Color(0, 0, 0); readonly accent: THREE.Color;
   readonly solid: THREE.MeshStandardMaterial; readonly glass: THREE.MeshStandardMaterial; readonly people: THREE.MeshStandardMaterial; readonly beam: THREE.MeshBasicMaterial;
-  readonly lamps: LampState = { night: 0, braking: false, indicator: 0, doors: 0, stop: false, cabin: 1 };
+  /** night stays NaN until setState names one: the lamps then follow the sky */
+  readonly lamps: LampState = { night: NaN, braking: false, indicator: 0, doors: 0, stop: false, cabin: 1 };
   /** sweep: [z at y=0, dz/dy, ribbon width]: behind that slanted line Pat.Livery surfaces turn to `rear`, the ribbon is `accent` */
   constructor(o: { accent?: number; rear?: number; sweep?: V3 } = {}) {
     this.accent = new THREE.Color(o.accent ?? 0x1f9e9a); const sw = o.sweep;
@@ -126,7 +127,7 @@ export class VehicleMaterials {
   }
   /** call every frame with the running time (indicators blink) */
   updateLamps(time: number) {
-    const s = this.lamps, n = s.night, L = this.lamp, blink = time % 0.8 < 0.44 ? 1 : 0;
+    const s = this.lamps, n = Number.isNaN(s.night) ? G.gEnv[1] : s.night, L = this.lamp, blink = time % 0.8 < 0.44 ? 1 : 0;
     L[Lamp.Head] = lerp(0.02, 5.5, n); L[Lamp.Drl] = lerp(1.1, 2.4, n); L[Lamp.Tail] = lerp(0.12, 0.95, n) + (s.braking ? 1.1 : 0); L[Lamp.Brake] = s.braking ? 2.4 : 0.06; // stronger reds would bleach in the tone curve
     L[Lamp.IndL] = s.indicator === -1 ? blink * 1.9 : 0.03; L[Lamp.IndR] = s.indicator === 1 ? blink * 1.9 : 0.03;
     L[Lamp.Cabin] = lerp(0.55, 1.7, n) * s.cabin; L[Lamp.Screen] = 1; L[Lamp.Door] = s.doors > 0.01 ? 2.2 : 0.05; L[Lamp.Reverse] = 0; L[Lamp.Marker] = lerp(0.03, 1.1, n); L[Lamp.Stop] = s.stop ? 3 : 0.1; L[Lamp.Sign] = lerp(0.25, 1.5, n); L[Lamp.Window] = 25 * n;
@@ -402,9 +403,9 @@ export const figureColors = (o: { skin: number; top: number; bottom: number; hai
  * Draws a 1.74 m person facing -Z. Origin: the floor below the hips for standing, and the floor point under the
  * seated hips for sitting (seat height `seat`, default 0.46). For 'drive' `hands` are the wheel grips.
  */
-export function figure(g: Geo, pose: FigurePose, o: { colors?: FigureColors; seat?: number; hands?: [V3, V3]; feet?: [V3, V3]; lean?: number; lod?: number; inside?: boolean; helmet?: Surf; only?: 'legs' | 'body' } = {}) {
+export function figure(g: Geo, pose: FigurePose, o: { colors?: FigureColors; seat?: number; hands?: [V3, V3]; feet?: [V3, V3]; lean?: number; lod?: number; /** seen from close by, e.g. the driver of a taxi */ fine?: boolean; inside?: boolean; helmet?: Surf; only?: 'legs' | 'body' } = {}) {
   const base = o.colors ?? PALC, occ = o.inside === false ? 1 : 0.5, w = (s: Surf): Surf => o.inside === false ? s : inside(s, occ), C = { skin: w(base.skin), top: w(base.top), bottom: w(base.bottom), hair: w(base.hair), shoes: w(base.shoes) };
-  const n = o.lod === 2 ? 3 : o.lod ? 5 : 8, far = o.lod === 2, sit = pose !== 'stand' && pose !== 'hold', seat = o.seat ?? 0.46, hip = sit ? seat + 0.09 : 0.93, lean = o.lean ?? (pose === 'sitPhone' ? 0.06 : pose === 'drive' ? -0.12 : sit ? -0.1 : 0.0);
+  const n = o.lod === 2 ? 3 : o.lod ? 5 : o.fine ? 14 : 8, hr = o.fine ? 10 : 5, far = o.lod === 2, sit = pose !== 'stand' && pose !== 'hold', seat = o.seat ?? 0.46, hip = sit ? seat + 0.09 : 0.93, lean = o.lean ?? (pose === 'sitPhone' ? 0.06 : pose === 'drive' ? -0.12 : sit ? -0.1 : 0.0);
   // torso: stacked ellipses along a leaning axis; z grows backwards
   const T = (h: number): V3 => [0, hip + h * Math.cos(lean), -h * Math.sin(lean)];
   const rings: [number, number, number][] = [[-0.09, 0.02, 0.02], [-0.07, 0.15, 0.11], [0.0, 0.178, 0.125], [0.1, 0.165, 0.115], [0.2, 0.155, 0.105], [0.33, 0.178, 0.115], [0.42, 0.185, 0.108], [0.475, 0.15, 0.085], [0.505, 0.075, 0.06], [0.525, 0.05, 0.05]];
@@ -414,8 +415,8 @@ export function figure(g: Geo, pose: FigurePose, o: { colors?: FigureColors; sea
   const neck = T(0.5), hd = T(0.672); const headTilt = pose === 'sitPhone' ? 0.32 : 0; g.tube([neck, [hd[0], hd[1] - 0.05, hd[2]]], 0.052, n, C.skin);
   g.at(hd[0], hd[1], hd[2], () => {
     if (far) return g.ball([0, 0.01, 0], [0.095, 0.13, 0.11], 5, o.helmet ?? C.hair, { rows: 3 });
-    g.ball([0, -0.005, -0.012], [0.076, 0.112, 0.092], n + 2, C.skin, { rows: o.lod ? 5 : 7 }); if (!o.lod) { g.ball([0, -0.014, -0.104], [0.012, 0.02, 0.014], 5, C.skin, { rows: 4 }); for (const s of [-1, 1]) g.ball([s * 0.077, -0.01, 0.0], [0.012, 0.026, 0.016], 5, C.skin, { rows: 4 }); }
-    if (o.helmet) g.ball([0, 0.03, 0.005], [0.115, 0.115, 0.135], n + 2, o.helmet, { v0: 0.42, rows: 5 }); else g.ball([0, 0.022, 0.008], [0.086, 0.106, 0.099], n + 2, C.hair, { v0: 0.4, rows: 5 }), g.ball([0, -0.012, 0.038], [0.081, 0.088, 0.068], n + 2, C.hair, { rows: 5 });
+    g.ball([0, -0.005, -0.012], [0.076, 0.112, 0.092], n + 2, C.skin, { rows: o.lod ? 5 : o.fine ? 11 : 7 }); if (!o.lod) { g.ball([0, -0.014, -0.104], [0.012, 0.02, 0.014], 5, C.skin, { rows: 4 }); for (const s of [-1, 1]) o.fine ? g.ball([s * 0.084, -0.016, -0.002], [0.014, 0.032, 0.02], 10, C.skin, { rows: 7 }) : g.ball([s * 0.077, -0.01, 0.0], [0.012, 0.026, 0.016], 5, C.skin, { rows: 4 }); }
+    if (o.helmet) g.ball([0, 0.03, 0.005], [0.115, 0.115, 0.135], n + 2, o.helmet, { v0: 0.42, rows: 5 }); else g.ball([0, 0.022, 0.008], [0.086, 0.106, 0.099], n + 2, C.hair, { v0: 0.4, rows: hr }), g.ball([0, -0.012, 0.038], [0.081, 0.088, 0.068], n + 2, C.hair, { rows: hr });
   }, 0, -headTilt);
   const sh = T(0.435), arm = (s: number, elbow: V3, hand: V3) => { const S0: V3 = [s * 0.163, sh[1] - 0.022, sh[2]]; g.tube([S0, elbow, hand], [0.056, 0.042, 0.031], far ? 3 : n - 1, C.top, { round: !far }); if (!far) g.ball([hand[0], hand[1], hand[2]], [0.036, 0.042, 0.045], n - 1, C.skin, { rows: 4 }); };
   if (pose === 'stand') { arm(-1, [-0.245, 1.12, 0.03], [-0.25, 0.88, -0.05]); arm(1, [0.245, 1.12, 0.03], [0.25, 0.88, -0.05]); }

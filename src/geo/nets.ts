@@ -68,26 +68,28 @@ export class Nets {
   }
 
   /** rules of the road for a search on the drive net */
-  driveRules(who: 'car' | 'bus', max: number): SearchOptions {
+  /** `relax`: against one-way signs and through bus streets at a high price, for places the map locks in */
+  driveRules(who: 'car' | 'bus', max: number, relax = false): SearchOptions {
     const g = this.drive, near = this.left ? -1 : 1, slow = who === 'bus' ? [1, 1, 1, 1, 1.05, 1.3, 1.7] : null;
     return {
-      max, weight: (h) => { const e = h >> 1; if ((h & 1 && g.oneway[e]) || (who === 'car' && g.bus[e])) return Infinity; return slow ? slow[g.ekind[e]] * (g.bus[e] ? 0.85 : 1) * (g.half[e] < 2 ? 1.5 : 1) : 3.6 / Math.max(8, g.speed[e] * 0.72) * (g.ekind[e] === RoadClass.Service ? 1.6 : 1); },
+      max, weight: (h) => { const e = h >> 1, no = (h & 1 && g.oneway[e]) || (who === 'car' && g.bus[e]); if (no && !relax) return Infinity; const f = no ? 7 : 1; return slow ? slow[g.ekind[e]] * [1, 0.85, 1.8][g.bus[e]] * (g.half[e] < 2 ? 1.5 : 1) * f : f * 3.6 / Math.max(8, g.speed[e] * 0.72) * (g.ekind[e] === RoadClass.Service ? 1.6 : 1); },
       turn: (h, k, t) => { const u = who === 'bus' ? 1 : 0.12, a = Math.abs(t); if (k === (h ^ 1)) return g.degree(g.to[h]) === 1 ? 260 * u : 1200 * u; return a > 2.7 ? 900 * u : a > 1.9 ? 120 * u : a > 0.6 ? (t * near > 0 ? 14 : 24) * u : 0; },
     };
   }
   /** positions a vehicle can take near a point: both directions, the kerb side of the point preferred */
-  spots(x: number, z: number, max: number, who: 'car' | 'bus', wrongSide: number): Spot[] {
-    const g = this.drive, o: (Spot & { d: number })[] = [], rules = this.driveRules(who, 1), sg = this.left ? -1 : 1;
+  spots(x: number, z: number, max: number, who: 'car' | 'bus', wrongSide: number, most = 10, relax = false): Spot[] {
+    const g = this.drive, o: (Spot & { d: number })[] = [], rules = this.driveRules(who, 1, relax), sg = this.left ? -1 : 1;
     g.around(x, z, max, (e) => {
       const q = g.project(e, x, z); if (q.d > max || (who === 'car' && g.ekind[e] === RoadClass.Motorway)) return; const L = g.elen[e];
-      for (const h of [e * 2, e * 2 + 1]) { if (rules.weight(h) === Infinity) continue; const s = h & 1 ? L - q.s : q.s, a = g.heading(h, false), hd = localHeading(g, h, s) ?? a, lat = ((x - q.x) * Math.cos(hd) + (z - q.z) * Math.sin(hd)) * sg, side = lat < -1.2 ? (g.oneway[e] ? wrongSide * 0.6 : wrongSide) : lat < 1.2 && !g.oneway[e] ? wrongSide * 0.05 : 0; o.push({ h, s, d: q.d, cost: Math.max(0, q.d - g.half[e]) * 4 + side + (g.ekind[e] === RoadClass.Service && who === 'bus' ? 12 : 0) }); }
+      for (const h of [e * 2, e * 2 + 1]) { if (rules.weight(h) === Infinity) continue; const s = h & 1 ? L - q.s : q.s, a = g.heading(h, false), hd = localHeading(g, h, s) ?? a, lat = ((x - q.x) * Math.cos(hd) + (z - q.z) * Math.sin(hd)) * sg, side = lat < -1.2 ? (g.oneway[e] ? wrongSide * 0.6 : wrongSide) : lat < 1.2 && !g.oneway[e] ? wrongSide * 0.05 : 0; o.push({ h, s, d: q.d, cost: Math.max(0, q.d - g.half[e]) * 4 + Math.max(0, q.d - 30) * 5 + side + (g.ekind[e] === RoadClass.Service && who === 'bus' ? 12 : 0) + (g.bus[e] === 2 ? 25 : 0) }); }
     });
-    return o.sort((a, b) => a.cost - b.cost).slice(0, 10).map(({ h, s, cost }) => ({ h, s, cost }));
+    return o.sort((a, b) => a.cost - b.cost).slice(0, most).map(({ h, s, cost }) => ({ h, s, cost }));
   }
   /** taxi ride: from kerb to kerb, ready to drive on */
   routeDrive(from: ArrayLike<number>, to: ArrayLike<number>, o: { max?: number; reach?: number } = {}): DriveRoute | null {
-    const g = this.drive, r = o.reach ?? 180, near = (p: ArrayLike<number>) => { for (const d of [40, 90, r]) { const s = this.spots(p[0], p[2], d, 'car', 12); if (s.length) return s.map((q) => ({ ...q, cost: q.cost * 0.25 })); } return []; }, A = near(from), B = near(to); if (!A.length || !B.length) return null;
-    const f = search(g, A, B, this.driveRules('car', o.max ?? 7200)).filter((q) => q).sort((a, b) => a!.cost - b!.cost)[0]; if (!f) return null; const legs: Leg[] = legsOf(g, f.path, A[f.source].s, B[f.target].s), pts = lanePath(g, legs, { left: this.left, halfWidth: 0.93, offset: true, radius: 5.5 }); if (pts.length < 6) return null;
+    const g = this.drive, r = o.reach ?? 180, near = (p: ArrayLike<number>) => { for (const d of [40, 90, r]) { const s = this.spots(p[0], p[2], d, 'car', 12); if (s.length) return s.map((q) => ({ ...q, cost: q.cost * 0.25 })); } return []; }, best = (relax: boolean) => (A.length && B.length ? search(g, A, B, this.driveRules('car', o.max ?? 7200, relax)).filter((q) => q).sort((a, b) => a!.cost - b!.cost)[0] : undefined); let A = near(from), B = near(to), f = best(false);
+    // car parks behind a barrier, one-way pockets, pedestrian quarters: first look further around, then bend the rules
+    for (const relax of [false, true]) if (!f) { const wide = (p: ArrayLike<number>) => this.spots(p[0], p[2], r * 1.7, 'car', 12, 70, relax).map((q) => ({ ...q, cost: q.cost * 0.25 })); A = wide(from); B = wide(to); f = best(relax); } if (!f) return null; const legs: Leg[] = legsOf(g, f.path, A[f.source].s, B[f.target].s), pts = lanePath(g, legs, { left: this.left, halfWidth: 0.93, offset: true, radius: 5.5 }); if (pts.length < 6) return null;
     let length = 0; for (let i = 3; i < pts.length; i += 3) length += Math.hypot(pts[i] - pts[i - 3], pts[i + 1] - pts[i - 2], pts[i + 2] - pts[i - 1]); const names: string[] = []; for (const h of f.path) { const n = g.name(h >> 1); if (n && names[names.length - 1] !== n) names.push(n); }
     let time = 0; legs.forEach((l, i) => { const e = l.h >> 1; time += ((l.s1 - l.s0) * 3.6) / Math.max(8, g.speed[e] * 0.72); if (i && g.degree(g.from(l.h)) > 2) time += g.ekind[e] <= RoadClass.Tertiary ? 5 : 2; }); return { pts, length, time, kinds: f.path.map((h) => g.ekind[h >> 1]), names };
   }

@@ -25,7 +25,7 @@ export function lanePath(g: Graph, legs: Leg[], o: { left: boolean; halfWidth: n
       const x = p[k * 3], y = p[k * 3 + 1], z = p[k * 3 + 2], d = k < n - 1 ? D[k + 1] - D[k] : 0, ux = d > 1e-6 ? (p[k * 3 + 3] - x) / d : vx, uz = d > 1e-6 ? (p[k * 3 + 5] - z) / d : vz; let mx = k ? ux + vx : ux, mz = k ? uz + vz : uz; const m = Math.hypot(mx, mz) || 1; mx /= m; mz /= m; const c = Math.max(0.6, k && d > 1e-6 ? mx * ux + mz * uz : 1);
       put(x, y, z, mx, mz, 1 / c, D[k]); const c2 = Math.ceil(d / 5); for (let j = 1; j < c2; j++) { const t = j / c2; put(x + (p[k * 3 + 3] - x) * t, y + (p[k * 3 + 4] - y) * t, z + (p[k * 3 + 5] - z) * t, ux, uz, 1, D[k] + d * t); } vx = ux; vz = uz;
     }
-    parts.push(q); if (legs[i + 1]?.h === (l.h ^ 1)) parts.push(turnLoop(p, o.radius * 0.88, side));
+    parts.push(q); if (legs[i + 1]?.h === (l.h ^ 1)) parts.push(turnLoop(p, o.radius, side));
   });
   let line: number[] = []; for (const p of parts) line = line.length ? join(line, p) : p.slice(); if (line.length < 6) return line;
   return simplify3(round(resample(line, 1), o.radius, o.ground), 0.05, 15);
@@ -52,9 +52,11 @@ export function round(p: number[], radius: number, ground?: (x: number, z: numbe
   const n = p.length / 3; if (n < 5) return p; let x = Float64Array.from({ length: n }, (_, i) => p[i * 3]), z = Float64Array.from({ length: n }, (_, i) => p[i * 3 + 2]); const y = Float64Array.from({ length: n }, (_, i) => p[i * 3 + 1]);
   const pass = (a: Float64Array, sig: Float64Array) => { const o = a.slice(); for (let i = 1; i < n - 1; i++) { const s = sig[i]; if (s < 0.3) continue; const r = Math.min(Math.ceil(s * 2.5), i, n - 1 - i); let w = 1, v = a[i]; for (let k = 1; k <= r; k++) { const q = Math.exp((-k * k) / (2 * s * s)); w += 2 * q; v += q * (a[i - k] + a[i + k]); } o[i] = v / w; } return o; };
   const base = Math.min(radius * 0.42, 5); let sig = new Float64Array(n).fill(base); x = pass(x, sig); z = pass(z, sig);
-  for (let it = 0; it < 14; it++) {
-    const bad = new Float64Array(n); let any = false; for (let i = 3; i < n - 3; i++) { const ax = x[i] - x[i - 3], az = z[i] - z[i - 3], bx = x[i + 3] - x[i], bz = z[i + 3] - z[i], t = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)), l = (Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2; if (t > 1e-3 && l / t < radius) { bad[i] = 1; any = true; } } if (!any) break;
-    sig = new Float64Array(n); for (let i = 0; i < n; i++) if (bad[i]) for (let k = -9; k <= 9; k++) if (i + k >= 0 && i + k < n) sig[i + k] = Math.max(sig[i + k], 3 * (1 - Math.abs(k) / 11)); x = pass(x, sig); z = pass(z, sig);
+  for (let it = 0; it < 40; it++) { // the longer a kink resists, the wider the curve is drawn
+    const W = 9 + (it >> 2), S0 = 3 + it * 0.08;
+    const bad = new Float64Array(n), turn = new Float64Array(n + 1); let any = false; for (let i = 3; i < n - 3; i++) { const ax = x[i] - x[i - 3], az = z[i] - z[i - 3], bx = x[i + 3] - x[i], bz = z[i + 3] - z[i], T = Math.atan2(ax * bz - az * bx, ax * bx + az * bz), t = Math.abs(T), l = (Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2; turn[i] = T / 3; if (t > 1e-3 && l / t < radius) { bad[i] = 1; any = true; } } if (!any) break;
+    if (it > 7) { let q = 0; for (let i = 0; i < n + 14; i++) { if (i < n) q += turn[i]; if (i >= 28) q -= turn[i - 28]; if (Math.abs(q) > 2.5 && i >= 14) bad[i - 14] = 0; } } // smoothing a turning loop further would only shrink it
+    sig = new Float64Array(n); for (let i = 0; i < n; i++) if (bad[i]) for (let k = -W; k <= W; k++) if (i + k >= 0 && i + k < n) sig[i + k] = Math.max(sig[i + k], S0 * (1 - Math.abs(k) / (W + 2))); x = pass(x, sig); z = pass(z, sig);
   }
   const Y = ground ? y.map((v, i) => ground(x[i], z[i], v)) : y, ys = pass(pass(Y, new Float64Array(n).fill(3)), new Float64Array(n).fill(3)), o: number[] = []; for (let i = 0; i < n; i++) o.push(x[i], ys[i], z[i]); return o;
 }

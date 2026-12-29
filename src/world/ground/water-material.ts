@@ -21,10 +21,12 @@ vec3 waterColor( vec3 p, float d, float river, float beach, sampler2D noise ){
   // slopes at four scales, each drifting its own way
   vec2 s1 = texture2D( uWave, w / 3.7 + vec2( 0.071, 0.043 ) * t ).rg - 0.5, s2 = texture2D( uWave, vec2( w.y, -w.x ) / 9.3 + vec2( -0.031, 0.037 ) * t ).rg - 0.5; s2 = vec2( -s2.y, s2.x );
   vec2 s3 = texture2D( uWave, ( w * 0.8 + w.yx * vec2( 0.6, -0.6 ) ) / 31.0 + vec2( 0.017, -0.012 ) * t ).rg - 0.5; vec2 s4 = texture2D( uWave, w / 143.0 + vec2( -0.006, 0.008 ) * t ).rg - 0.5; vec2 s0 = texture2D( uWave, w.yx / 1.13 + vec2( 0.13, 0.09 ) * t ).rg - 0.5;
-  float gust = texture2D( noise, w / 420.0 + t * 0.0009 ).r, calm = mix( 1.0, 0.33, river ) * mix( 0.62, 1.25, smoothstep( 0.3, 0.7, gust ) ) * wind * mix( 0.55, 1.0, smoothstep( 0.0, 25.0, d ) );
-  vec2 sl = ( s0 * 0.16 + s1 * 0.27 + s2 * 0.3 + s3 * 0.24 * ( 1.0 - river * 0.7 ) + s4 * 0.12 * ( 1.0 - river ) ) * calm;
+  float g1 = texture2D( noise, w / 420.0 + t * 0.0009 ).r, g2 = texture2D( noise, ( w * 0.8 + w.yx * vec2( 0.6, -0.6 ) ) / vec2( 1900.0, 1300.0 ) - t * 0.0003 ).r, g3 = texture2D( noise, w.yx / vec2( 9100.0, 5700.0 ) ).r; float gust = mix( g1, g2 * 0.6 + g3 * 0.4, smoothstep( 300.0, 1800.0, dist ) ), calm = mix( 1.0, 0.33, river ) * mix( 0.62, 1.25, smoothstep( 0.3, 0.7, gust ) ) * wind * mix( 0.55, 1.0, smoothstep( 0.0, 25.0, d ) );
+  // every scale leaves before its repeat could be counted; from then on it lives on as roughness
+  #define WF( T ) ( 1.0 - smoothstep( T * 7.0, T * 26.0, dist ) )
+  vec2 sl = ( s0 * 0.16 * WF( 2.2 ) + s1 * 0.27 * WF( 5.0 ) + s2 * 0.3 * WF( 12.0 ) + s3 * 0.24 * ( 1.0 - river * 0.7 ) * WF( 31.0 ) + s4 * 0.12 * ( 1.0 - river ) * WF( 143.0 ) ) * calm;
   // what the mipmaps have averaged away comes back as roughness
-  float lost = smoothstep( 40.0, 1400.0, dist ), sg = mix( 0.045, 0.2, lost ) * calm + 0.01;
+  float lost = smoothstep( 40.0, 1400.0, dist ), sg = mix( 0.045, 0.2, lost ) * calm + 0.01 + 0.05 * lost * ( gust - 0.5 );
   vec3 N = normalize( vec3( -sl.x, 1.0, -sl.y ) ); float nv = max( dot( N, V ), 0.02 ); if ( nv < 0.05 ) N = normalize( N + V * 0.08 );
   float F = 0.02 + 0.98 * pow( 1.0 - nv, 5.0 * exp( -2.2 * sg ) ) / ( 1.0 + 14.0 * pow( sg, 1.5 ) );
   vec3 R = reflect( -V, N ); R.y = abs( R.y ) + sg * 0.35; R = normalize( R );
@@ -41,9 +43,9 @@ vec3 waterColor( vec3 p, float d, float river, float beach, sampler2D noise ){
   c += gSunCol * min( D * Fs * 0.35, 5.0 ) * mix( 1.0, 0.5, gEnv.y ) * smoothstep( 0.0, 0.06, gSunDir.y );
   // lamps on the shore: follow the mirrored ray up to lamp height and look for a light there
   if ( gEnv.y > 0.05 && uLights > 0.0 ) {
-    vec3 R2 = reflect( -V, normalize( vec3( -sl.x * 0.9, 1.0, -sl.y * 0.9 ) ) ); float up = max( abs( R2.y ), 0.004 ); vec2 h = R2.xz / up; vec3 lc = vec3( 0.0 );
+    vec3 R2 = reflect( -V, normalize( vec3( -sl.x * 0.9, 1.0, -sl.y * 0.9 ) ) ); float up = max( abs( R2.y ), 0.004 ); vec2 h = R2.xz / up * exp( clamp( dot( s0 * 0.5 + s1 + s2 * 0.8, normalize( V.xz + 1e-5 ) ) * 4.2 * ( 0.4 + calm ), -1.6, 1.6 ) ); vec3 lc = vec3( 0.0 ); // waves smear every lamp into a long broken streak towards the eye
     for ( int i = 0; i < 2; i++ ) { float y = i == 0 ? 6.0 : 15.0, run = length( h ) * y; float ok = smoothstep( d * 0.75, d * 1.05 + 1.0, run ) * ( 1.0 - smoothstep( d * 1.2 + 60.0, d * 1.6 + 150.0, run ) ) * step( d, 59.0 ); vec2 q2 = ( w + h * y ) / 17.0, id = floor( q2 ), o = fract( q2 ) - 0.5 - ( vec2( wh12( id ), wh12( id + 9.1 ) ) - 0.5 ) * 0.5; float r = length( o ) * 17.0; float on = step( 0.45, wh12( id + 4.7 ) ); vec3 tint = mix( vec3( 1.0, 0.62, 0.28 ), vec3( 1.0, 0.86, 0.66 ), wh12( id + 2.3 ) ); lc += tint * on * ok * exp( -r * r / ( 5.0 + run * 0.16 ) ) * ( i == 0 ? 1.0 : 0.45 ); }
-    c += lc * F * 3.2 * smoothstep( 0.05, 0.7, gEnv.y ) * uLights; c += vec3( 1.0, 0.66, 0.36 ) * 0.05 * F * gEnv.y * ( 1.0 - smoothstep( 10.0, 60.0, d ) );
+    c += lc * F * 2.3 * ( 1.0 - smoothstep( 180.0, 900.0, dist ) ) * smoothstep( 0.05, 0.7, gEnv.y ) * uLights; c += vec3( 1.0, 0.66, 0.36 ) * 0.05 * F * gEnv.y * ( 1.0 - smoothstep( 10.0, 60.0, d ) );
   }
   // foam: a thin lapping line at walls, slow rolling lines on beaches
   float fn = texture2D( noise, w / 4.3 + vec2( 0.02, -0.013 ) * t ).r, fg = texture2D( noise, w / 1.05 - vec2( 0.03, 0.02 ) * t ).g, lap = 0.5 + 0.5 * sin( t * 0.9 + texture2D( noise, w / 60.0 ).r * 14.0 );

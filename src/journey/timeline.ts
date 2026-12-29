@@ -7,7 +7,7 @@
  */
 import {
   MODE_VEHICLE, VEHICLES, Walk, mirrored,
-  type Anim, type JourneyFrame, type Leg, type Mode, type Phase, type RouteOption, type StationAnchors, type StationPose, type TransitData, type Vec3, type VehicleFrame, type VehicleKind, type VehicleSpec,
+  type Anim, type JourneyFrame, type Leg, type Mode, type Phase, type RouteOption, type StationAnchors, type StationPose, type TransitData, type TransitStop, type Vec3, type VehicleFrame, type VehicleKind, type VehicleSpec,
 } from '../contracts';
 import { Polyline3, angleDelta, clamp, hash2, headingOf, lerp, lerpAngle, smooth } from '../core/math';
 import { WALK_SPEED } from '../routing/walk';
@@ -25,7 +25,7 @@ const DOOR = 1.5; // seconds for a door leaf to travel
 const INSIDE = 0.95; // walking speed on board
 const dist3 = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-export interface TimelineOptions { transit: TransitData; driveLeft: boolean; anchors?: StationAnchors; /** what the traveller looks at after arriving */ target?: Vec3 }
+export interface TimelineOptions { transit: TransitData; driveLeft: boolean; anchors?: StationAnchors; /** heading in which the stairs of the station entrance at x, z go down */ stairs?(stop: TransitStop, x: number, z: number): number | null; /** what the traveller looks at after arriving */ target?: Vec3 }
 
 export class Timeline {
   readonly paths: Polyline3[] = []; readonly stations: StationPose[] = []; readonly events: JourneyEvent[] = []; readonly legs: Leg[]; readonly duration: number;
@@ -128,7 +128,7 @@ export class Timeline {
       const st = halls[0], show = (f: JourneyFrame) => { f.underground = true; f.station = st; };
       if (!changeIn) {
         // down the street stairs, cut to the hall
-        const h = this.head, a = this.pos.slice() as Vec3, b: Vec3 = [a[0] + Math.sin(h) * 4.2, a[1] - 2.6, a[2] - Math.cos(h) * 4.2]; this.events.push({ t: this.now + 4, type: 'fade', leg: li });
+        const a = this.pos.slice() as Vec3, h = this.o.stairs?.(from, a[0], a[2]) ?? this.head, b: Vec3 = [a[0] + Math.sin(h) * 4.2, a[1] - 2.6, a[2] - Math.cos(h) * 4.2]; this.events.push({ t: this.now + 4, type: 'fade', leg: li });
         this.go([a, b], li, 'descend', { speed: 0.85, pace: 1.3, extra: (f, u) => { f.fade = smooth((u - 0.7) / 0.3); } });
         this.pos = inHall(st, A.streetArrival); this.head = headTo(this.pos, inHall(st, A.gate));
         this.go([this.pos, inHall(st, A.gate)], li, 'descend', { extra: (f, u) => { show(f); f.fade = 1 - smooth(u * 4); } });
@@ -202,7 +202,7 @@ export class Timeline {
       this.go([this.pos, inHall(hall2, A.stairsTop)], li, 'ascend', { speed: 0.75, pace: 1.5, extra: (f, u) => { show2(f); if (change) f.fade = smooth((u - 0.8) * 5); } });
       if (!change) {
         this.go([this.pos, inHall(hall2, A.gateOut), inHall(hall2, A.gate), inHall(hall2, A.streetArrival)], li, 'ascend', { pace: 1.6, extra: (f, u) => { show2(f); f.fade = smooth((u - 0.85) / 0.15); } });
-        const np = next?.kind === 'walk' && next.path?.length ? next.path : null, a: Vec3 = np ? [np[0], np[1], np[2]] : [to!.x, to!.y + 16, to!.z], h = np && np.length >= 6 ? headingOf(np[3] - np[0], np[5] - np[2]) : this.head;
+        const np = next?.kind === 'walk' && next.path?.length ? next.path : null, a: Vec3 = np ? [np[0], np[1], np[2]] : [to!.x, to!.y + 16, to!.z], down = this.o.stairs?.(to!, a[0], a[2]), h = down != null ? down + Math.PI : np && np.length >= 6 ? headingOf(np[3] - np[0], np[5] - np[2]) : this.head;
         this.pos = [a[0] - Math.sin(h) * 4.2, a[1] - 2.6, a[2] + Math.cos(h) * 4.2]; this.head = h;
         this.go([this.pos, a], li, 'ascend', { speed: 0.8, pace: 1.3, extra: (f, u) => { f.fade = 1 - smooth(u * 3); } });
       }

@@ -102,7 +102,7 @@ export function buildGround(ctx: BlockContext, dbg?: GroundDebug): { cells: Map<
   const A = O.run(); lap('overlay');
   const label = labels(A); shave(A, label); const isl = merge(A, label, ctx); lap('regions');
   const D = dissolve(A, label, 2.2); lap('dissolve');
-  const kerb: number[][] = []; for (const a of D.arcs) if (isRoad(a.left) !== isRoad(a.right)) kerb.push(a.v.flatMap((v) => [S.x(A.x[v]), S.z(A.z[v])]));
+  const kerb: number[][] = []; for (const a of D.arcs) if (isRoad(a.left) !== isRoad(a.right)) { const p = new Array<number>(a.v.length * 2); a.v.forEach((v, i) => { p[i * 2] = S.x(A.x[v]); p[i * 2 + 1] = S.z(A.z[v]); }); kerb.push(p); }
   const paint = paintStreets(ctx, st, kerb); lap('paint');
   const cells = new Map<number, GroundCell>();
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) cells.set(tileKey(CELL_Z, ctx.bx * CELLS + i, ctx.by * CELLS + j), pack(A, D, j * CELLS + i, cell(i, j), S, ctx, isl));
@@ -189,13 +189,14 @@ function labels(A: Arrangement): Int32Array {
 
 /** Faces thinner than a hand's breadth that stick out of their area (where two outlines nearly coincide) take the material next to them; otherwise a pair of kerbs would run along nothing. */
 function shave(A: Arrangement, label: Int32Array) {
-  const { start, next, cyc, face, eu, ev, x, z } = A, one = new Int32Array(A.nF).fill(-1), len = new Float64Array(W.Pool + 1), MIN = 0.28 * UNIT; for (let c = 0; c < A.nC; c++) one[face[c]] = one[face[c]] === -1 ? c : -2;
-  for (let pass = 0; pass < 2; pass++) for (let f = 0; f < A.nF; f++) {
-    const l = label[f], c = one[f]; if (l < 0 || c < 0) continue; let s = 0, P = 0, n = 0, own = 0, best = -1, h = start[c];
-    do { const e = h >> 1, u = h & 1 ? ev[e] : eu[e], v = h & 1 ? eu[e] : ev[e]; s += x[u] * z[v] - x[v] * z[u]; P += hyp(x[v] - x[u], z[v] - z[u]); h = next[h]; } while (h !== start[c] && ++n < 400);
-    if (h !== start[c] || s >= MIN * P) continue; // width = 2 * area / perimeter
-    do { const e = h >> 1, g = label[face[cyc[h ^ 1]]], d = hyp(x[ev[e]] - x[eu[e]], z[ev[e]] - z[eu[e]]); if (g >= 0) len[g] += d; if (g < 0) own += d; h = next[h]; } while (h !== start[c]);
-    own += len[l]; for (let g = 0; g <= W.Pool; g++) { if (g !== l && len[g] > 0 && (best < 0 || len[g] > len[best])) best = g; } if (best >= 0 && own < P * 0.45) label[f] = best; len.fill(0);
+  const { start, next, cyc, face, eu, ev, x, z } = A, S = new Float64Array(A.nF), P = new Float64Array(A.nF), one = new Int32Array(A.nF).fill(-1), len = new Float64Array(W.Pool + 1), thin: number[] = [];
+  for (let c = 0; c < A.nC; c++) one[face[c]] = one[face[c]] === -1 ? c : -2;
+  for (let e = 0; e < A.nE; e++) { const u = eu[e], v = ev[e], s = x[u] * z[v] - x[v] * z[u], l = hyp(x[v] - x[u], z[v] - z[u]), r = face[cyc[2 * e]], q = face[cyc[2 * e + 1]]; S[r] += s; S[q] -= s; P[r] += l; P[q] += l; }
+  for (let f = 0; f < A.nF; f++) if (label[f] >= 0 && one[f] >= 0 && S[f] < 0.28 * UNIT * P[f]) thin.push(f); // width = 2 * area / perimeter
+  for (let pass = 0; pass < 2; pass++) for (const f of thin) {
+    const l = label[f], h0 = start[one[f]]; let own = 0, best = -1, h = h0;
+    do { const e = h >> 1, g = label[face[cyc[h ^ 1]]], d = hyp(x[ev[e]] - x[eu[e]], z[ev[e]] - z[eu[e]]); if (g < 0 || g === l) own += d; else len[g] += d; h = next[h]; } while (h !== h0);
+    if (own < P[f] * 0.45) { for (let g = 0; g <= W.Pool; g++) if (len[g] > 0 && (best < 0 || len[g] > len[best])) best = g; if (best >= 0) label[f] = best; } len.fill(0);
   }
 }
 

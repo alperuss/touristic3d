@@ -4,6 +4,7 @@
  *
  *   const boats = new Boats({ loops: [{ path, water: 'sea' }], moored: [{ x, z, heading, kind: 'fishing' }], country: 'GR', seed: 7 });
  *   scene.add(boats.object); boats.update(frame);           // frame = FrameInfo
+ *   boats.set(key, loops, moored); boats.drop(key);         // or in groups that come and go, e.g. per block
  *
  * Every kind is one instanced mesh per level of detail, all wakes are one draw call, all lights another.
  */
@@ -17,7 +18,7 @@ import { Geo, Pat, glowMaterial, instancedTint, lifeRing, marineMaterial, wakeGr
 export type BoatKind = 'shuttle' | 'fishing' | 'yacht' | 'sail' | 'tour' | 'cargo' | 'longboat' | 'lateen' | 'row';
 export type Water = 'sea' | 'wide' /* straits, bays: also cargo ships */ | 'river' | 'canal';
 /** closed route (first point = last point) on the water surface; count defaults to a density that suits the length */
-export interface BoatLoop { path: Polyline3; water: Water; count?: number; mix?: Partial<Record<BoatKind, number>>; speed?: number }
+export interface BoatLoop { path: Polyline3; water: Water; count?: number; mix?: Partial<Record<BoatKind, number>>; speed?: number; /** metres a boat may leave the path sideways; default by kind of water */ room?: number }
 export interface MooredBoat { x: number; z: number; y?: number; heading: number; kind?: BoatKind }
 
 // ---------------------------------------------------------------------------------------
@@ -145,8 +146,8 @@ export const BOATS: Record<BoatKind, Spec> = {
     } },
   row: { L: 4.6, B: 1.5, speed: 1.1, roll: 1.2, wake: 0.15, near: 70, tintA: [0x2f7d6e, 0xb8432f, 0x2a6a9e, 0xf0ece2], tintB: [0xffffff], lights: [[0, 0.9, 1.6, WARM, 0.4]],
     make(g, d) {
-      hull(g, { L: 4.6, B: 1.5, fb: 0.42, bow: 0.3, stern: 0.1, tail: 0.62, rake: 0.45, draft: 0.2, n: d ? 12 : 6, side: W.tintA, bottom: W.tarWood, stripe: W.white, deckY: 0.06, deck: W.wood }); g.paint(W.wood); for (const z of [-1.0, 0.25, 1.6]) g.box(0, 0.33, z, 1.25, 0.05, 0.28, 0.01);
-      person(g, 0, -0.1, 0.25, Math.PI, true, 2); person(g, 0, -0.1, 1.65, 0, true, 4); for (const s of [-1, 1]) { g.paint(W.wood); g.cyl([s * 0.15, 0.72, 0.75], [s * 2.1, 0.02, 0.35], 0.025, 0.025, d ? 6 : 3); g.push(s * 2.15, 0.0, 0.34, 0, 0, -s * 0.34).box(0, 0, 0, 0.5, 0.02, 0.15).pop(); }
+      hull(g, { L: 4.6, B: 1.5, fb: 0.48, bow: 0.3, stern: 0.1, tail: 0.62, rake: 0.45, draft: 0.2, n: d ? 12 : 6, side: W.tintA, bottom: W.tarWood, stripe: W.white, deckY: 0.15, deck: W.wood }); g.paint(W.wood); for (const z of [-1.0, 0.25, 1.6]) g.box(0, 0.4, z, 1.25, 0.05, 0.28, 0.01);
+      person(g, 0, -0.03, 0.25, Math.PI, true, 2); person(g, 0, -0.03, 1.65, 0, true, 4); for (const s of [-1, 1]) { g.paint(W.wood); g.cyl([s * 0.15, 0.72, 0.75], [s * 2.1, 0.02, 0.35], 0.025, 0.025, d ? 6 : 3); g.push(s * 2.15, 0.0, 0.34, 0, 0, -s * 0.34).box(0, 0, 0, 0.5, 0.02, 0.15).pop(); }
     } },
   cargo: { L: 128, B: 19, speed: 5, roll: 0.05, wake: 0.8, near: 700, tintA: [0x24435e, 0x6a2a26, 0x2f4a3c, 0x23272b], tintB: [0xffffff], lights: [[0, 22, -56, WHITE, 2.5], [0, 31, 50, WHITE, 2.5], [9.6, 22, 46, GREEN, 1.4], [-9.6, 22, 46, RED, 1.4], [4, 17, 56, WARM, 2], [-4, 17, 56, WARM, 2]],
     make(g, d) {
@@ -168,47 +169,75 @@ export function boatMix(water: Water, country = ''): Partial<Record<BoatKind, nu
 // ---------------------------------------------------------------------------------------
 const geos = new Map<string, THREE.BufferGeometry>();
 const geometry = (k: BoatKind, d: number) => { let g = geos.get(k + d); if (!g) { const b = new Geo(); BOATS[k].make(b, d); geos.set(k + d, g = b.build()); } return g; };
-interface Boat { kind: BoatKind; loop: number; s0: number; lane: number; v: number; ph: number; a: THREE.Color; b: THREE.Color; size: number; push: number; x: number; y: number; z: number; h: number; seen: number }
+interface Lane { path: Polyline3; v: number; room: number }
+interface Boat { kind: BoatKind; group: number; loop: Lane | null; s0: number; lane: number; v: number; ph: number; a: THREE.Color; b: THREE.Color; size: number; push: number; x: number; y: number; z: number; h: number; seen: number }
 interface Batch { near: THREE.InstancedMesh; far: THREE.InstancedMesh }
 
+const DEF = { sea: 3.6, wide: 4.2, river: 2.5, canal: 1.7 }, GAP = { sea: 130, wide: 170, river: 120, canal: 70 }, ROOM = { sea: 30, wide: 60, river: 6, canal: 1 }, NLIGHT = Math.max(...Object.values(BOATS).map((b) => b.lights.length));
+
 export class Boats implements WorldPart {
-  readonly object = new THREE.Group(); readonly boats: Boat[] = [];
-  private mat = marineMaterial(true); private wakeMat = wakeMaterial(true); private batches = new Map<BoatKind, Batch>(); private wakes: THREE.InstancedMesh; private glow: THREE.Points; private loops: BoatLoop[]; private speed: number[];
-  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private sc = new THREE.Vector3(1, 1, 1); private p = new THREE.Vector3(); private o: PathPoint = { x: 0, y: 0, z: 0, heading: 0, pitch: 0 };
-  /** keep-clear circle, usually the traveller's ferry: boats give way to it */
+  readonly object = new THREE.Group(); boats: Boat[] = []; readonly max: number;
+  private mat = marineMaterial(true); private wakeMat = wakeMaterial(true); private batches = new Map<BoatKind, Batch>(); private wakes: THREE.InstancedMesh; private glow: THREE.Points; private country: string; private seed: number;
+  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private sc = new THREE.Vector3(1, 1, 1); private p = new THREE.Vector3(); private o: PathPoint = { x: 0, y: 0, z: 0, heading: 0, pitch: 0 }; private t = 0;
+  /** keep-clear circle, usually the traveller's ferry: boats give way to it, boats at the quay make room */
   avoid: { x: number; z: number; r: number } | null = null;
 
-  constructor(o: { loops: BoatLoop[]; moored?: MooredBoat[]; country?: string; seed?: number; max?: number }) {
-    const r = rng((o.seed ?? 1) * 6151 + 17); this.loops = o.loops; this.object.name = 'boats'; let left = o.max ?? 60;
-    const DEF = { sea: 3.6, wide: 4.2, river: 2.5, canal: 1.7 }, GAP = { sea: 130, wide: 170, river: 120, canal: 70 };
-    this.speed = o.loops.map((l) => l.speed ?? DEF[l.water]);
-    const make = (kind: BoatKind, b: Partial<Boat>): Boat => { const S = BOATS[kind]; return { kind, loop: -1, s0: 0, lane: 0, v: 0, ph: r() * 100, a: new THREE.Color(S.tintA[Math.floor(r() * S.tintA.length)]), b: new THREE.Color(S.tintB[Math.floor(r() * S.tintB.length)]), size: kind === 'cargo' ? 1 : lerp(0.92, 1.1, r()), push: 0, x: 0, y: 0, z: 0, h: 0, seen: 0, ...b }; };
-    o.loops.forEach((l, i) => {
-      const n = Math.min(left, l.count ?? clamp(Math.round(l.path.length / GAP[l.water]), 1, 14)), mix = Object.entries(l.mix ?? boatMix(l.water, o.country)) as [BoatKind, number][], sum = mix.reduce((a, [, w]) => a + w, 0); left -= n; let cargo = 0;
-      for (let k = 0; k < n; k++) { let v = r() * sum, kind = mix[0][0]; for (const [q, w] of mix) if ((v -= w) <= 0) { kind = q; break; } if (kind === 'cargo' && (cargo++ || l.path.length < 900)) kind = 'sail' in Object.fromEntries(mix) ? 'sail' : mix[0][0]; const S = BOATS[kind]; this.boats.push(make(kind, { loop: i, s0: (k + 0.25 + r() * 0.5) / n * l.path.length, lane: (r() - 0.5) * (l.water === 'canal' ? 0.6 : l.water === 'river' ? 6 : 16), v: this.speed[i] * clamp(S.speed / 3.6, 0.6, 1.4) })); }
-    });
-    for (const w of o.moored ?? []) { if (left-- <= 0) break; const ks: BoatKind[] = ['fishing', 'yacht', 'sail', 'fishing', 'row']; this.boats.push(make(w.kind ?? ks[Math.floor(r() * ks.length)], { x: w.x, y: w.y ?? 0, z: w.z, h: w.heading })); }
-    const count = new Map<BoatKind, number>(); for (const b of this.boats) count.set(b.kind, (count.get(b.kind) ?? 0) + 1);
-    for (const [k, n] of count) { const mk = (d: number) => { const g = new THREE.BufferGeometry().copy(geometry(k, d)); g.setAttribute('iTintA', instancedTint(n)); g.setAttribute('iTintB', instancedTint(n)); const x = new THREE.InstancedMesh(g, this.mat, n); x.frustumCulled = false; x.castShadow = d > 0; x.receiveShadow = true; x.count = 0; this.object.add(x); return x; }; this.batches.set(k, { near: mk(1), far: mk(0) }); }
-    const n = Math.max(1, this.boats.length), wg = wakeGrid(); wg.setAttribute('iWake', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)); this.wakes = new THREE.InstancedMesh(wg, this.wakeMat, n); this.wakes.frustumCulled = false; this.wakes.renderOrder = 1; this.wakes.count = 0; this.object.add(this.wakes);
-    const gl = new THREE.BufferGeometry(), cap = this.boats.reduce((a, b) => a + BOATS[b.kind].lights.length, 0) || 1; for (const [k, s] of [['position', 3], ['color', 3], ['aSize', 1]] as const) gl.setAttribute(k, new THREE.BufferAttribute(new Float32Array(cap * s), s).setUsage(THREE.DynamicDrawUsage)); this.glow = new THREE.Points(gl, glowMaterial()); this.glow.frustumCulled = false; this.glow.renderOrder = 5; this.object.add(this.glow);
+  /** max = boats drawn at the same time, the nearest win */
+  constructor(o: { loops?: BoatLoop[]; moored?: MooredBoat[]; country?: string; seed?: number; max?: number } = {}) {
+    this.object.name = 'boats'; this.max = o.max ?? 60; this.country = o.country ?? ''; this.seed = o.seed ?? 1; const n = this.max;
+    const wg = wakeGrid(); wg.setAttribute('iWake', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)); this.wakes = new THREE.InstancedMesh(wg, this.wakeMat, n); this.wakes.frustumCulled = false; this.wakes.renderOrder = 1; this.wakes.count = 0; this.object.add(this.wakes);
+    const gl = new THREE.BufferGeometry(); for (const [k, s] of [['position', 3], ['color', 3], ['aSize', 1]] as const) gl.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * NLIGHT * s), s).setUsage(THREE.DynamicDrawUsage)); this.glow = new THREE.Points(gl, glowMaterial()); this.glow.frustumCulled = false; this.glow.renderOrder = 5; this.object.add(this.glow);
+    if (o.loops?.length || o.moored?.length) this.set(0, o.loops ?? [], o.moored);
   }
 
+  /**
+   * (Re)places a group of boats. keep: boats of the group that are still on one of the new loops sail on from where they are,
+   * for loops that grow while the map loads.
+   */
+  set(group: number, loops: BoatLoop[], moored: MooredBoat[] = [], keep = false) {
+    const r = rng((this.seed * 6151 + 17) ^ Math.imul(group | 0, 2654435761)), old = keep ? this.boats.filter((b) => b.group === group && b.loop) : []; this.drop(group);
+    const make = (kind: BoatKind, b: Partial<Boat>): Boat => { const S = BOATS[kind]; return { kind, group, loop: null, s0: 0, lane: 0, v: 0, ph: r() * 100, a: new THREE.Color(S.tintA[Math.floor(r() * S.tintA.length)]), b: new THREE.Color(S.tintB[Math.floor(r() * S.tintB.length)]), size: kind === 'cargo' ? 1 : lerp(0.92, 1.1, r()), push: 0, x: 0, y: 0, z: 0, h: 0, seen: 0, ...b }; };
+    const p = this.o, stay = new Map<BoatLoop, { b: Boat; at: number }[]>(); let left = this.max;
+    for (const b of old) { let best = 18, at = -1, on: BoatLoop | null = null; for (const l of loops) for (let s = 0; s < l.path.length; s += 5) { l.path.at(s, p); const d = Math.hypot(p.x - b.x, p.z - b.z); if (d < best && Math.cos(p.heading - b.h) > 0.5) { best = d; at = s; on = l; } } if (on) { for (let s = at - 2.5, e = at + 2.5; s <= e; s += 0.25) { on.path.at(s, p); const d = Math.hypot(p.x - b.x, p.z - b.z); if (d < best) { best = d; at = s; } } const q = stay.get(on); if (q) q.push({ b, at }); else stay.set(on, [{ b, at }]); } }
+    for (const l of loops) {
+      const len = l.path.length, L: Lane = { path: l.path, v: l.speed ?? DEF[l.water], room: l.room ?? ROOM[l.water] }, n = Math.min(Math.max(left, stay.get(l)?.length ?? 0), l.count ?? clamp(Math.round(len / GAP[l.water]), 1, 14)), mix = Object.entries(l.mix ?? boatMix(l.water, this.country)) as [BoatKind, number][], sum = mix.reduce((a, [, w]) => a + w, 0); if (!mix.length || n <= 0 || len < 20) continue; let cargo = 0, have = 0; const taken: number[] = [];
+      for (const { b, at } of stay.get(l) ?? []) { this.boats.push({ ...b, loop: L, s0: at - L.v * this.t - Math.sin(this.t * 0.021 + b.ph) * 14, lane: clamp(b.lane, -L.room, L.room) }); taken.push(at); have++; left--; }
+      for (let k = have; k < n; k++) {
+        let v = r() * sum, kind = mix[0][0]; for (const [q, w] of mix) if ((v -= w) <= 0) { kind = q; break; } if (kind === 'cargo' && (cargo++ || len < 900)) kind = mix.some((q) => q[0] === 'sail') ? 'sail' : mix[0][0]; const s0 = (k + 0.25 + r() * 0.5) / n * len, wide = Math.min(l.water === 'canal' ? 0.6 : l.water === 'river' ? 6 : 16, L.room); if (taken.some((q) => Math.abs(q - s0) < 60)) continue;
+        this.boats.push(make(kind, { loop: L, s0: s0 - L.v * this.t, lane: (r() - 0.5) * wide })); left--; }
+    }
+    for (const w of moored) { if (left-- <= 0) break; const ks: BoatKind[] = ['fishing', 'yacht', 'sail', 'fishing', 'row']; this.boats.push(make(w.kind ?? ks[Math.floor(r() * ks.length)], { x: w.x, y: w.y ?? 0, z: w.z, h: w.heading })); }
+    this.grow();
+  }
+  drop(group: number) { this.boats = this.boats.filter((b) => b.group !== group); }
+  /** instance buffers for every kind in use */
+  private grow() {
+    const count = new Map<BoatKind, number>(); for (const b of this.boats) count.set(b.kind, (count.get(b.kind) ?? 0) + 1);
+    for (const [k, c] of count) {
+      const old = this.batches.get(k), need = Math.min(c, this.max); if (old && old.near.instanceMatrix.count >= need) continue; const n = Math.min(this.max, Math.max(4, Math.ceil(need * 1.5))); if (old) this.free(old);
+      const mk = (d: number) => { const g = new THREE.BufferGeometry().copy(geometry(k, d)); g.setAttribute('iTintA', instancedTint(n)); g.setAttribute('iTintB', instancedTint(n)); const x = new THREE.InstancedMesh(g, this.mat, n); x.name = k; x.frustumCulled = false; x.castShadow = d > 0; x.receiveShadow = true; x.count = 0; this.object.add(x); return x; }; this.batches.set(k, { near: mk(1), far: mk(0) });
+    }
+  }
+  private free(b: Batch) { for (const x of [b.near, b.far]) { this.object.remove(x); x.geometry.dispose(); x.dispose(); } }
+
   update(f: Pick<FrameInfo, 'dt' | 'time' | 'camera'>) {
-    const t = f.time, cam = f.camera.position, used = new Map<BoatKind, [number, number]>(), night = G.gEnv[1] > 0.05, wind = G.gEnv[3]; let w = 0, l = 0; const wa = this.wakes.geometry.getAttribute('iWake') as THREE.InstancedBufferAttribute, gp = this.glow.geometry.attributes, c = new THREE.Color();
+    this.t = f.time; const t = f.time, cam = f.camera.position, used = new Map<BoatKind, [number, number]>(), night = G.gEnv[1] > 0.05, wind = G.gEnv[3]; let w = 0, l = 0; const wa = this.wakes.geometry.getAttribute('iWake') as THREE.InstancedBufferAttribute, gp = this.glow.geometry.attributes, c = new THREE.Color();
     for (const k of this.batches.keys()) used.set(k, [0, 0]);
-    for (const b of this.boats) {
+    const close = this.boats.filter((b) => b.seen < 900), list = this.boats.length > this.max ? [...this.boats].sort((a, b) => a.seen - b.seen) : this.boats; let drawn = 0;
+    for (const b of list) {
       const S = BOATS[b.kind], B = this.batches.get(b.kind)!, u = used.get(b.kind)!; let v = 0;
-      if (b.loop >= 0) {
-        const L = this.loops[b.loop].path, len = L.length, V = this.speed[b.loop], s = (((b.s0 + V * t + Math.sin(t * 0.021 + b.ph) * 14) % len) + len) % len; v = V + Math.cos(t * 0.021 + b.ph) * 0.29;
+      if (b.loop) {
+        const L = b.loop.path, len = L.length, V = b.loop.v, room = b.loop.room, s = (((b.s0 + V * t + Math.sin(t * 0.021 + b.ph) * 14) % len) + len) % len; v = V + Math.cos(t * 0.021 + b.ph) * 0.29;
         const span = Math.max(8, S.L * 0.9), at = (q: number) => L.at(((q % len) + len) % len, this.o), a = at(s - span / 2), ax = a.x, az = a.z, e = at(s + span / 2), dx = e.x - ax, dz = e.z - az, d = Math.hypot(dx, dz) || 1, m = at(s);
         b.h = Math.atan2(dx, -dz); b.y = m.y; let x = m.x - dz / d * b.lane, z = m.z + dx / d * b.lane;
-        // give way: slide sideways, never jump
-        let want = 0; if (this.avoid) { const px = x - this.avoid.x, pz = z - this.avoid.z, near = this.avoid.r + S.L * 0.5 + 25, dd = Math.hypot(px, pz); if (dd < near) want = (near - dd) * (px * -dz + pz * dx >= 0 ? 1 : -1); }
-        b.push += (want - b.push) * damp(0.5, f.dt); x += -dz / d * b.push; z += dx / d * b.push; b.x = x; b.z = z;
+        // give way: slide sideways as far as the water allows, never jump
+        let want = 0; const from = (qx: number, qz: number, near: number) => { const px = x - qx, pz = z - qz, dd = Math.hypot(px, pz); if (dd < near) want += (near - dd) * (px * -dz + pz * dx >= 0 ? 1 : -1); }; if (this.avoid) from(this.avoid.x, this.avoid.z, this.avoid.r + S.L * 0.5 + 25);
+        if (b.seen < 900) for (const c of close) if (c !== b) from(c.x, c.z, (S.L + BOATS[c.kind].L) * 0.5 + 6);
+        b.push += (clamp(want, -room - b.lane, room - b.lane) - b.push) * damp(0.5, f.dt); x += -dz / d * b.push; z += dx / d * b.push; b.x = x; b.z = z;
       }
-      const dist = Math.hypot(b.x - cam.x, b.z - cam.z), near = dist < S.near ? 0 : 1; b.seen = dist; if (dist > (b.kind === 'cargo' ? 9000 : 3500)) continue;
-      const R = S.roll * (0.5 + wind), tt = t + b.ph; this.e.set(R * Math.sin(tt * 0.9) * 0.018, -b.h, R * Math.sin(tt * 1.15 + 1) * 0.045 - (S.heel && b.loop >= 0 ? S.heel : 0)); this.q.setFromEuler(this.e); this.sc.setScalar(b.size); this.m.compose(this.p.set(b.x, b.y + R * Math.sin(tt * 1.3) * 0.05, b.z), this.q, this.sc);
+      const dist = Math.hypot(b.x - cam.x, b.z - cam.z), near = dist < S.near ? 0 : 1; b.seen = dist; if (dist > (b.kind === 'cargo' ? 9000 : 3500) || drawn >= this.max) continue;
+      if (!b.loop && this.avoid && Math.hypot(b.x - this.avoid.x, b.z - this.avoid.z) < this.avoid.r + S.L * 0.5) continue; drawn++;
+      const R = S.roll * (0.5 + wind), tt = t + b.ph; this.e.set(R * Math.sin(tt * 0.9) * 0.018, -b.h, R * Math.sin(tt * 1.15 + 1) * 0.045 - (S.heel && b.loop ? S.heel : 0)); this.q.setFromEuler(this.e); this.sc.setScalar(b.size); this.m.compose(this.p.set(b.x, b.y + R * Math.sin(tt * 1.3) * 0.05, b.z), this.q, this.sc);
       const im = near ? B.far : B.near, i = u[near]++; im.setMatrixAt(i, this.m); (im.geometry.getAttribute('iTintA') as THREE.InstancedBufferAttribute).setXYZ(i, b.a.r, b.a.g, b.a.b); (im.geometry.getAttribute('iTintB') as THREE.InstancedBufferAttribute).setXYZ(i, b.b.r, b.b.g, b.b.b);
       if (night) for (const q of S.lights) { this.p.set(q[0], q[1], q[2]).applyMatrix4(this.m); c.set(q[3]); gp.position.setXYZ(l, this.p.x, this.p.y, this.p.z); gp.color.setXYZ(l, c.r, c.g, c.b); gp.aSize.setX(l++, q[4]); }
       if (v > 0.8 && dist < 1500) { this.e.set(0, -b.h, 0); this.m.compose(this.p.set(b.x, b.y, b.z), this.q.setFromEuler(this.e), this.sc.set(1, 1, 1)); this.wakes.setMatrixAt(w, this.m); wa.setXYZW(w++, S.L * b.size * 0.97, S.B * b.size, S.wake * smooth(v / 3.2), 1e5); }
@@ -218,5 +247,5 @@ export class Boats implements WorldPart {
     this.glow.visible = night && l > 0; if (night) { this.glow.geometry.setDrawRange(0, l); for (const k of ['position', 'color', 'aSize']) gp[k].needsUpdate = true; }
   }
   /** shared model geometry stays cached; everything per instance is freed */
-  dispose() { this.object.removeFromParent(); this.mat.dispose(); this.wakeMat.dispose(); for (const { near, far } of this.batches.values()) for (const x of [near, far]) { x.geometry.dispose(); x.dispose(); } this.wakes.geometry.dispose(); this.wakes.dispose(); this.glow.geometry.dispose(); }
+  dispose() { this.object.removeFromParent(); this.mat.dispose(); this.wakeMat.dispose(); for (const b of this.batches.values()) this.free(b); this.batches.clear(); this.boats = []; this.wakes.geometry.dispose(); this.wakes.dispose(); this.glow.geometry.dispose(); }
 }

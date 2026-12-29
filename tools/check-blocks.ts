@@ -1,9 +1,9 @@
 /**
  * Builds complete blocks in Node and checks them: `npx tsx tools/check-blocks.ts [place ...] [--runs 2] [--around] [--detail] [--json]`.
- * A place is a name from PLACES or lon,lat,CC. `--around` adds the eastern neighbour of each block and compares both sides of the border.
+ * A place is a name from PLACES or lon,lat,CC. `--around` adds the eastern and the southern neighbour of each block and compares both sides of the border.
  * Fails (exit code 1) on exceptions, NaN, a broken ground partition, wrong sides of kerbs and shores or impossible bridges.
  */
-import { Mat, type BlockData, type BridgeDef, type CellData } from '../src/contracts';
+import { BLOCK_Z, Mat, type BlockData, type BridgeDef, type CellData } from '../src/contracts';
 import { buildBlockFrom, buildNets } from '../src/geo/block';
 import { loadContext, type BlockContext } from '../src/geo/context';
 import { Frame, makeArea } from '../src/geo/frame';
@@ -56,11 +56,11 @@ export function checkBridges(B: BridgeDef[], ctx: BlockContext): BridgeReport {
   }
   return R;
 }
-/** largest height difference of bridges that cross the common border of two blocks (a is west of b), and of streets in the drive nets */
-function seam(a: BlockData, A: BlockContext, b: BlockData): string {
-  const X = A.rect.x1, cut = (B: BridgeDef[]) => B.flatMap((d) => { const o: { z: number; y: number; k: string }[] = [], p = d.pts; for (let i = 3; i < p.length; i += 3) if (p[i - 3] <= X !== p[i] <= X || Math.abs(p[i] - X) < 0.05) { const t = p[i] === p[i - 3] ? 0 : (X - p[i - 3]) / (p[i] - p[i - 3]); if (t >= -0.01 && t <= 1.01) o.push({ z: p[i - 1] + (p[i + 2] - p[i - 1]) * t, y: p[i - 2] + (p[i + 1] - p[i - 2]) * t, k: d.kind }); } for (const e of [0, p.length - 3]) if (Math.abs(p[e] - X) < 0.6) o.push({ z: p[e + 2], y: p[e + 1], k: d.kind }); return o; });
-  const P = cut(a.bridges), Q = cut(b.bridges); let n = 0, dy = 0, alone = 0; for (const p of P) { let m = 9, y = 0; for (const q of Q) if (q.k === p.k && Math.abs(q.z - p.z) < m) { m = Math.abs(q.z - p.z); y = Math.abs(q.y - p.y); } if (m > 8) alone++; else { n++; dy = Math.max(dy, y); } }
-  return `${n} decks cross, max step ${dy.toFixed(2)} m, ${alone} without partner`;
+/** largest height difference of decks that cross the common border of two blocks: b is the eastern (axis 0) or southern (axis 2) neighbour of a */
+export function seam(a: BlockData, A: BlockContext, b: BlockData, axis: 0 | 2): string {
+  const X = axis ? A.rect.z1 : A.rect.x1, o = axis, q = 2 - axis, cut = (B: BridgeDef[]) => B.flatMap((d) => { const r: { z: number; y: number; k: string; n: string }[] = [], p = d.pts, n = `${d.name ?? ''} ${d.id.slice(0, 8)}`; for (let i = 3; i < p.length; i += 3) if (p[i - 3 + o] <= X !== p[i + o] <= X) { const t = (X - p[i - 3 + o]) / (p[i + o] - p[i - 3 + o]), at = p[i - 3 + q] + (p[i + q] - p[i - 3 + q]) * t; if (axis ? at > A.rect.x0 && at < A.rect.x1 : at > A.rect.z0 && at < A.rect.z1) r.push({ z: at, y: p[i - 2] + (p[i + 1] - p[i - 2]) * t, k: d.kind, n }); } return r; });
+  const P = cut(a.bridges), Q = cut(b.bridges), bad: string[] = []; let n = 0, dy = 0, alone = 0; for (const p of P) { let m = 9, y = 0, w = ''; for (const c of Q) if (c.k === p.k && Math.abs(c.z - p.z) < m) { m = Math.abs(c.z - p.z); y = c.y - p.y; w = c.n; } if (m > 8) alone++; else { n++; dy = Math.max(dy, Math.abs(y)); if (Math.abs(y) > 0.4) bad.push(`${p.k} ${p.n} ${p.y.toFixed(1)} / ${w} ${(p.y + y).toFixed(1)} at ${p.z.toFixed(0)}`); } }
+  return `${n} decks cross, max step ${dy.toFixed(2)} m, ${alone} without partner${bad.length ? `: ${bad.slice(0, 5).join('; ')}` : ''}`;
 }
 
 async function main() {
@@ -78,7 +78,7 @@ async function main() {
       if (worst > 0.003) fail(`cell area off by ${(worst * 100).toFixed(2)} %`); if (S.down) fail(`${S.down} triangles face down`); if (S.range) fail(`${S.range} indices out of range`); if (S.twice > S.samples * 0.0005) fail(`${S.twice} of ${S.samples} samples covered twice`); if (S.none > S.samples * 0.002) fail(`${S.none} of ${S.samples} samples uncovered`);
       if (S.curbBad > S.curb * 0.01) fail(`${S.curbBad} of ${S.curb} kerbs with the road on the wrong side`); if (S.shoreBad > S.shore * 0.01) fail(`${S.shoreBad} of ${S.shore} shore lines wrong`); if (br.steep.length) notes.push(`${name}: steep ${br.steep.slice(0, 6).join(', ')}`);
       rows.push({ place: name, load: Math.round(load), nets: Math.round(nets), block: Math.round(best), ground: Math.round(laps.decks + laps.ground), build: Math.round(laps.buildings), scen: Math.round(laps.scenery), 'area%': +(worst * 100).toFixed(4), twice: S.twice, none: S.none, tri: sum((c) => c.ground.index.length / 3), curb: S.curb, kBad: S.curbBad, shore: S.shore, sBad: S.shoreBad, marks: sum((c) => c.markKind.length), cross: sum((c) => c.crossings.length / 6), bridges: br.n, steep: br.steep.length, buried: br.buried, loose: br.loose, rails: data.rails.length, houses: sum((c) => c.buildings.n), trees: sum((c) => c.trees.length / 6), props: sum((c) => c.props.length / 6), walk: data.nets.walk.a.length, drive: data.nets.drive.a.length });
-      if (flag('--around')) { const c2 = await loadContext(src, area, key + 1), d2 = buildBlockFrom(c2); for (const w of warnings.splice(0)) fail(`east: ${w}`); const n2 = badNumbers(d2); if (n2.length) fail(`east not finite: ${n2.join(' ')}`); notes.push(`${name}: east border ${seam(data, ctx, d2)}`); }
+      if (flag('--around')) for (const [side, k2, axis] of [['east', key + 1, 0], ['south', key + (1 << BLOCK_Z), 2]] as const) { const c2 = await loadContext(src, area, k2), d2 = buildBlockFrom(c2); for (const w of warnings.splice(0)) fail(`${side}: ${w}`); const n2 = badNumbers(d2); if (n2.length) fail(`${side} not finite: ${n2.join(' ')}`); notes.push(`${name}: ${side} border ${seam(data, ctx, d2, axis)}`); }
     } catch (e) { fail(e instanceof Error ? `${e.message}\n${e.stack}` : String(e)); }
   }
   console.warn = warn; if (flag('--json')) console.log(JSON.stringify(rows)); else if (rows.length) { const K = Object.keys(rows[0]), W = K.map((k) => Math.max(k.length, ...rows.map((r) => String(r[k]).length))); for (const l of [K, ...rows.map((r) => K.map((k) => String(r[k])))]) console.log(l.map((v, i) => (i ? v.padStart(W[i]) : v.padEnd(W[i]))).join(' ')); }
