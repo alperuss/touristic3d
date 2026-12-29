@@ -176,7 +176,7 @@ export interface JourneyFrame {
   fade?: number;                       // 0..1 black, used for the cut between street and underground
 }
 /** Placement of an underground station hall: origin on the platform edge at floor level, local -Z faces the track. */
-export interface StationPose { stop: number; line: string; x: number; y: number; z: number; heading: number }
+export interface StationPose { stop: number; line: string; x: number; y: number; z: number; heading: number; leg: number; path: number /* Journey.paths index */; s: number /* metre of the platform centre on that path */ }
 /** Way through a station hall in its local space (metres). */
 export interface StationAnchors { streetArrival: Vec3; gate: Vec3; gateOut: Vec3; stairsTop: Vec3; stairsBottom: Vec3; wait: Vec3 }
 export type Vec3 = [number, number, number];

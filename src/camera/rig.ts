@@ -30,6 +30,8 @@ export class CameraRig {
   }
   /** start a soft move from the current picture to whatever comes next */
   cut(seconds = 1.2) { if (this.reducedMotion) seconds = Math.min(seconds, 0.01); this.from = { p: this.camera.position.clone(), q: this.camera.quaternion.clone(), fov: this.camera.fov }; this.fromRef.copy(this.focus); this.blend = 0; this.blendT = seconds; }
+  /** forget what the user dragged */
+  recenter() { this.orbitYaw = this.orbitPitch = 0; this.zoom = 1; this.birdH = 190; if (this.mode !== 'free') this.cut(0.6); }
   hardCut() { this.from = null; this.blend = 1; this.fresh = true; }
   /** fly the free camera to a place */
   flyTo(x: number, z: number, dist: number, o: { yaw?: number; pitch?: number; instant?: boolean } = {}) {

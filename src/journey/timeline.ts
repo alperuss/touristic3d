@@ -119,12 +119,13 @@ export class Timeline {
     const face0 = head(s0, bd.z) - (Math.PI / 2) * sd0, inside = (f: JourneyFrame, loc: Vec3, h: number, trip: Trip, t: number) => { const s = trip.at(t).s, w = W(s, loc), a = f.avatar; a.x = w[0]; a.y = w[1]; a.z = w[2]; a.inVehicle = true; a.local = loc; a.localHeading = h; a.heading = head(s, loc[2]) + h; };
 
     // --- to the platform ---
-    const poseOf = (k: number, side: number): number => { const p = path.smoothAt(dist[k], 4), h = p.heading, d = side * (spec.width / 2 + 0.08); return this.stations.push({ stop: stopIdx[k], line: l.line!, x: p.x + d * Math.cos(h), y: p.y + spec.floor, z: p.z + d * Math.sin(h), heading: h - (Math.PI / 2) * side }) - 1; };
+    const poseOf = (k: number, side: number): number => { const p = path.smoothAt(dist[k], 4), h = p.heading, d = side * (spec.width / 2 + 0.08); return this.stations.push({ stop: stopIdx[k], line: l.line!, x: p.x + d * Math.cos(h), y: p.y + spec.floor, z: p.z + d * Math.sin(h), heading: h - (Math.PI / 2) * side, leg: li, path: pi, s: dist[k] }) - 1; };
+    const halls = dist.map((_, k) => (stopIdx[k] >= 0 && S[stopIdx[k]].underground ? poseOf(k, sideAt(k)) : -1)); // also the stations we only pass
     const inHall = (st: number, p: Vec3): Vec3 => { const q = this.stations[st], c = Math.cos(q.heading), s = Math.sin(q.heading); return [q.x + p[0] * c - p[2] * s, q.y + p[1], q.z + p[0] * s + p[2] * c]; };
     const A = this.A, before = this.legs[li - 1], beforeRide = before?.kind === 'walk' ? this.legs[li - 2] : before, changeIn = !!from?.underground && beforeRide?.kind === 'ride' && beforeRide.mode !== 'taxi' && !!S[beforeRide.to.stop!]?.underground;
     let platformY: number;
     if (from?.underground) {
-      const st = poseOf(0, sd0), show = (f: JourneyFrame) => { f.underground = true; f.station = st; };
+      const st = halls[0], show = (f: JourneyFrame) => { f.underground = true; f.station = st; };
       if (!changeIn) {
         // down the street stairs, cut to the hall
         const h = this.head, a = this.pos.slice() as Vec3, b: Vec3 = [a[0] + Math.sin(h) * 4.2, a[1] - 2.6, a[2] - Math.cos(h) * 4.2]; this.events.push({ t: this.now + 4, type: 'fade', leg: li });
@@ -161,7 +162,7 @@ export class Timeline {
     const gone = motion(path, s1, Math.min(s1 + cruise * 16, Math.max(path.length, s1 + 60)), { v0: 0, v1: cruise, cruise, ...lo }); moves.push({ t0: clock, m: gone }); trip.t1 = clock + gone.T;
     trip.at = (t) => { let q = moves[0]; for (const m of moves) if (m.t0 <= t) q = m; else break; return q.m.at(t - q.t0); };
     this.trips.push(trip);
-    const hall = from?.underground ? this.stations.length - 1 : -1, inStation = (f: JourneyFrame) => { if (hall >= 0) { f.underground = true; f.station = hall; } if (stopIdx[0] >= 0) f.nextStop = stopIdx[0]; f.remain = last; };
+    const hall = halls[0], inStation = (f: JourneyFrame) => { if (hall >= 0) { f.underground = true; f.station = hall; } if (stopIdx[0] >= 0) f.nextStop = stopIdx[0]; f.remain = last; };
     const waiting: Anim = taxi ? 'phone' : idleT > 20 ? 'phone' : 'idle';
     this.hold(idleT, li, 'wait', waiting, face0, Math.max(1.5, idleT / 5), inStation);
     this.hold(showIn + 0.5 + DOOR, li, 'wait', taxi || (kind === 'bus' && showIn > 6) ? 'wave' : 'idle', face0, 1.15, inStation);
@@ -190,7 +191,7 @@ export class Timeline {
     // --- getting off ---
     if (!taxi) local(get.path, 'ride', (Math.PI / 2) * sd1);
     if (this.now < end.open + DOOR * 0.8) still(end.open + DOOR * 0.8, 'ride', taxi ? 'sit' : 'idle', 1);
-    let hall2 = -1, y1: number; if (to?.underground) { hall2 = poseOf(last, sd1); y1 = this.stations[hall2].y; } else y1 = to ? to.y : pathEndY(this.legs[li + 1], path.at(s1).y);
+    const hall2 = halls[last]; let y1: number; if (hall2 >= 0) { y1 = this.stations[hall2].y; } else y1 = to ? to.y : pathEndY(this.legs[li + 1], path.at(s1).y);
     const show2 = (f: JourneyFrame) => { if (hall2 >= 0) { f.underground = true; f.station = hall2; } };
     const landing = out(s1, sd1, ad.z, y1, 1.1); this.pos = W(s1, cur); this.head = head(s1, cur[2]) + hh;
     this.go([this.pos, out(s1, sd1, ad.z, y1, 0.15), landing], li, 'alight', { speed: 0.9, pace: 1, extra: (f) => { show2(f); f.remain = 0; } });
