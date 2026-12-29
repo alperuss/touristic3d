@@ -1,0 +1,62 @@
+/** Which of many possible trips are worth showing, and in what order: the judgement a local makes without thinking. Pure. */
+import type { Leg, RouteOption, RouteTag, TransitLine, TransitStop } from '../contracts';
+
+const isTaxi = (o: RouteOption) => o.modes.includes('taxi');
+const SIGHTLY = new Set<string>(['ferry', 'tram', 'funicular']);
+/** worth a few minutes more for what one sees */
+const view = (o: RouteOption) => o.legs.some((l) => l.mode === 'ferry' || l.mode === 'funicular' || (l.mode === 'tram' && l.distance > 1500));
+/** a bus or a train for a few hundred metres, only to change again */
+const HOP = 750;
+
+/**
+ * Felt duration in seconds. Changing is worse than its minutes (finding the stop, the risk of a long wait), and so are waiting and walking.
+ * A bus shares the street with everybody else, so its minutes are a promise that a train keeps and a bus often does not. A boat across the water is part of the trip, not a loss of time.
+ */
+export function felt(o: RouteOption): number {
+  if (!o.modes.length) return o.duration + Math.max(0, o.walk - 1200) * 0.45;
+  const rides = o.legs.filter((l) => l.kind === 'ride'), wait = rides.reduce((s, l) => s + (l.wait ?? 0), 0), bus = rides.reduce((s, l) => s + (l.mode === 'bus' || l.mode === 'trolleybus' ? l.duration - (l.wait ?? 0) : 0), 0);
+  const hops = rides.length > 1 ? rides.filter((l) => l.distance < HOP && l.mode !== 'ferry' && l.mode !== 'funicular').length : 0;
+  return (o.duration + o.walk * 0.25 + Math.max(0, o.walk - 1500) * 0.3 + o.transfers * 270 + Math.max(0, wait - 240) * 0.5 + hops * 240 + bus * 0.2) * (rides.some((l) => l.mode === 'ferry') ? 0.93 : 1);
+}
+
+export interface Known { line(id: string): TransitLine | undefined; stop(i: number): TransitStop }
+/** "6" and "<6>" are the same train to a visitor */
+const label = (l: Leg, k: Known) => { const q = l.line ? k.line(l.line) : undefined; return `${l.mode}:${(q?.ref || q?.name || l.line || '').replace(/[<>\s]/g, '')}`; };
+
+/** would a visitor say "but that is the same trip"? `b` is the better one of the two */
+export function alike(a: RouteOption, b: RouteOption, k: Known): boolean {
+  const A = a.legs.filter((l) => l.kind === 'ride'), B = b.legs.filter((l) => l.kind === 'ride'); if (!A.length || !B.length) return A.length === B.length;
+  const ka = A.map((l) => label(l, k)), kb = B.map((l) => label(l, k)); if (ka.join() === kb.join()) return true;
+  const near = (i?: number, j?: number) => { if (i === undefined || j === undefined) return false; const p = k.stop(i), q = k.stop(j); return i === j || Math.hypot(p.x - q.x, p.z - q.z) < (p.mode === 'bus' ? 200 : 350); };
+  if (A.length === B.length && b.walk - a.walk < 600 && A.every((l, i) => l.mode === B[i].mode && (!i || near(l.from.stop, B[i].from.stop)) && near(l.to.stop, B[i].to.stop))) return true; // two lines on the same tracks, two companies at neighbouring piers, the same train one station earlier
+  let same = 0, all = 0; A.forEach((l, i) => { all += l.distance; if (kb.includes(ka[i])) same += l.distance; });
+  if (same < all * 0.7) return false;
+  return a.transfers >= b.transfers ? b.walk - a.walk < 600 : a.walk - b.walk > 700; // the same main line: a real alternative only with a lot less to walk, or with a change less for a few steps more
+}
+
+/** 3-4 trips by public transport, walking when it is sensible, the taxi last. Sets tags that are true. */
+export function choose<T extends { option: RouteOption }>(all: T[], k: Known, max = 6): T[] {
+  const pub = all.filter((r) => r.option.modes.length && !isTaxi(r.option)).map((r) => ({ r, o: r.option, f: felt(r.option) })).sort((a, b) => a.f - b.f), foot = all.find((r) => !r.option.modes.length), taxi = all.find((r) => isTaxi(r.option));
+  const best = pub[0]?.f ?? Infinity, quick = Math.min(...pub.map((p) => p.o.duration)), few = Math.min(...pub.map((p) => p.o.transfers)), keep: typeof pub = [];
+  for (const p of pub) {
+    const o = p.o; if (keep.length >= max - 2) break;
+    if (p.f > best * 1.4 + 300 || o.duration > quick * 1.7 + 420) continue;
+    if (p !== pub[0] && o.transfers > Math.max(1, few) && p.f > best * 1.12) continue; // three vehicles where one or two do
+    if (foot && foot.option.walk < 3500 && o.duration > foot.option.duration * 0.95 && (o.walk > foot.option.walk * 0.45 || o.duration > foot.option.duration * 1.2)) continue; // then one may as well walk
+    if (keep.some((q) => alike(o, q.o, k))) continue;
+    const kind = o.modes.join(), like = keep.filter((q) => q.o.modes.join() === kind); if (like.length > 1 || (like.length && o.transfers > 0 && p.f > like[0].f * 1.2)) continue; // no list of ten buses
+    if (keep.some((q) => q.o.duration <= o.duration && q.o.walk <= o.walk + 50 && q.o.transfers <= o.transfers && p.f > q.f * 1.15 + 60 && !(view(o) && !view(q.o)))) continue; // worse in every way; a ride with a view may cost a little more
+    keep.push(p);
+  }
+  if (foot && (!keep.length || foot.option.walk < 3600 || foot.option.duration < quick * 2.4) && (foot.option.walk < 6500 || (!keep.length && !taxi))) keep.push({ r: foot, o: foot.option, f: felt(foot.option) });
+  keep.sort((a, b) => a.f - b.f); const out = keep.map((q) => q.r); if (taxi) out.push(taxi);
+  // --- tags: only what is true among the options shown
+  const pubs = keep.filter((q) => q.o.modes.length), had = new Map(out.map((r) => [r, new Set(r.option.tags)])), put = (r: T | undefined, t: RouteTag) => { if (r && !r.option.tags.includes(t)) r.option.tags.push(t); };
+  for (const r of out) r.option.tags = isTaxi(r.option) ? ['taxi'] : r.option.modes.length ? [] : ['walkOnly'];
+  const least = (f: (o: RouteOption) => number, by: number, from = keep) => { const s = [...from].sort((a, b) => f(a.o) - f(b.o)); return s.length > 1 && f(s[1].o) - f(s[0].o) >= by ? s[0].r : undefined; };
+  if (keep.length > 1) { const f = least((o) => o.duration, 0); if (f) { if (f.option.modes.length) f.option.tags.unshift('fastest'); else put(f, 'fastest'); } }
+  put(least((o) => o.walk, 80, pubs), 'lessWalking'); put(least((o) => o.transfers, 1, pubs), 'fewestTransfers');
+  for (const { r, o } of pubs) if (o.modes.includes('ferry') || (o.modes.some((m) => SIGHTLY.has(m)) && had.get(r)!.has('scenic'))) put(r, 'scenic');
+  for (const { r, o } of pubs) if (!o.tags.length) put(r, o.modes.every((m) => m === 'bus' || m === 'trolleybus') ? 'bus' : 'rail');
+  return out;
+}

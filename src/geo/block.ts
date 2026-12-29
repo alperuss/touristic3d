@@ -1,6 +1,6 @@
 /** Runs all builders for one block: BlockContext -> BlockData. Every builder is guarded, so one bad feature never costs the whole block. */
 import { type AreaDef, type BlockData, type BridgeDef, type CellData, type NetBlock, type RailDef, type ShrineDef } from '../contracts';
-import { styleFor } from '../core/style';
+import { styleOf } from '../core/style';
 import { buildBuildings, cellRects } from './buildings';
 import { loadContext, type BlockContext } from './context';
 import { decksOf, type DeckIndex } from './decks';
@@ -33,7 +33,7 @@ export function buildNets(ctx: BlockContext): NetBlock {
 /** `laps` collects milliseconds per builder, for profiling */
 export function buildBlockFrom(ctx: BlockContext, laps?: Record<string, number>): BlockData {
   let t = performance.now(); const lap = (n: string) => { if (laps) { const q = performance.now(); laps[n] = q - t; t = q; } };
-  const style = styleFor(ctx.area.country, ctx.area.lat0); decksOr(ctx); lap('decks');
+  const style = styleOf(ctx.area); decksOr(ctx); lap('decks');
   const g = guard('ground', () => buildGround(ctx), () => ({ cells: new Map<number, GroundCell>(), bridges: [] as BridgeDef[], rails: [] as RailDef[] })); lap('ground');
   const b = guard('buildings', () => buildBuildings(ctx, style), () => ({ cells: new Map<number, CellData['buildings']>(), shrines: [] as ShrineDef[], stats: null as never })); lap('buildings');
   const s = guard('scenery', () => buildScenery(ctx, style, g.cells, b.cells), () => new Map<number, Pick<CellData, 'trees' | 'props'>>()); lap('scenery');

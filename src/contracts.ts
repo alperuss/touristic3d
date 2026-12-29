@@ -84,12 +84,18 @@ export interface BlockData { key: number; cells: CellData[]; nets: NetBlock; bri
 // --- transit (static world dataset public/world/transit, built by tools/worlddata) --------
 export type Mode = 'bus' | 'trolleybus' | 'tram' | 'metro' | 'rail' | 'funicular' | 'monorail' | 'ferry' | 'taxi';
 
+/** A way in from the street. `climb`: stairs and footbridge from here to a raised platform; `gate` is the vertex of `pts` (xyz..) where the ticket gate stands. */
+export interface StopAccess { x: number; y: number; z: number; node: number; climb?: { pts: number[]; gate: number };
+  /** underground: heading in which the street stairs go down, whether there is room for them, and how far to the right (negative: left) people pass them. Fixed when a trip is planned, so that they are built where the traveller walks */
+  stairs?: { heading: number; room: boolean; pass: number } }
+/** A stop as one line uses it. A big station is one stop although its lines may run on a viaduct and in a tunnel. */
+export interface StopPose { x: number; y: number; z: number; heading: number; underground: boolean; access: StopAccess[] }
 export interface TransitStop {
   id: string; name: string; names?: Partial<Record<Lang, string>>; mode: Mode;
   x: number; y: number; z: number;     // where passengers stand (pavement / platform / pier). Underground: y of the platform. y and exact x,z are refined when the block loads
   heading: number;                     // direction a waiting passenger faces (towards the lane/track); NaN until refined
   shelter: boolean; bench: boolean; underground: boolean;
-  access: { x: number; y: number; z: number; node: number }[]; // street level access points on the walk graph (filled when the block loads)
+  access: StopAccess[];                // street level access points on the walk graph (filled when the block loads)
   lines: string[];
 }
 export interface TransitPattern {
@@ -99,6 +105,7 @@ export interface TransitPattern {
   under: number[];                     // [from,to, ...] metre ranges underground
   run: number[];                       // seconds from the first stop to arrival at each stop
   circular: boolean;
+  poses?: (StopPose | undefined)[];    // exact place of stops[i] for this line, known once its shape is built
 }
 export interface TransitLine {
   id: string; ref: string; name: string; mode: Mode; color: string; textColor: string;
@@ -211,6 +218,7 @@ export type RouteTag = 'fastest' | 'lessWalking' | 'fewestTransfers' | 'scenic' 
 export interface RouteOption {
   id: string; legs: Leg[]; duration: number; walk: number; transfers: number; climb: number; tags: RouteTag[];
   modes: Mode[];
+  gap?: number;                        // metres between the end of the last leg and the destination where no street goes any further (a summit, the middle of a lake)
 }
 
 export type CameraMode = 'tps' | 'fps' | 'bird' | 'cinema' | 'free';

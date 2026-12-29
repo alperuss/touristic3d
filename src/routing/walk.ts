@@ -4,6 +4,8 @@ import { Walk } from '../contracts';
 /** Read-only view of the merged pavement graph. Edge ids are stable; geometry runs a -> b. */
 export interface WalkView {
   readonly nodes: number;
+  /** changes whenever edges are added or split */
+  readonly version?: number;
   readonly pos: ArrayLike<number>;                                   // xyz per node
   /** calls f(edge, neighbour, forward) for each edge at u */
   each(u: number, f: (e: number, v: number, forward: boolean) => void): void;
@@ -35,7 +37,7 @@ class Heap {
 }
 
 /** Result of a one-to-many search. `cost` is perceived seconds, `time` real seconds. */
-export interface WalkTree { root: number; reverse: boolean; cost: Float64Array; time: Float32Array; prevEdge: Int32Array; prevNode: Int32Array }
+export interface WalkTree { root: number; reverse: boolean; max: number; cost: Float64Array; time: Float32Array; prevEdge: Int32Array; prevNode: Int32Array }
 
 /** `reverse`: costs of walking TOWARDS root (slopes are directional). Stops at `max` perceived seconds or when all targets are settled. */
 export function walkTree(g: WalkView, root: number, o: { reverse?: boolean; max?: number; targets?: Set<number> } = {}): WalkTree {
@@ -51,7 +53,7 @@ export function walkTree(g: WalkView, root: number, o: { reverse?: boolean; max?
       if (nc < cost[v] && nc <= max) { cost[v] = nc; time[v] = time[u] + t; prevEdge[v] = e; prevNode[v] = u; h.push(nc, v); }
     });
   }
-  return { root, reverse: rev, cost, time, prevEdge, prevNode };
+  return { root, reverse: rev, max, cost, time, prevEdge, prevNode };
 }
 
 export interface WalkPath { pts: number[]; kinds: Walk[] /* per segment */; names: string[] /* per segment */; length: number; time: number; climb: number }

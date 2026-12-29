@@ -3,7 +3,7 @@
  * dots, the start is a ring and the destination a coral pin. Used in the route list, the player's timeline and the arrival card.
  */
 import type { Leg, Mode, RouteOption } from '../contracts';
-import { MODE_KEY, badge, legEnd, lineOf, paint, stopName, type Ctx } from './ctx';
+import { MODE_KEY, badge, headOf, legEnd, lineOf, paint, stopName, type Ctx } from './ctx';
 import { h } from './dom';
 import { icon, modeIcon, turnIcon } from './icons';
 
@@ -34,9 +34,9 @@ export function details(c: Ctx, r: RouteOption): HTMLElement {
     const line = lineOf(c, l.line), m = legMode(l) as Mode, p = paint(line, m), pat = line?.patterns.find((x) => x.id === l.pattern), mid = pat && l.fromIdx !== undefined && l.toIdx !== undefined ? pat.stops.slice(l.fromIdx + 1, l.toIdx) : [];
     const n = mid.length + 1, approx = m === 'taxi' || !line?.headwayKnown;
     return h('li', { class: 'lg ride', style: `--line:${p.bg}` }, h('i', 'rail'), h('div', 'lg-t', h('p', 'lg-main', m === 'taxi' ? h('b', null, i.t('mTaxi')) : h('b', { dir: 'auto' }, legEnd(c, l.from))),
-      h('p', 'lg-line', badge(c, line, m), pat?.headsign ? h('span', { dir: 'auto' }, i.t('towards', { h: pat.headsign })) : null),
+      h('p', 'lg-line', badge(c, line, m), headOf(c, pat) ? h('span', { dir: 'auto' }, i.t('towards', { h: headOf(c, pat) })) : null),
       h('p', 'lg-sub', `${i.minutes(l.duration - (l.wait ?? 0))}`, m === 'taxi' ? `, ${i.dist(l.distance)}` : `, ${i.n('stopsN', n)}`, l.wait ? h('span', `wait${approx ? ' approx' : ''}`, icon('clock', 15), i.t('wait', { t: i.minutes(l.wait) }), approx ? ` (${i.t('approx')})` : null) : null),
-      mid.length > 0 && h('details', null, h('summary', null, icon('chevron', 16), i.n('stopsN', n)), h('ol', 'mid', mid.map((s) => h('li', { dir: 'auto' }, stopName(c, s))))),
+      mid.length > 0 && h('details', null, h('summary', null, icon('chevron', 16), i.n('stopsN', n)), h('ol', 'mid', mid.map((s) => h('li', { dir: 'auto' }, stopName(c, s) || '\u00b7')))),
       m !== 'taxi' && h('p', 'lg-off', h('i', 'knob'), h('b', { dir: 'auto' }, legEnd(c, l.to)))));
   }));
 }

@@ -1,15 +1,15 @@
 /** Plays a Timeline: moves the traveller, the vehicle and the station halls, and describes the moment for camera, sound and UI. */
 import * as THREE from 'three';
-import { MODE_VEHICLE, mirrored, type JourneyFrame, type Mode, type RouteOption, type TransitData, type TransitStop, type Vec3 } from '../contracts';
+import { MODE_VEHICLE, mirrored, type JourneyFrame, type Mode, type RouteOption, type StopPose, type TransitData, type TransitStop, type Vec3 } from '../contracts';
 import type { Polyline3 } from '../core/math';
 import { clamp, damp, lerp } from '../core/math';
 import type { StyleProfile } from '../core/style';
 import type { RigSubject } from '../camera/rig';
-import { Timeline, type JourneyEvent } from '../journey/timeline';
+import { Timeline, type JourneyEvent, type StreetStairs } from '../journey/timeline';
 import { VEHICLES } from '../contracts';
 import { makeStation, makeTunnel, makeTraveller, makeVehicle, stationAnchors, type StationModel, type TravellerModel, type VehicleModel } from './actors';
 
-export interface PlayerDeps { scene: THREE.Scene; transit: TransitData; style: StyleProfile; driveLeft: boolean; ground(x: number, z: number): number; target?: Vec3; /** heading in which the stairs of the station entrance at x, z go down */ stairs?(stop: TransitStop, x: number, z: number): number | null; onEvent(e: JourneyEvent): void; onEnd(): void }
+export interface PlayerDeps { scene: THREE.Scene; transit: TransitData; style: StyleProfile; driveLeft: boolean; ground(x: number, z: number): number; target?: Vec3; /** the station entrance at x, z */ stairs?(stop: StopPose, x: number, z: number): StreetStairs | null; onEvent(e: JourneyEvent): void; onEnd(): void }
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class JourneyPlayer {
@@ -19,7 +19,7 @@ export class JourneyPlayer {
   private who: TravellerModel | null = null; private vehicles = new Map<string, VehicleModel>(); private cur: VehicleModel | null = null; private curKey = ''; private stations = new Map<number, StationModel>(); private tunnels = new Map<string, THREE.Object3D>(); private pending = new Set<string>(); private ev = 0; private head = new THREE.Vector3(); private v = new THREE.Vector3(); private w = new THREE.Vector3(); private eye = new THREE.Vector3(); private nextName = ''; private dead = false; private fps = false; private subject: RigSubject; private yaw = 0;
 
   constructor(readonly route: RouteOption, private d: PlayerDeps, atLeg = 0) {
-    this.timeline = new Timeline(route, { transit: d.transit, driveLeft: d.driveLeft, target: d.target, stairs: d.stairs, anchors: stationAnchors() }); this.t = this.timeline.legs[atLeg]?.t0 ?? 0; this.frame = this.timeline.sample(this.t); this.group.name = 'journey'; d.scene.add(this.group);
+    this.timeline = new Timeline(route, { transit: d.transit, driveLeft: d.driveLeft, target: d.target, stairs: d.stairs, ground: d.ground, anchors: stationAnchors() }); this.t = this.timeline.legs[atLeg]?.t0 ?? 0; this.frame = this.timeline.sample(this.t); this.group.name = 'journey'; d.scene.add(this.group);
     this.subject = { frame: this.frame, head: this.head, heading: 0, vehicle: null, pace: 1, target: d.target ? new THREE.Vector3(...d.target) : null }; this.seekEvents();
   }
   /** loads the models needed for this trip; call before the first frame */
@@ -49,10 +49,10 @@ export class JourneyPlayer {
     let x = a.x, y = a.y, z = a.z, h = a.heading; if (a.inVehicle && cur && a.local) { cur.toWorld(a.local, this.v); x = this.v.x; y = this.v.y; z = this.v.z; h = cur.headingAt(a.local[2]) + (a.localHeading ?? 0); }
     else if (!f.underground && !this.nearStation(f)) { const g = this.d.ground(x, z); if (y < g && g - y < 1.2 && f.phase !== 'descend' && f.phase !== 'ascend') y = g; }
     if (this.who) {
-      const w = this.who; w.group.position.set(x, y, z); w.group.rotation.y = -h; w.group.visible = a.visible && !(this.fps && !(a.anim === 'tap' || a.anim === 'phone' || a.anim === 'photo')); w.setFirstPerson(this.fps); w.setAnim(a.anim, Math.min(a.speed * (rate || (a.speed ? 1 : 0)), 2.8)); /* fast forward: the legs stay human */ w.update(this.playing ? dt : 0); w.headWorld(this.head); if (this.fps) this.head.set(x, y + (a.anim === 'sit' ? 1.2 : 1.6), z);
+      const w = this.who; w.group.position.set(x, y, z); w.group.rotation.y = -h; w.group.visible = a.visible && !(this.fps && !(a.anim === 'tap' || a.anim === 'phone' || a.anim === 'photo')); w.setFirstPerson(this.fps); if (!a.inVehicle && a.speed > 0 && !f.underground) { const dx = Math.sin(h) * 0.4, dz = -Math.cos(h) * 0.4; w.slope = a.anim === 'walk' ? clamp(Math.atan((this.d.ground(x + dx, z + dz) - this.d.ground(x - dx, z - dz)) / 0.8), -0.3, 0.3) : 0; } else w.slope = 0; w.setAnim(a.anim, Math.min(a.speed * (rate || (a.speed ? 1 : 0)), 2.8)); /* fast forward: the legs stay human */ w.update(this.playing ? dt : 0); w.headWorld(this.head); if (this.fps) this.head.set(x, y + (a.anim === 'sit' ? 1.2 : 1.6), z);
       const look = f.phase === 'arrive' ? this.subject.target ?? null : f.phase === 'wait' && cur?.group.visible ? this.w.copy(cur.group.position).setY(y + 1.6) : null; w.lookAt(look);
     } else this.head.set(x, y + 1.6, z);
-    this.yaw = h; const s = this.subject; s.frame = f; s.heading = h; s.pace = this.pace * this.speed; return s;
+    this.yaw = h; const s = this.subject; s.frame = f; s.heading = h; s.pace = this.pace * this.speed; s.comes = this.origin(f); s.still = !this.playing; return s;
   }
   private nearStation(f: JourneyFrame) { return f.phase === 'descend' || f.phase === 'ascend'; }
 
@@ -63,8 +63,15 @@ export class JourneyPlayer {
     if (this.curKey !== `${key}|${leg}`) { this.curKey = `${key}|${leg}`; v.setSigns(line?.ref ?? '', vf.headsign, line?.color ?? '#f2b91d', line?.textColor ?? '#14202e'); v.setPassengers(leg * 31 + 5, vf.kind === 'taxi' ? 0 : 0.45); this.nextName = ''; }
     v.place(path, vf.s); v.setDoors(vf.doors, vf.side); const inside = this.fps && f.avatar.inVehicle || (f.underground && f.avatar.inVehicle); v.setState({ braking: vf.braking, indicator: vf.doors > 0 || (vf.speed < 5 && vf.braking) ? vf.side : 0, interior: inside, speed: vf.speed * Math.max(rate, 0), night: undefined }); v.update(dt, performance.now() / 1000);
     const nx = f.nextStop !== undefined ? this.d.transit.stops[f.nextStop]?.name ?? '' : ''; if (nx && nx !== this.nextName) { this.nextName = nx; v.setNextStop(nx); }
-    const spec = v.spec, p = path.smoothAt(vf.s, 3), eye = v.toWorld(spec.fpsEye, this.eye); s.vehicle = { spec, pos: (s.vehicle?.pos ?? new THREE.Vector3()).set(p.x, p.y, p.z), heading: p.heading, speed: vf.speed, eye, eyeHeading: v.headingAt(spec.fpsEye[2]), mirror: vf.mirror };
+    const spec = v.spec, p = path.smoothAt(vf.s, 3), eye = v.toWorld(spec.fpsEye, this.eye); s.vehicle = { spec, pos: (s.vehicle?.pos ?? new THREE.Vector3()).set(p.x, p.y, p.z), heading: p.heading, speed: vf.speed, eye, eyeHeading: v.headingAt(spec.fpsEye[2]), mirror: vf.mirror, world: this.toWorld };
     if (vf.doors > 0.05 && (f.phase === 'board' || f.phase === 'wait' || f.phase === 'alight' || f.phase === 'ride' || f.phase === 'walk')) { const d = spec.doors.find((q) => (f.phase === 'wait' || f.phase === 'board' ? q.board : q.alight)) ?? spec.doors[0], q = v.toWorld([vf.side * (spec.width / 2 + 0.2), 0, d.z], this.v); this.door = { x: q.x, z: q.z, since: this.sinceOpen() }; }
+  }
+  private toWorld = (l: readonly [number, number, number], o: THREE.Vector3) => this.cur!.toWorld(l, o);
+  /** a point 45 m up the road or track from the stop where the traveller waits */
+  private comes = { leg: -1, p: new THREE.Vector3() };
+  private origin(f: JourneyFrame): THREE.Vector3 | null {
+    const l = this.timeline.legs[f.leg], c = this.comes; if (l?.kind !== 'ride' || f.avatar.inVehicle || !(f.phase === 'wait' || f.phase === 'gate' || f.phase === 'board')) return null; if (c.leg === f.leg) return c.p;
+    const path = this.timeline.paths[this.rideIndex(f.leg)]; if (!path) return null; const s0 = l.mode === 'taxi' ? 3 : this.line(f.leg)?.patterns.find((p) => p.id === l.pattern)?.dist[l.fromIdx!] ?? 0, q = path.at(s0 > 12 ? Math.max(0, s0 - 45) : s0), h = path.smoothAt(s0, 6).heading; c.leg = f.leg; return s0 > 12 ? c.p.set(q.x, q.y, q.z) : c.p.set(q.x - Math.sin(h) * 45, q.y, q.z + Math.cos(h) * 45);
   }
   private rideIndex(leg: number) { let n = -1; for (let i = 0; i <= leg; i++) if (this.timeline.legs[i].kind === 'ride') n++; return n; }
   private sinceOpen() { const e = this.timeline.events; for (let i = e.length - 1; i >= 0; i--) if (e[i].type === 'doorsOpen' && e[i].t <= this.t) return this.t - e[i].t; return 0; }

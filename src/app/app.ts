@@ -21,11 +21,11 @@ import type { FrameInfo } from '../world/layer';
 import { Scenery, buildLayers } from '../world/scenery';
 import { World } from '../world/world';
 import { lightHall, loadUnderground } from './actors';
-import { entranceHeading } from '../world/props/stops';
+import { streetStairs } from '../world/props/stops';
 import { HEROES } from '../world/landmarks/hero/table';
 import { Planner } from './planner';
 import { Engine } from './engine';
-import { Plates, Ribbons, type Plate } from './overlay';
+import { Plates, Puck, Ribbons, type Plate, type PlateRules } from './overlay';
 import { JourneyPlayer } from './player';
 
 export interface AppOptions { root: HTMLElement; canvas: HTMLCanvasElement; createUi: CreateUi; base: string /* folder with world/ */; source?: SourceDef; start?: { lon: number; lat: number; country?: string; name?: string } }
@@ -34,12 +34,12 @@ const REACH = 14000; // metres around the centre that belong to an area
 
 export class App {
   readonly engine: Engine; readonly rig: CameraRig; readonly audio = new CityAudio(); ui!: UiHandle; private st: AreaState | null = null; private places: PlacesWorld; private transitW: TransitWorld; private source: SourceDef | null; private mode: AppMode = 'landing';
-  private ribbons = new Ribbons(); private plates = new Plates(); private player: JourneyPlayer | null = null; private route: RouteOption | null = null; private picker: ((e: Endpoint | null) => void) | null = null; private camMode: CameraMode = 'tps'; private token = 0; private wasStreaming = false; private keys = new Set<string>(); private hour = 10; private platesT = 0; private subject: RigSubject | null = null; private ends: { from?: RouteEnd; to?: RouteEnd } = {}; private lang: Lang = 'en'; private sceneKey = ''; private stern = new THREE.Vector3();
+  private ribbons = new Ribbons(); private plates = new Plates(); private puck = new Puck(); private player: JourneyPlayer | null = null; private route: RouteOption | null = null; private picker: ((e: Endpoint | null) => void) | null = null; private camMode: CameraMode = 'tps'; private token = 0; private wasStreaming = false; private keys = new Set<string>(); private hour = 10; private platesT = 0; private subject: RigSubject | null = null; private ends: { from?: RouteEnd; to?: RouteEnd } = {}; private lang: Lang = 'en'; private sceneKey = ''; private stern = new THREE.Vector3();
 
   constructor(private o: AppOptions) {
     this.source = o.source ?? null; this.places = new PlacesWorld(o.base + 'world'); this.transitW = new TransitWorld(o.base + 'world/transit/');
-    this.engine = new Engine(o.canvas, (dt) => this.frame(dt)); this.engine.scene.add(this.ribbons.object, this.plates.object);
-    this.rig = new CameraRig(this.engine.camera, o.canvas, { ground: (x, z) => this.st?.world.terrain.at(x, z) ?? 0, clear: (a, b) => this.st?.world.obstacles.clear01(a.x, a.y, a.z, b.x, b.y, b.z) ?? 1 }); this.rig.onTap = (x, y) => this.tap(x, y); this.rig.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.engine = new Engine(o.canvas, (dt) => this.frame(dt)); this.engine.scene.add(this.ribbons.object, this.plates.object, this.puck.object);
+    this.rig = new CameraRig(this.engine.camera, o.canvas, { ground: (x, z) => this.st?.world.terrain.at(x, z) ?? 0, clear: (a, b) => (this.st ? Math.min(this.st.world.obstacles.clear01(a.x, a.y, a.z, b.x, b.y, b.z), this.st.scenery.clear(a, b)) : 1) }); this.rig.onTap = (x, y) => this.tap(x, y); this.rig.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.engine.onQuality = (q) => { if (this.st) { this.st.world.quality = q; this.st.scenery.setQuality(q); } this.ui?.setQuality(q); };
     this.ui = o.createUi({ root: o.root, actions: this.actions(), hour: this.hour, dataDate: this.dates }); this.lang = this.ui.lang; this.engine.env.setHour(this.hour);
     window.addEventListener('keydown', (e) => { if (!(e.target as HTMLElement).closest?.('input,textarea,select')) this.keys.add(e.code); }); window.addEventListener('keyup', (e) => this.keys.delete(e.code)); window.addEventListener('blur', () => this.keys.clear()); this.engine.start();
@@ -54,14 +54,14 @@ export class App {
   private async goTo(t: City | LonLat, country?: string): Promise<void> {
     const id = ++this.token; this.booted = false; const { lon, lat } = t, name = ('names' in t && t.names?.[this.lang]) || t.name || '', say = (f: number, s: 'data' | 'world' | 'transit' | 'finish') => { this.stage = `${s} ${Math.round(f * 100)}`; if (id === this.token) this.ui.loading(f, s, name || undefined); }; say(0.02, 'data');
     const [def, city] = await Promise.all([this.src(), 'pop' in t ? Promise.resolve(t) : this.places.nearestCity(lon, lat).catch(() => null)]), cc = country ?? ('country' in t ? t.country : city?.country) ?? ''; if (id !== this.token) return;
-    const y0 = await this.baseline(def, lon, lat); if (id !== this.token) return; const area = makeArea(lon, lat, y0, cc, name || city?.name || ''), frame = new Frame(area), style = styleFor(cc, lat), left = driveLeft(cc);
+    const y0 = await this.baseline(def, lon, lat); if (id !== this.token) return; const area = makeArea(lon, lat, y0, cc, name || city?.name || ''), frame = new Frame(area), style = styleFor(cc, lat, lon), left = driveLeft(cc);
     this.leave(); this.engine.relocate(lat, lon); const nets = new Nets(frame), scenery = new Scenery({ style, left, quality: this.engine.quality, area, frame, source: def, nets }), layers = buildLayers(style, left, area, this.engine.quality);
     const world = new World(area, def, layers, { add: (b: BlockData) => scenery.addBlock(b), remove: (k) => scenery.removeBlock(k), nets: (n) => nets.add(n) }, this.engine.quality);
     const st: AreaState = { area, frame, style, left, world, nets, plan: null as never, scenery, transit: { stops: [], lines: [] }, sights: [], city, reach: REACH }; this.engine.scene.add(world.group, scenery.object); this.st = st; scenery.attach(world);
     const box = { x0: -REACH, z0: -REACH, x1: REACH, z1: REACH }, first = world.blocksAround(0, 0, 420); say(0.06, 'data'); this.rig.flyTo(0, 0, 760, { yaw: 0.35, pitch: 0.6, instant: true }); this.rig.setMode('free');
     const data = Promise.all([this.transitW.load(area, frame, box).catch((e: unknown) => { console.warn('transit', e); return { stops: [], lines: [] } as TransitData; }), this.places.near(lon, lat, REACH / 1000).catch(() => [] as Place[])]);
     await world.needBlocks(first, (n, all) => say(0.08 + (0.62 * n) / Math.max(1, all), n ? 'world' : 'data')); if (id !== this.token) return; if (!first.some((k) => world.has(k))) throw new Error('no map data');
-    say(0.74, 'transit'); const [transit, sights] = await data; if (id !== this.token) return; st.transit = transit; for (const p of sights) { p.x = frame.x(p.lon); p.z = frame.z(p.lat); } for (const h of HEROES) { const p = sights.find((q) => q.id === h.wikidata || q.wikidata === h.wikidata); if (p) { p.lon = h.lon; p.lat = h.lat; p.x = frame.x(h.lon); p.z = frame.z(h.lat); p.height = h.height; p.fame = Math.max(p.fame, 92); } } st.sights = sights; st.plan = new Planner({ frame, nets, transit, shapes: new ShapeBuilder(nets, world.terrain, area), needNets: (p, f) => world.needNets(p, f) }); st.plan.refine();
+    say(0.74, 'transit'); const [transit, sights] = await data; if (id !== this.token) return; st.transit = transit; for (const p of sights) { p.x = frame.x(p.lon); p.z = frame.z(p.lat); } for (const h of HEROES) { const p = sights.find((q) => q.id === h.wikidata || q.wikidata === h.wikidata); if (p) { p.lon = h.lon; p.lat = h.lat; p.x = frame.x(h.lon); p.z = frame.z(h.lat); p.height = h.height; p.fame = Math.max(p.fame, 92); } } st.sights = sights; const shapes = new ShapeBuilder(nets, world.terrain, area); shapes.blocked = (x, y, z) => { const o = world.obstacles.at(x, z); return !!o && y < o.top && y + 2.2 > o.base; }; st.plan = new Planner({ frame, nets, transit, shapes, needNets: (p, f) => world.needNets(p, f) }); st.plan.refine();
     scenery.setTransit(transit); scenery.setSights(sights); say(0.84, 'finish'); const horizon = scenery.horizon(); this.mode = 'explore'; const t0 = performance.now(); while (id === this.token && performance.now() - t0 < 9000) { await new Promise((r) => setTimeout(r, 120)); const m = world.missing; say(0.84 + 0.15 * clamp(1 - m / 120, 0, 1), 'finish'); if (!m && performance.now() - t0 > 500) break; } await horizon; if (id !== this.token) return;
     this.ui.area({ city, country: cc, lon, lat, sights, hasTransit: transit.lines.length > 0 }); this.rig.flyTo(0, 0, 620, { yaw: -0.25, pitch: 0.52 }); this.refreshPlates(); this.booted = true;
   }
@@ -116,9 +116,11 @@ export class App {
   // --- journey ------------------------------------------------------------------------------
   private async begin(r: RouteOption, leg: number) {
     const s = this.st; if (!s) return; const id = ++this.token; void this.audio.start(); this.stopJourney(); this.mode = 'journey'; this.ui.streaming(true); try {
+      // the way into stations is planned round the houses, so these have to be there first
+      await s.world.needBlocks(r.legs.flatMap((l) => (l.kind === 'ride' && l.line && !['bus', 'trolleybus', 'tram', 'ferry'].includes(l.mode!) ? [l.from.stop!, l.to.stop!] : [])).flatMap((i) => s.world.blocksAround(s.transit.stops[i].x, s.transit.stops[i].z, 70))); if (id !== this.token) return;
       const f = await s.plan.prepare(r); if (id !== this.token) return; if (!f) throw new Error('no drivable way'); const place = s.sights.find((p) => p.id === f.to.place), h = place ? s.world.terrain.at(place.x, place.z) + clamp((place.height ?? 24) * 0.55, 6, 90) : 0, target: Vec3 | undefined = place ? [place.x, h, place.z] : undefined; if (f.option.legs.some((l) => l.kind === 'ride' && ((l.from.stop !== undefined && s.transit.stops[l.from.stop].underground) || (l.to.stop !== undefined && s.transit.stops[l.to.stop].underground)))) await loadUnderground();
-      const p = new JourneyPlayer(f.option, { scene: this.engine.scene, transit: s.transit, style: s.style, driveLeft: s.left, ground: (x, z) => s.world.terrain.at(x, z), target, stairs: (q, x, z) => { const c = q.access.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a), q.access[0]); return c ? entranceHeading(c, q, s.scenery.around).heading : null; }, onEvent: (e) => this.audio.event(e), onEnd: () => this.ui.finished(f.option) }, leg);
-      const a = p.frame.avatar; await Promise.all([p.prepare(), s.world.needBlocks(s.world.blocksAround(a.x, a.z, 260))]); if (id !== this.token) { p.dispose(); return; } this.player = p; this.route = f.option; this.ribbons.set(this.legLines(f.option, true), 0.35); this.rig.setMode(this.camMode); this.rig.cut(2.2); this.refreshPlates(); p.play();
+      const p = new JourneyPlayer(f.option, { scene: this.engine.scene, transit: s.transit, style: s.style, driveLeft: s.left, ground: (x, z) => s.world.terrain.at(x, z), target, stairs: (q, x, z) => streetStairs(q, x, z, s.scenery.around), onEvent: (e) => this.audio.event(e), onEnd: () => this.ui.finished(f.option) }, leg);
+      const a = p.frame.avatar; await Promise.all([p.prepare(), s.world.needBlocks(s.world.blocksAround(a.x, a.z, 260))]); if (id !== this.token) { p.dispose(); return; } this.player = p; this.route = f.option; this.ribbons.set(this.legLines(f.option, true), 0.35); this.rig.setMode(this.camMode); p.setFirstPerson(this.camMode === 'fps'); this.rig.cut(2.2); this.refreshPlates(); p.play();
     } catch (e) { console.error(e); this.ui.hint('noRoutes'); this.exit(); } finally { this.ui.streaming(false); }
   }
   private setCamera(m: CameraMode) { this.camMode = m; if (this.player) { this.rig.setMode(m); this.player.setFirstPerson(m === 'fps'); } }
@@ -138,12 +140,32 @@ export class App {
   }
   private sightAt(g: THREE.Vector3): Place | undefined { let b: Place | undefined, bd = 1e9; for (const p of this.st!.sights) { const d = Math.hypot(p.x - g.x, p.z - g.z) - Math.min((p.size ?? 30) / 2, 90); if (d < 14 && d - p.fame * 0.1 < bd) { bd = d - p.fame * 0.1; b = p; } } return b; }
   private refreshPlates() {
-    const s = this.st; if (!s) return; const out: Plate[] = [], T = s.world.terrain, y = (x: number, z: number, h: number) => T.at(x, z) + h, c = this.rig.at, onRoute = this.route && this.mode !== 'explore';
+    const s = this.st; if (!s) return; if (this.player) return this.journeyPlates(this.player); const out: Plate[] = [], T = s.world.terrain, y = (x: number, z: number, h: number) => T.at(x, z) + h, c = this.rig.at, onRoute = this.route && this.mode !== 'explore';
     for (const p of [...s.sights].sort((a, b) => b.fame - Math.hypot(b.x - c.x, b.z - c.z) / 60 - a.fame + Math.hypot(a.x - c.x, a.z - c.z) / 60).slice(0, 90)) out.push({ id: p.id, text: this.title(p), x: p.x, z: p.z, y: y(p.x, p.z, (p.height ?? 14) + 5), prio: p.fame, kind: 'sight', far: 500 + p.fame * 55 });
     if (onRoute) { const { from, to } = this.ends; if (from) out.push({ id: 'from', text: from.name || '•', x: from.x, z: from.z, y: y(from.x, from.z, 4), prio: 900, kind: 'from' }); if (to) { const p = s.sights.find((q) => q.id === to.place); out.push({ id: 'to', text: to.name || '•', x: to.x, z: to.z, y: y(to.x, to.z, (p?.height ?? 6) + 6), prio: 950, kind: 'to' }); }
       for (const l of this.route!.legs) if (l.kind === 'ride' && l.line) { const line = s.transit.lines.find((x) => x.id === l.line)!; for (const i of [l.from.stop!, l.to.stop!]) { const q = s.transit.stops[i]; out.push({ id: `s${i}`, text: q.name, x: q.x, z: q.z, y: Math.max(q.y, T.at(q.x, q.z)) + 4.2, prio: 800, kind: 'stop', color: line.color }); } } }
     else for (const [i, q] of s.transit.stops.entries()) { const d = Math.hypot(q.x - c.x, q.z - c.z); if (d < (q.mode === 'bus' ? 350 : 1100)) out.push({ id: `s${i}`, text: q.name, x: q.x, z: q.z, y: Math.max(q.y, T.at(q.x, q.z)) + 4.2, prio: q.mode === 'bus' ? 5 : 18, kind: 'stop', color: s.transit.lines.find((l) => l.id === q.lines[0])?.color, far: q.mode === 'bus' ? 330 : 1300 }); }
     this.plates.set(out);
+  }
+
+  /** On the way: the destination, the next stop and a few famous neighbours. */
+  private journeyPlates(p: JourneyPlayer) {
+    const s = this.st!, out: Plate[] = [], T = s.world.terrain, f = p.frame, map = this.rig.mode === 'bird', { from, to } = this.ends, c = this.subject?.head ?? this.rig.at, leg = p.timeline.legs[f.leg], next = p.timeline.legs[f.leg + 1], near = (x: number, z: number) => Math.hypot(x - c.x, z - c.z);
+    if (to) { const q = s.sights.find((k) => k.id === to.place); out.push({ id: 'to', text: to.name || '•', x: to.x, z: to.z, y: T.at(to.x, to.z) + (q?.height ?? 6) + 6, prio: 950, kind: 'to' }); } if (map && from) out.push({ id: 'from', text: from.name || '•', x: from.x, z: from.z, y: T.at(from.x, from.z) + 4, prio: 900, kind: 'from' });
+    const stop = f.avatar.inVehicle ? f.nextStop : leg?.kind === 'walk' && next?.kind === 'ride' ? next.from.stop : undefined, ride = f.avatar.inVehicle ? leg : next; if (stop !== undefined && !(s.transit.stops[stop].underground && f.avatar.inVehicle)) { const q = s.transit.stops[stop]; if (q.name) out.push({ id: `s${stop}`, text: q.name, x: q.x, z: q.z, y: Math.max(q.y, T.at(q.x, q.z)) + 4.6, prio: 800, kind: 'stop', color: s.transit.lines.find((l) => l.id === ride?.line)?.color }); }
+    for (const q of s.sights.filter((k) => k.fame >= (map ? 30 : 42) && k.id !== to?.place && k.cat !== 'station' && near(k.x, k.z) < (map ? 1500 : 150 + k.fame * 14)).sort((a, b) => b.fame - near(b.x, b.z) / 40 - a.fame + near(a.x, a.z) / 40).slice(0, 12)) out.push({ id: q.id, text: this.title(q), x: q.x, z: q.z, y: T.at(q.x, q.z) + (q.height ?? 14) + 5, prio: q.fame - near(q.x, q.z) / 40, kind: 'sight' });
+    this.plates.set(out);
+  }
+  /** plates never hang in front of the traveller, over the vehicle or over a house that hides the place */
+  private rules(sub: RigSubject | null): PlateRules {
+    if (!sub || !this.st || this.rig.mode === 'bird') return { sights: this.player ? 8 : undefined }; const w = this.st.world, c = this.engine.camera, { w: W, h: H } = this.engine.size, a = this.ray.copy(sub.head).setY(sub.head.y + 0.25).project(c), x = (a.x * 0.5 + 0.5) * W, y = (0.5 - a.y * 0.5) * H, b = this.ray.copy(sub.head).setY(sub.head.y - 1.6).project(c), y1 = (0.5 - b.y * 0.5) * H, r = Math.max(14, (y1 - y) * 0.32), e = c.position;
+    return { sights: 3, keep: this.rig.mode === 'fps' ? null : [x - r, y - 14, x + r, y1], see: (p) => { if (this.rig.behindVehicle(p)) return false; const d = p.distanceTo(e); for (let k = 1; k < 14; k++) { const t = k / 14; if (w.terrain.at(e.x + (p.x - e.x) * t, e.z + (p.z - e.z) * t) > e.y + (p.y - e.y) * t + 1) return false; } return w.obstacles.clear01(e.x, e.y, e.z, p.x, p.y, p.z) > 1 - Math.min(0.5, 30 / d); } };
+  }
+  private ray = new THREE.Vector3();
+  /** metre of the drawn route up to which the trip is done */
+  private done(p: JourneyPlayer): number {
+    const f = p.frame, l = p.timeline.legs[f.leg], s0 = this.ribbons.starts[f.leg] ?? 0; if (l?.kind !== 'ride') return s0 + (f.legS ?? (f.phase === 'arrive' ? 1e6 : 0)); if (f.phase === 'alight' || f.phase === 'ascend') return this.ribbons.starts[f.leg + 1] ?? 1e6;
+    if (!f.avatar.inVehicle || !f.vehicle) return s0; const pat = this.st?.transit.lines.find((x) => x.id === l.line)?.patterns.find((x) => x.id === l.pattern); return s0 + Math.max(0, f.vehicle.s - (pat ? Math.max(0, pat.dist[l.fromIdx!] - 5) : 0));
   }
 
   // --- frame ----------------------------------------------------------------------------------
@@ -154,7 +176,8 @@ export class App {
     e.env.shadowRadius = clamp(sub && this.rig.mode !== 'bird' ? 34 + height * 1.6 : cam.position.distanceTo(focus) * 1.05, 34, 900); e.env.dome.visible = !under; lightHall(e.env, under); e.env.update(e.time, focus, e.renderer);
     const riding = !!f?.avatar.inVehicle && !under; e.setCutaway(sub && this.rig.mode !== 'fps' && !under ? (riding ? sub.vehicle!?.pos ?? sub.head : sub.head) : null, this.rig.mode === 'bird' ? 0.8 : 1);
     s.world.update(info); const sc = p?.scene() ?? null, key = sc ? `${sc.stop.id}${sc.arriving}` : ''; if (key !== this.sceneKey) { this.sceneKey = key; s.scenery.setScene(sc?.stop ?? null, sc?.arriving ?? false); } s.scenery.update(info, { door: p?.door ?? null, boss: sub?.vehicle && f?.vehicle ? { x: sub.vehicle.pos.x, z: sub.vehicle.pos.z, h: sub.vehicle.heading, len: sub.vehicle.spec.length, v: f.vehicle.speed } : null, avatar: sub && f && !f.avatar.inVehicle ? sub.head : null, pace: p?.playing ? sub!.pace : 1, height, stern: f?.vehicle?.kind === 'ferry' && f.avatar.inVehicle && sub?.vehicle ? this.stern.set(sub.vehicle.pos.x - Math.sin(sub.vehicle.heading) * 26, sub.vehicle.pos.y + 6, sub.vehicle.pos.z + Math.cos(sub.vehicle.heading) * 26) : null });
-    this.ribbons.update(e.size.w, e.size.h); this.ribbons.ghost(!(f?.avatar.inVehicle && this.rig.mode === 'fps')); this.ribbons.object.visible = !under && !(p && this.rig.mode === 'cinema'); this.plates.update(dt, cam, e.size.w, e.size.h, under || (!!p && this.rig.mode === 'cinema')); if ((this.platesT -= dt) < 0 && this.mode === 'explore') { this.platesT = 1.2; this.refreshPlates(); this.refineLoaded(); }
+    this.ribbons.update(e.size.w, e.size.h); const map = this.rig.mode === 'bird' || this.rig.mode === 'free', cabin = this.rig.indoors; this.ribbons.ghost(!f || map || (!f.vehicle && f.phase !== 'wait' && f.phase !== 'arrive')); this.ribbons.setDone(p ? this.done(p) : -1); this.ribbons.object.visible = !under && !cabin && !(p && this.rig.mode === 'cinema');
+    this.puck.update(sub && f && this.rig.mode === 'bird' && !under ? sub.head : null, sub?.heading ?? 0, cam, e.size.h); if (p && (this.platesT -= dt) < 0) { this.platesT = 0.6; this.refreshPlates(); } this.plates.update(dt, cam, e.size.w, e.size.h, under || cabin || (!!p && this.rig.mode === 'cinema'), this.rules(sub)); if (!p && (this.platesT -= dt) < 0 && this.mode === 'explore') { this.platesT = 1.2; this.refreshPlates(); this.refineLoaded(); }
     if (p && f) { this.pb.playing = p.playing; this.pb.speed = p.speed; this.pb.t = p.t; this.pb.duration = p.timeline.duration; this.pb.frame = f; this.pb.route = this.routeOf(p); this.pb.camera = this.camMode; this.pb.upcoming = p.upcoming(); this.ui.playback(this.pb); }
     const busy = !p && s.world.missing > 6; if (busy !== this.wasStreaming) { this.wasStreaming = busy; this.ui.streaming(busy); }
     this.audio.update(dt, { frame: f, pace: sub?.pace ?? 1, height, night: e.env.night, ...s.scenery.mood(focus), inside: !!f?.avatar.inVehicle && (this.rig.mode === 'fps' || under), vehicleDist: sub?.vehicle ? cam.position.distanceTo(sub.vehicle.pos) : 1e3, playing: !p || p.playing });

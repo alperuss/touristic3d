@@ -1,5 +1,6 @@
 import type { AreaDef, Lang, Mode, TransitData, TransitLine, TransitPattern, TransitStop } from '../contracts';
 import { inflate } from '../core/pack';
+import { romanize } from '../core/romanize';
 import type { Frame, Rect } from './frame';
 
 /**
@@ -88,14 +89,17 @@ const DETOUR: Record<Mode, number> = { bus: 1.25, trolleybus: 1.25, tram: 1.15, 
 /** cruise speed m/s at short and at long stop distances (with the two distances), seconds lost for braking and accelerating, seconds at the stop */
 const PACE: Record<Mode, [slow: number, fast: number, d0: number, d1: number, lost: number, dwell: number]> = {
   bus: [7.2, 16, 800, 6000, 11, 18], trolleybus: [7.2, 14, 800, 6000, 11, 18], tram: [9, 15, 700, 4000, 12, 20], metro: [15.5, 24, 1000, 5000, 18, 25], monorail: [14, 20, 1000, 4000, 18, 25],
-  rail: [19, 34, 1500, 15000, 30, 35], funicular: [4, 7, 300, 2000, 12, 60], ferry: [5.6, 13, 3000, 60000, 90, 180], taxi: [8, 20, 1000, 8000, 10, 0],
+  rail: [19, 34, 1500, 15000, 30, 35], funicular: [4, 7, 300, 2000, 12, 60], ferry: [5.4, 13, 3000, 60000, 170, 180], taxi: [8, 20, 1000, 8000, 10, 0],
 };
+/** a water bus on a canal casts off in a minute and has no way to gain; a ship across a strait takes its time at both ends */
+const ship = (d: number) => Math.min(1, d / 2500);
 /** Seconds from departure at one stop to arrival at the next, `d` metres of track apart. */
 export function legSeconds(mode: Mode, d: number): number {
   const [v0, v1, d0, d1, lost] = PACE[mode], t = Math.min(1, Math.max(0, (d - d0) / (d1 - d0)));
-  return d / (v0 + (v1 - v0) * t) + lost;
+  return d / (v0 + (v1 - v0) * t) + (mode === 'ferry' ? lost * (0.25 + 0.75 * ship(d)) : lost);
 }
-export const dwellSeconds = (mode: Mode) => PACE[mode][5];
+/** Seconds at a stop; `d` = metres to the next one */
+export const dwellSeconds = (mode: Mode, d = Infinity) => PACE[mode][5] * (mode === 'ferry' ? 0.25 + 0.75 * ship(d) : 1);
 
 // --- colours -----------------------------------------------------------------------------
 const PALETTE: Record<Mode, string[]> = {
@@ -117,6 +121,10 @@ const patternId = (code: number) => {
   const variant = Math.floor(code / 2) % 16, id = Math.floor(code / 32);
   return code % 2 ? `w${Math.floor(id / 16)}.${id % 16}` : variant ? `r${id}.${variant}` : `r${id}`;
 };
+
+/** Round trips for sightseers are a product, not a way to get somewhere: day tickets, brand names, commentary. Judged by the name, not by the company, which often runs normal lines as well. */
+const TOUR_BUS = /hop[\s-]?(on|off)|sight-?\s?seeing|\bbig ?bus\b|tootbus|open ?tour|city ?tour\b|stadtrundfahrt|bus tur[ií]stic|turibus|gr[ae]y ?line|觀光巴士|观光巴士/i, TOUR_BOAT = /\btours?\b|rundfahrt|cruise|croisière|crociera|круиз|экскурс|sight-?seeing|hop[\s-]?on/i;
+export const isTour = (l: { mode: Mode; ref: string; name: string; operator?: string; network?: string }) => (l.mode === 'bus' ? TOUR_BUS.test(`${l.ref}|${l.name}|${l.operator ?? ''}|${l.network ?? ''}`) : l.mode === 'ferry' && TOUR_BOAT.test(`${l.ref}|${l.name}`));
 
 interface Index { modes: Mode[]; langs: Lang[]; shards: [file: string, lon0: number, lat0: number, lon1: number, lat1: number][] }
 
@@ -148,7 +156,7 @@ export class TransitWorld {
   }
 
   /** All lines with at least two stops inside `bbox` (local metres). Patterns are complete, so they reach beyond the box. */
-  async load(_area: AreaDef, frame: Frame, bbox: Rect): Promise<TransitData> {
+  async load(area: AreaDef, frame: Frame, bbox: Rect): Promise<TransitData> {
     const ix = await this.getIndex();
     const lon0 = frame.lon(bbox.x0), lon1 = frame.lon(bbox.x1), lat0 = frame.lat(bbox.z1), lat1 = frame.lat(bbox.z0);
     const files = ix.shards.filter((s) => s[1] < lon1 && s[3] > lon0 && s[2] < lat1 && s[4] > lat0);
@@ -164,17 +172,17 @@ export class TransitWorld {
         const mode = ix.modes[s.mode[i]!]!, id = `${GROUP[mode]}${(s.lon[i]! + 18000000).toString(36)}.${(s.lat[i]! + 9000000).toString(36)}`;
         let k = stopAt.get(id);
         if (k === undefined) {
-          const f = s.flags[i]!;
+          const f = s.flags[i]!, en = s.names[i]?.en ? undefined : romanize(s.name[i]!, area.country), names = en ? { ...s.names[i], en } : s.names[i]; // as on the signs in Latin letters
           stopAt.set(id, k = stops.length);
           stops.push({
-            id, name: s.name[i]!, names: s.names[i], mode, x: frame.x(s.lon[i]! / 1e5), y: 0, z: frame.z(s.lat[i]! / 1e5), heading: NaN,
+            id, name: s.name[i]!, names, mode, x: frame.x(s.lon[i]! / 1e5), y: 0, z: frame.z(s.lat[i]! / 1e5), heading: NaN,
             shelter: (f & StopFlag.Shelter) > 0, bench: (f & StopFlag.Bench) > 0, underground: (f & StopFlag.Underground) > 0, access: [], lines: [],
           });
         }
         return local[i] = k;
       };
       for (const l of s.lines) {
-        const mode = ix.modes[l.mode]!;
+        const mode = ix.modes[l.mode]!; if (isTour({ ...l, mode })) continue;
         for (let q = l.p0; q < l.p1; q++) {
           let hits = 0;
           for (let i = s.start[q]!; i < s.start[q + 1]! && hits < 2; i++) hits += inside[s.stops[i]!]!;
@@ -200,6 +208,7 @@ export class TransitWorld {
       const ends = [stops[main.stops[0]!]!.name, stops[main.stops[main.stops.length - 1]!]!.name].filter(Boolean);
       l.name ||= [...new Set(ends)].join(' – ');
       l.ref ||= l.name.length <= 14 ? l.name : '';
+      if (l.mode === 'funicular' && !l.headwayKnown) l.headway = Math.min(900, Math.max(240, main.run[main.run.length - 1]! + 150)); // two cars on one rope: one leaves when the other arrives
       for (const i of new Set(l.patterns.flatMap((p) => p.stops))) stops[i]!.lines.push(l.id);
     }
     return { stops, lines: [...lines.values()] };
@@ -207,10 +216,10 @@ export class TransitWorld {
 }
 
 function pattern(id: string, sign: string, list: number[], mode: Mode, stops: readonly TransitStop[]): TransitPattern {
-  const dist = [0], run = [0], dwell = dwellSeconds(mode);
+  const dist = [0], run = [0];
   for (let i = 1; i < list.length; i++) {
     const p = stops[list[i - 1]!]!, q = stops[list[i]!]!, d = Math.max(Math.hypot(q.x - p.x, q.z - p.z) * DETOUR[mode], 1);
-    dist.push(dist[i - 1]! + d); run.push(run[i - 1]! + (i > 1 ? dwell : 0) + legSeconds(mode, d));
+    dist.push(dist[i - 1]! + d); run.push(run[i - 1]! + (i > 1 ? dwellSeconds(mode, d) : 0) + legSeconds(mode, d));
   }
   const last = list[list.length - 1]!;
   return { id, headsign: sign || stops[last]!.name, stops: list, shape: null, dist, under: [], run, circular: list[0] === last };

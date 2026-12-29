@@ -15,7 +15,7 @@ const STONE = new Set(['TR', 'FR', 'IT', 'ES', 'PT', 'GB', 'IE', 'DE', 'AT', 'CH
 export class Bridges implements BlockPart {
   readonly object = new THREE.Group(); readonly look: GroundLook; private old: boolean; private blocks = new Map<number, THREE.Group | null>();
   private ground: THREE.MeshStandardMaterial; private decals: THREE.MeshStandardMaterial;
-  constructor(country: string, lat = 45) { this.look = lookFor(country, lat); const u = lookUniforms(this.look); this.ground = groundMaterial(u); this.decals = decalMaterial(u); this.old = STONE.has(country); this.object.name = 'bridges'; }
+  constructor(country: string, lat = 45, lon = NaN) { this.look = lookFor(country, lat, lon); const u = lookUniforms(this.look); this.ground = groundMaterial(u); this.decals = decalMaterial(u); this.old = STONE.has(country); this.object.name = 'bridges'; }
   async add(b: BlockData): Promise<void> {
     if (this.blocks.has(b.key)) return; this.blocks.set(b.key, null); const n = b.nets, walk = n?.walk ?? null, drive = n?.drive ?? null;
     const d = await run('lines', { ...blockInput(b, blockBox(b)), rails: b.rails, bridges: b.bridges, walk: walk && { a: walk.a, kind: walk.kind, geo: walk.geo, v: walk.v }, drive: drive && { a: drive.a, kind: drive.kind, geo: drive.geo, v: drive.v, half: drive.half, lanes: drive.lanes, oneway: drive.oneway }, roads: drive && { a: drive.a, kind: drive.kind, geo: drive.geo, v: drive.v, half: drive.half } }, this.look, this.old);

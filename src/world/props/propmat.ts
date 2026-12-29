@@ -72,10 +72,10 @@ export function lampLights(data: Float32Array): THREE.Mesh | null {
   const m = new THREE.Mesh(g, lampMat); m.renderOrder = 6; m.name = 'lamp-light'; m.onBeforeRender = (r, _s, cam) => { const c = cam as THREE.PerspectiveCamera; lampMat!.uniforms.uPx.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / r.domElement.height; lampMat!.uniformsNeedUpdate = true; }; return m;
 }
 
-/** wires: camera facing ribbons that never get thinner than about one pixel */
+/** wires: camera facing ribbons; below one pixel they get fainter instead of thinner, so a street of cables never clots into a black band */
 let wireMat: THREE.MeshBasicMaterial | undefined; const WPX = { value: 0.001 };
 export function wireMesh(w: { position: Float32Array; dir: Float32Array; side: Float32Array; index: Uint32Array }): THREE.Mesh {
-  wireMat ??= extend(new THREE.MeshBasicMaterial({ color: 0x1c1e20, side: THREE.DoubleSide }), { key: 'wire', uniforms: { uWp: WPX }, vertexPars: 'attribute vec3 aDir; attribute float aSide; uniform float uWp;', vertex: `{ vec3 wp = ( modelMatrix * vec4( position, 1.0 ) ).xyz, e = cameraPosition - wp; float d = length( e ); vec3 s = normalize( cross( aDir, e / d ) ); transformed += s * sign( aSide ) * max( 0.009 * abs( aSide ), d * uWp * 0.55 ); }` });
+  wireMat ??= extend(new THREE.MeshBasicMaterial({ color: 0x1c1e20, side: THREE.DoubleSide, transparent: true, depthWrite: false }), { key: 'wire', uniforms: { uWp: WPX }, vertexPars: 'attribute vec3 aDir; attribute float aSide; uniform float uWp; varying float vThin;', fragmentPars: 'varying float vThin;', color: 'diffuseColor.a = vThin; if ( vThin < 0.02 ) discard;', vertex: `{ vec3 wp = ( modelMatrix * vec4( position, 1.0 ) ).xyz, e = cameraPosition - wp; float d = length( e ); vec3 s = normalize( cross( aDir, e / d ) ); float w = 0.011 * abs( aSide ), px = d * uWp * 0.55; transformed += s * sign( aSide ) * max( w, px ); vThin = min( 1.0, 1.25 * w / px ) * ( 1.0 - smoothstep( 220.0, 420.0, d ) ); }` });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(w.position, 3)); g.setAttribute('aDir', new THREE.BufferAttribute(w.dir, 3)); g.setAttribute('aSide', new THREE.BufferAttribute(w.side, 1)); g.setIndex(new THREE.BufferAttribute(w.index, 1)); g.computeBoundingSphere(); g.boundingSphere!.radius += 1;
   const m = new THREE.Mesh(g, wireMat); m.name = 'wires'; m.onBeforeRender = (r, _s, cam) => { const c = cam as THREE.PerspectiveCamera; WPX.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / r.domElement.height; }; return m;
 }

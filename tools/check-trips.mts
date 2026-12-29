@@ -37,6 +37,16 @@ const TRIPS: [string, string, P, P, RegExp][] = [
   ['lisbon', 'PT', [38.7139, -9.1335, 'Castle'], [38.6916, -9.216, 'Belem'], /tram|bus|rail/],
   ['hongkong', 'HK', [22.2937, 114.1688, 'Star Ferry Pier'], [22.2871, 114.1575, 'Central'], /ferry|metro/],
   ['singapore', 'SG', [1.2868, 103.8545, 'Merlion'], [1.2816, 103.8636, 'Gardens by the Bay'], /metro|bus|walk/],
+  // stations: viaducts, island platforms, changes between levels, cable railways
+  ['rail-bangkok', 'TH', [13.7443, 100.5405, 'Erawan Shrine'], [13.7649, 100.5383, 'Victory Monument'], /metro BTS/],
+  ['rail-yamanote', 'JP', [35.7142, 139.7741, 'Ueno'], [35.6595, 139.7005, 'Shibuya'], /rail|metro/],
+  ['rail-akihabara', 'JP', [35.7148, 139.7967, 'Senso-ji'], [35.6812, 139.7671, 'Tokyo Station'], /rail|metro/],
+  ['rail-paris6', 'FR', [48.8584, 2.2945, 'Eiffel Tower'], [48.8339, 2.3324, 'Catacombs'], /metro/],
+  ['rail-london', 'GB', [51.5194, -0.127, 'British Museum'], [51.4826, -0.0077, 'Greenwich'], /metro|rail/],
+  ['rail-berlin', 'DE', [52.5163, 13.3777, 'Brandenburg Gate'], [52.5054, 13.4394, 'East Side Gallery'], /rail|metro/],
+  ['rail-taksim', 'TR', [41.0385, 28.9992, 'Dolmabahce'], [41.0369, 28.985, 'Taksim'], /funicular/],
+  ['rail-montmartre', 'FR', [48.8839, 2.3437, 'Anvers'], [48.8867, 2.3431, 'Sacre-Coeur'], /funicular|walk/],
+  ['rail-marmaray', 'TR', [41.0128, 28.9759, 'Topkapi'], [41.0235, 29.0147, 'Uskudar'], /rail/],
   ['marrakesh', 'MA', [31.6258, -7.9891, 'Jemaa el-Fnaa'], [31.6417, -8.003, 'Majorelle'], /bus|walk|taxi/],
 ];
 const src = new DiskSource() as unknown as TileSource, only = process.argv[2] ?? '';

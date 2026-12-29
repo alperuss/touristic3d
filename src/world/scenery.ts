@@ -20,7 +20,7 @@ import { TreesLayer } from './props/trees';
 import type { World } from './world';
 
 export function buildLayers(style: StyleProfile, _left: boolean, area: AreaDef, _q: Quality): TileLayer[] {
-  const ground = new GroundLayer(area.country, area.lat0); cutGround(ground.material); // openings for metro stairs and pontoons
+  const ground = new GroundLayer(area.country, area.lat0, 1, area.lon0); cutGround(ground.material); // openings for metro stairs and pontoons
   return [ground, new BuildingsLayer({ country: area.country, lat: area.lat0, lon: area.lon0, style }), new TreesLayer(), new PropsLayer(style, area.country)];
 }
 
@@ -31,7 +31,7 @@ async function make<T>(path: string, name: string, ...args: unknown[]): Promise<
   try { const m = await mods[path]?.(), C = m?.[name] as (new (...a: unknown[]) => T) | undefined; return C ? new C(...args) : null; } catch (e) { console.warn(`scenery: ${name} is missing`, e); return null; }
 }
 interface BlockPart extends WorldPart { addBlock(b: BlockData): void | Promise<void>; removeBlock(key: number): void; dispose?(): void }
-interface StopsPart extends WorldPart { setStops(stops: TransitStop[], lines: TransitLine[], near: THREE.Vector3): void; connect(c: StopsContext): void; dispose?(): void }
+interface StopsPart extends WorldPart { setStops(stops: TransitStop[], lines: TransitLine[], near: THREE.Vector3): void; connect(c: StopsContext): void; clear?(a: THREE.Vector3, b: THREE.Vector3): number; dispose?(): void }
 interface ShrinePart { readonly object: THREE.Object3D; add(key: number, defs: ShrineDef[]): void; remove(key: number): void; update(focus: THREE.Vector3): void; setQuality(q: Quality): void; dispose?(): void }
 interface HeroPart { readonly object: THREE.Object3D; update(focus: THREE.Vector3): void; setQuality(q: Quality): void; dispose?(): void }
 interface FarPart extends WorldPart { load(x: number, z: number, reach?: number): Promise<void> }
@@ -59,7 +59,7 @@ export class Scenery {
   private async load() {
     const { style, area, frame, source } = this.d, q = this.quality;
     const [bridges, backdrop, stops, shrines, heroes, marine, crowd] = await Promise.all([
-      make<BlockPart>('./ground/index.ts', 'Bridges', area.country, area.lat0), make<FarPart>('./ground/index.ts', 'Backdrop', area, source), make<StopsPart>('./props/stops.ts', 'Stops', style, area.country),
+      make<BlockPart>('./ground/index.ts', 'Bridges', area.country, area.lat0, area.lon0), make<FarPart>('./ground/index.ts', 'Backdrop', area, source), make<StopsPart>('./props/stops.ts', 'Stops', style, area.country),
       make<ShrinePart>('./landmarks/shrines/field.ts', 'ShrineField', style, q, area.country), make<HeroPart>('./landmarks/heroes.ts', 'Heroes', frame, q), make<MarinePart>('./life/marine.ts', 'MarineLife', { frame, quality: q, seed: 7, country: area.country }), make<CrowdPart>('../actors/crowd.ts', 'Crowd', FOLK.ultra[0] + 24, q, style)]);
     if (this.dead) return; const show = (p: { object: THREE.Object3D } | null) => { if (p?.object) this.object.add(p.object); };
     [bridges, backdrop, stops, shrines, heroes, marine, crowd].forEach(show); if (bridges?.addBlock) this.parts.push(bridges); this.backdrop = backdrop; this.stops = stops?.setStops ? stops : null; this.stops?.connect(this.around); this.shrines = shrines?.add ? shrines : null; this.heroes = heroes; this.marine = marine; this.crowd = crowd;
@@ -77,6 +77,8 @@ export class Scenery {
   }
   private signals() { const o: number[] = []; for (const b of this.blocks.values()) for (const c of b.cells) for (let i = 0; i < c.crossings.length; i += 6) if (c.crossings[i + 5] === 1) o.push(c.cx + c.crossings[i], c.cz + c.crossings[i + 1]); this.traffic.setSignals(Float32Array.from(o)); }
 
+  /** free part 0..1 of a camera ray between shelters */
+  clear(a: THREE.Vector3, b: THREE.Vector3): number { return this.stops?.clear?.(a, b) ?? 1; }
   attach(world: World) { this.world = world; this.stops?.connect(this.around); }
   addBlock(b: BlockData) {
     this.hideUnderHeroes(b); this.blocks.set(b.key, b); this.replan = 1.2; for (const p of this.parts) void p.addBlock(b); this.traffic.addBlock(b.nets); this.signals(); this.addLate(b);

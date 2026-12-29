@@ -5,7 +5,7 @@
  */
 import { BLOCK_Z, CELLS, CELL_Z, Mat, type BridgeDef, type CellData, type RailDef } from '../contracts';
 import { hash2 } from '../core/math';
-import { styleFor } from '../core/style';
+import { styleOf } from '../core/style';
 import type { BlockContext } from './context';
 import { Place, STREAM, decksOf, wetOf, type DeckIndex } from './decks';
 import { tileKey } from './frame';
@@ -54,7 +54,7 @@ export interface Streets { chains: Chain[]; nodes: Map<string, Node>; paths: Cha
 
 /** chains of all surface streets and paths (also what paint and crossings are placed on) */
 export function streetsOf(ctx: BlockContext, place: Map<string, Place>): Streets {
-  const cobbles = styleFor(ctx.area.country, ctx.area.lat0).cobbles, loose = (e: RoadEdge) => e.surface === 'gravel' || e.surface === 'dirt' || e.surface === 'unpaved';
+  const cobbles = styleOf(ctx.area).cobbles, loose = (e: RoadEdge) => e.surface === 'gravel' || e.surface === 'dirt' || e.surface === 'unpaved';
   const paving = (e: RoadEdge): Paving => {
     if (loose(e)) return Paving.Dirt;
     if (e.car) { if (e.surface === 'paving_stones') return Paving.Cobble; if (e.surface) return Paving.Asphalt; if (e.cls === 'track') return Paving.Dirt; return ['residential', 'living_street', 'unclassified', 'service'].includes(e.cls) && e.hw < 3 && e.freeL + e.freeR < 12 && strHash(e.name ?? e.seg) < cobbles ? Paving.Cobble : Paving.Asphalt; }

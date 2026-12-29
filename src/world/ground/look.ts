@@ -40,8 +40,8 @@ const P: Record<string, Partial<GroundLook>> = {
   AU: { paving: Paving.Score, slab: [1.5, 1.5], border: false, signal: CrossStyle.Lines, dash: [3, 9], kerbW: 0.15, dry: 0.4 }, NZ: { paving: Paving.Score, slab: [1.5, 1.5], border: false, signal: CrossStyle.Lines, dash: [3, 7] }, ZA: { paving: Paving.Interlock, border: false, dry: 0.4 },
   NO: { paving: Paving.Asphalt, pavement: 0x858381, border: true }, SE: { paving: Paving.Slabs, slab: [0.35, 0.35] }, DK: { paving: Paving.Slabs, slab: [0.8, 0.62], pavement: 0xa8a59f }, FI: { paving: Paving.Asphalt, pavement: 0x858381, border: true },
 };
-export function lookFor(country: string, lat = 45): GroundLook {
-  const s = styleFor(country, lat), dry = Math.abs(lat) > 18 && Math.abs(lat) < 34 ? 0.35 : 0;
+export function lookFor(country: string, lat = 45, lon = NaN): GroundLook {
+  const s = styleFor(country, lat, lon), dry = Math.abs(lat) > 18 && Math.abs(lat) < 34 ? 0.35 : 0;
   const base: GroundLook = {
     paving: Paving.Slabs, slab: [0.5, 0.5], pavement: s.pavement, border: true, asphalt: s.asphalt, setts: Setts.Arc, cobble: 0x6f6d6b, kerb: 0xb3aea5, kerbW: 0.22, kerbPaint: null,
     zebra: s.crossing === 'ladder' ? CrossStyle.Ladder : s.crossing === 'lines' ? CrossStyle.Lines : CrossStyle.Zebra, signal: s.crossing === 'lines' ? CrossStyle.Lines : CrossStyle.Zebra,

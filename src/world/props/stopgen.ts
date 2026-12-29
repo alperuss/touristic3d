@@ -7,6 +7,7 @@ import { add, arc, Mesh, mix, roundRect, shade, type Geo, type V3 } from './mesh
 import { bin, Code, P, slat, ticketMachine } from './propgen';
 import { art, Art } from './propatlas-uv';
 import type { PropStyle } from './regions';
+import { climb, type ClimbOpt } from './climbgen';
 
 /** printed areas of a stop's slot in the sign atlas, px: x, y, w, h (slot 512 x 256) */
 export const enum Part { Name, Flag, Lines, Word, Low }
@@ -14,7 +15,7 @@ export const PARTS: Record<Part, [number, number, number, number]> = { [Part.Nam
 export interface StopGeo { solid: Geo; glass: Geo | null; signs: Geo /* uv 0..1 inside a part, fx.x = Part, fx.y = lit */; pit?: Geo; lid?: V3[]; lights: number[] /* x,y,z of ground point, height, radius (model space) */ }
 export interface StopColors { main: number; accent: number }
 
-class Kit {
+export class Kit {
   readonly s: P; readonly g: Mesh; readonly t: Mesh; readonly lights: number[] = [];
   constructor(readonly mid: boolean, readonly st: PropStyle, readonly c: StopColors, v = 0, seed = 7) { this.s = new P(mid, st, v, seed); this.g = new Mesh(); this.t = new Mesh(); for (const m of [this.s, this.g, this.t]) m.rotY(Math.PI); this.g.paint(0xcfe6e6); }
   at(x: number, y: number, z: number, ry: number, f: () => void) { const all = [this.s, this.g, this.t]; for (const m of all) m.push().move(x, y, z).rotY(ry); f(); for (const m of all) m.pop(); return this; }
@@ -67,7 +68,7 @@ function sweep(s: P, e: Edge, rows: readonly (readonly [number, number])[], flip
   for (let q = 0; q + 1 < rows.length; q++) for (let i = 0; i + 1 < n; i++) { const f = [at(i, rows[q]), at(i, rows[q + 1]), at(i + 1, rows[q + 1]), at(i + 1, rows[q])]; s.face(flip ? f.reverse() : f); }
   return { at: (t: number, back: number): { p: V3; ry: number } => { const u = Math.min(n - 1.001, Math.max(0, t * (n - 1))), i = Math.floor(u), A = at(i, [back, 0]), B = at(i + 1, [back, 0]), p = mix(A, B, u - i); return { p, ry: Math.atan2(N[i][0], N[i][1]) }; } };
 }
-export interface PlatformOpt { edge?: Edge; length: number; width: number; drop: number /* platform top above the ground */; canopy: number /* metres of roof */; tram: boolean; gap: number /* passenger to edge */; legs?: number /* height above the street of a platform on columns */ }
+export interface PlatformOpt { edge?: Edge; length: number; width: number; drop: number /* platform top above the ground */; canopy: number /* metres of roof */; tram: boolean; gap: number /* passenger to edge */; legs?: number /* height above the street of a platform on columns */; open?: number[] /* x of the gaps in the railing at the back, where stairs arrive */ }
 export function platform(mid: boolean, st: PropStyle, c: StopColors, o: PlatformOpt): StopGeo {
   const k = new Kit(mid, st, c, 0, 33), { s } = k, e = o.edge ?? straight(o.length, o.gap), W = o.width, d = o.drop + 0.5; let L = 0; for (let i = 1; i < e.length; i++) L += Math.hypot(e[i][0] - e[i - 1][0], e[i][1] - e[i - 1][1]);
   const T = o.tram ? 0.035 : 0.018; // a hair above the pavement, in case the platform is level with it
@@ -77,7 +78,7 @@ export function platform(mid: boolean, st: PropStyle, c: StopColors, o: Platform
   // ends: ramps for trams, stairs-free blocks with a gate for trains
   for (const q of [0, 1]) { const E = at(q, W / 2), R = o.tram ? Math.max(1.6, o.drop * 9) : 0.3; s.push().move(...E.p).rotY(E.ry + (q ? -Math.PI / 2 : Math.PI / 2)); s.m(0xa9a398, 0.9).face([[-W / 2, T, 0], [-W / 2, -d + 0.5 - (o.tram ? 0 : 0.0), R], [W / 2, -d + 0.5, R], [W / 2, T, 0]]); s.m(CONC, 0.9).face([[-W / 2, T, 0], [-W / 2, -d, 0], [-W / 2, -d, R], [-W / 2, -d + 0.5, R]]).face([[W / 2, T, 0], [W / 2, -d + 0.5, R], [W / 2, -d, R], [W / 2, -d, 0]]); if (!o.tram) { s.m(STEEL, 0.45, 0.45); for (const x of [-W / 2 + 0.1, 0, W / 2 - 0.1]) s.push().move(x, 0, -0.1).box(0.05, 1.1, 0.05).pop(); for (const y of [0.55, 1.1]) s.push().move(0, y, -0.1).cube(W - 0.1, 0.045, 0.045).pop(); } s.pop(); }
   // railing along the back
-  if (o.width > 1.6) { s.m(STEEL, 0.45, 0.45); const n = Math.max(2, Math.round(L / (mid ? 6 : 2))); let last: V3 | null = null; for (let i = 0; i <= n; i++) { const q = at(i / n, W - 0.08), t: V3 = [q.p[0], q.p[1] + 1.05, q.p[2]]; if (o.tram && Math.abs(i / n - 0.5) < 0.2) { last = null; continue; } s.push().move(...q.p).rotY(q.ry).box(0.045, 1.05, 0.045, mid ? 0 : 0.006).pop(); if (last) { s.bar(last, t, 0.05, 0.04); s.bar(add(last, [0, -0.5, 0]), add(t, [0, -0.5, 0]), 0.03, 0.03); if (!mid) s.bar(add(last, [0, -0.87, 0]), add(t, [0, -0.87, 0]), 0.03, 0.03); } last = t; } }
+  if (o.width > 1.6) { s.m(STEEL, 0.45, 0.45); const n = Math.max(2, Math.round(L / (mid ? 6 : 2))); let last: V3 | null = null; for (let i = 0; i <= n; i++) { const q = at(i / n, W - 0.08), t: V3 = [q.p[0], q.p[1] + 1.05, q.p[2]]; if ((o.tram && Math.abs(i / n - 0.5) < 0.2) || o.open?.some((x) => Math.abs(q.p[0] - x) < 1.6 + L / n / 2)) { last = null; continue; } s.push().move(...q.p).rotY(q.ry).box(0.045, 1.05, 0.045, mid ? 0 : 0.006).pop(); if (last) { s.bar(last, t, 0.05, 0.04); s.bar(add(last, [0, -0.5, 0]), add(t, [0, -0.5, 0]), 0.03, 0.03); if (!mid) s.bar(add(last, [0, -0.87, 0]), add(t, [0, -0.87, 0]), 0.03, 0.03); } last = t; } }
   const put = (t: number, back: number, ry: number, f: () => void) => { const q = at(t, back); k.at(q.p[0], q.p[1] + T, q.p[2], q.ry + ry, f); };
   if (o.tram) { if (W >= 1.9) { put(0.5, W - 0.75, 0, () => shelter(k, Math.min(5.4, L * 0.3), 1.3, 1)); put(0.72, W - 0.42, 0, () => { ticketMachine(s); }); put(0.25, W - 0.35, 0, () => { const v = new P(mid, st, 1, 5); void v; bin(s); }); } }
   else if (o.canopy > 0) { // butterfly roof on Y columns
@@ -85,7 +86,7 @@ export function platform(mid: boolean, st: PropStyle, c: StopColors, o: Platform
     for (let i = 0; i < n; i++) { const A = P0[i], B = P0[i + 1]; for (const [a, b, d2, e2] of [[A.l, A.m, B.m, B.l], [A.m, A.r, B.r, B.m]] as V3[][]) { const up = [a, b, d2, e2].map((p) => [p[0], p[1] + 0.12, p[2]] as V3); s.m(shade(c.main, 0.8), 0.5, 0.2).face(up); s.m(0xe3e6e2, 0.6).face([e2, d2, b, a]); } s.m(shade(c.main, 0.62), 0.5, 0.2).bar([A.l[0], A.l[1] + 0.06, A.l[2]], [B.l[0], B.l[1] + 0.06, B.l[2]], 0.05, 0.2).bar([A.r[0], A.r[1] + 0.06, A.r[2]], [B.r[0], B.r[1] + 0.06, B.r[2]], 0.05, 0.2); s.m(0xfff4e0, 0.3, 0, 3).bar(add(mix(A.m, A.l, 0.5), [0, -0.03, 0]), add(mix(B.m, B.l, 0.5), [0, -0.03, 0]), 0.09, 0.03); const g = mix(A.m, B.m, 0.5); k.lights.push(g[0], g[1] - 3.35, g[2], 3.2, 5.5); }
   }
   // name boards on two posts, repeated so that one is always in view from the train
-  const boards = o.tram ? [0.12, 0.88] : [0.08, 0.3, 0.5, 0.7, 0.92]; for (const t of boards) put(t, W - 0.3, 0, () => { s.m(STEEL, 0.45, 0.45); const w = o.tram ? 1.9 : 2.6, h = w * 0.1875, y = 2.15; for (const x of [-w / 2 - 0.03, w / 2 + 0.03]) s.push().move(x, 0, 0).box(0.06, y + h / 2 + 0.04, 0.06, mid ? 0 : 0.01).pop(); s.push().move(0, y, 0).cube(w, h + 0.04, 0.05, mid ? 0 : 0.01).pop(); k.sign(Part.Name, w - 0.04, h, 0, y, 0.027, 0.8, 0.054); if (o.tram) { s.m(STEEL, 0.45, 0.45).push().move(0, y - h / 2 - 0.24, 0).cube(1.0, 0.44, 0.04, mid ? 0 : 0.01).pop(); k.sign(Part.Lines, 0.98, 0.41, 0, y - h / 2 - 0.24, 0.0215, 0.5, 0.043); } });
+  const boards = o.tram ? [0.12, 0.88] : [0.08, 0.3, 0.5, 0.7, 0.92]; for (const t of boards) if (!o.open?.some((x) => Math.abs(at(t, W).p[0] - x) < 3.4)) put(t, W - 0.3, 0, () => { s.m(STEEL, 0.45, 0.45); const w = o.tram ? 1.9 : 2.6, h = w * 0.1875, y = 2.15; for (const x of [-w / 2 - 0.03, w / 2 + 0.03]) s.push().move(x, 0, 0).box(0.06, y + h / 2 + 0.04, 0.06, mid ? 0 : 0.01).pop(); s.push().move(0, y, 0).cube(w, h + 0.04, 0.05, mid ? 0 : 0.01).pop(); k.sign(Part.Name, w - 0.04, h, 0, y, 0.027, 0.8, 0.054); if (o.tram) { s.m(STEEL, 0.45, 0.45).push().move(0, y - h / 2 - 0.24, 0).cube(1.0, 0.44, 0.04, mid ? 0 : 0.01).pop(); k.sign(Part.Lines, 0.98, 0.41, 0, y - h / 2 - 0.24, 0.0215, 0.5, 0.043); } });
   if (!mid) for (const t of o.tram ? [0.02, 0.98] : [0.02, 0.18, 0.82, 0.98]) put(t, W - 0.25, 0, () => { s.m(STEEL, 0.45, 0.45).lathe([[0.07, 0], [0.055, 0.4], [0.04, 4.2], [0, 4.22]], 10).push().move(0, 4.2, 0.45).cube(0.16, 0.05, 1.0, 0.012).pop(); s.m(0xfff4e0, 0.3, 0, 4).push().move(0, 4.172, 0.6).rotX(Math.PI / 2).panel(0.12, 0.6).pop(); const q = at(t, W - 0.25).p; k.lights.push(q[0], q[1], q[2], 4.1, 6); });
   return k.done();
 }
@@ -109,7 +110,7 @@ export function ferryLanding(mid: boolean, st: PropStyle, c: StopColors, land: V
   return k.done();
 }
 /** row of n turnstile lanes across X */
-function gates(k: Kit, n: number) {
+export function gates(k: Kit, n: number) {
   const { s, mid } = k, w = 0.92; for (let i = 0; i <= n; i++) { const x = (i - n / 2) * w; s.m(0xd3d7d8, 0.35, 0.55).push().move(x, -0.3, 0).box(0.24, 1.28, 1.3, mid ? 0 : 0.05).pop(); s.m(0x14181b, 0.4).push().move(x, 0.982, 0.42).rotX(-Math.PI / 2).panel(0.17, 0.3).pop(); s.m(0x28f090, 0.4, 0, 1.6, Code.Always).push().move(x, 0.9835, 0.44).rotX(-Math.PI / 2).panel(0.09, 0.09).pop(); if (!mid && i < n) { s.metal(INOX, 0.3); for (let q = 0; q < 3; q++) { const a = -0.5 + (q * TAU) / 3; s.tube([[x + 0.12, 0.8, 0], [x + 0.12 + Math.max(0.12, Math.cos(a) * 0.5 + 0.2), 0.8 + Math.sin(a) * 0.32, Math.cos(a * 2) * 0.06]], 0.018, 6); } } }
   s.m(STEEL, 0.45, 0.45); for (const x of [-(n / 2) * w - 0.35, (n / 2) * w + 0.35]) s.push().move(x, -0.3, 0).box(0.12, 3.0, 0.12, mid ? 0 : 0.015).pop(); s.push().move(0, 2.72, 0).box(n * w + 0.9, 0.5, 0.16, mid ? 0 : 0.02).pop(); k.sign(Part.Name, 2.5, 0.469, 0, 2.97, 0.082, 0.9, 0.164);
 }
@@ -148,12 +149,13 @@ export function taxiStand(mid: boolean, st: PropStyle, c: StopColors, dir: numbe
   const k = new Kit(mid, st, c, 0, 61), { s } = k; k.at(-dir * 1.2, 0, 0.3, 0, () => { s.m(STEEL, 0.45, 0.45).push().move(0, -0.4, 0); s.post(0.045, 0.045, 3.35); s.pop(); s.m(0x1b1c1e, 0.45).push().move(0, 2.75, 0).cube(1.02, 0.34, 0.16, mid ? 0 : 0.03).pop(); k.sign(Part.Word, 0.98, 0.204, 0, 2.75, 0.082, 1.4, 0.164); s.m(0x1b1c1e, 0.5).push().move(0, 2.28, 0).cube(0.4, 0.4, 0.03, mid ? 0 : 0.006).pop(); k.sign(Part.Flag, 0.31, 0.3875, 0, 2.28, 0.0162, 0.6, 0.0324); }); k.lights.push(dir * -1.2, 0, 0.3, 2.6, 2.5); return k.done();
 }
 
-export type StopKind = { kind: 'bus'; o: Parameters<typeof busStop>[3] } | { kind: 'platform'; o: PlatformOpt } | { kind: 'ferry'; land: V3 | null; gap: number } | { kind: 'metro'; o: MetroOpt } | { kind: 'taxi'; dir: number };
+export type StopKind = { kind: 'bus'; o: Parameters<typeof busStop>[3] } | { kind: 'platform'; o: PlatformOpt } | { kind: 'ferry'; land: V3 | null; gap: number } | { kind: 'metro'; o: MetroOpt } | { kind: 'taxi'; dir: number } | { kind: 'climb'; o: ClimbOpt };
 export type StopRequest = StopKind & { t: 'stop'; mid: boolean; style: PropStyle; colors: StopColors };
 export function buildStop(q: StopRequest): StopGeo {
   switch (q.kind) {
     case 'bus': return busStop(q.mid, q.style, q.colors, q.o);
     case 'platform': return platform(q.mid, q.style, q.colors, q.o);
+    case 'climb': return climb(q.mid, q.style, q.colors, q.o);
     case 'ferry': return ferryLanding(q.mid, q.style, q.colors, q.land, q.gap);
     case 'metro': return metroEntrance(q.mid, q.style, q.colors, q.o);
     case 'taxi': return taxiStand(q.mid, q.style, q.colors, q.dir);

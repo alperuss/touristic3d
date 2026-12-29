@@ -1,7 +1,7 @@
 /** The sentence at the top of the journey: what to do now, where, and how far. Pure function of the playback state. */
 import type { Leg, Mode, WalkStep } from '../contracts';
 import type { Playback } from './api';
-import { legEnd, lineOf, stopName, type Ctx } from './ctx';
+import { headOf, legEnd, lineOf, stopName, type Ctx } from './ctx';
 import { turnIcon, type IconName } from './icons';
 import { TURN_KEY } from './strip';
 
@@ -25,7 +25,7 @@ export function guideFor(c: Ctx, p: Playback): Guide {
     const gap = step.at - d; if (gap > FAR) return { ...g, id: `${f.leg}f${step.at}`, title: i.t('goStraight'), sub: street, subDir: 'auto', count: i.dist(gap) };
     return { ...g, id: `${f.leg}t${step.at}`, icon: turnIcon(step.turn), title: i.t(TURN_KEY[step.turn]), sub: step.street ?? street, subDir: 'auto', count: i.dist(Math.max(1, gap)) };
   }
-  const mode = l.mode ?? 'bus', line = lineOf(c, l.line), pat = line?.patterns.find((x) => x.id === l.pattern), head = pat?.headsign ? i.t('towards', { h: pat.headsign }) : '', to = legEnd(c, l.to), ride = { line: l.line, mode }, taxi = mode === 'taxi';
+  const mode = l.mode ?? 'bus', line = lineOf(c, l.line), pat = line?.patterns.find((x) => x.id === l.pattern), head = headOf(c, pat) ? i.t('towards', { h: headOf(c, pat) }) : '', to = legEnd(c, l.to), ride = { line: l.line, mode }, taxi = mode === 'taxi';
   const r: Guide = { ...g, id: `${f.leg}${f.phase}`, icon: mode, tone: 'ride', ride, subDir: 'auto' };
   switch (f.phase) {
     case 'gate': return { ...r, icon: 'card', title: i.t('gate'), sub: head };

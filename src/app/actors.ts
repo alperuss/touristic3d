@@ -7,7 +7,7 @@ import type { StyleProfile } from '../core/style';
 import type { Vehicle, VehicleOptions } from '../actors/vehicles/base';
 
 export type VehicleModel = Vehicle;
-export interface TravellerModel { group: THREE.Group; setAnim(a: Anim, speed: number): void; update(dt: number): void; headWorld(out: THREE.Vector3): THREE.Vector3; lookAt(world: THREE.Vector3 | null): void; setFirstPerson(on: boolean): void; height: number; dispose?(): void }
+export interface TravellerModel { group: THREE.Group; setAnim(a: Anim, speed: number): void; update(dt: number): void; headWorld(out: THREE.Vector3): THREE.Vector3; lookAt(world: THREE.Vector3 | null): void; setFirstPerson(on: boolean): void; slope: number; height: number; dispose?(): void }
 export interface StationModel { group: THREE.Group; platformY: number; anchors: StationAnchors; update?(dt: number, time: number): void; dispose?(): void }
 export interface StationOptions { name: string; lineRef: string; color: string; textColor: string; stops: string[]; length: number; style: StyleProfile }
 

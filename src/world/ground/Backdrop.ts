@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { AreaDef, Quality } from '../../contracts';
-import { styleFor } from '../../core/style';
+import { styleOf } from '../../core/style';
 import { Frame, keyTile } from '../../geo/frame';
 import type { TileSource } from '../../geo/tiles';
 import { makeSource, type SourceDef } from '../../geo/worker';
@@ -24,8 +24,8 @@ export class Backdrop implements WorldPart {
   private cover = new Uint8Array(65536); private coverTex: THREE.DataTexture; private seen = -1; private clock = 0; private busy = 0; private dead = false; private tall: number;
 
   constructor(readonly area: AreaDef, source: SourceDef | TileSource) {
-    this.object.name = 'backdrop'; this.frame = new Frame(area); this.src = 'kind' in source ? makeSource(source) : source; const style = styleFor(area.country, area.lat0); this.tall = (style.floors.house + style.floors.street * 2) / 3 * style.floorHeight;
-    this.uniforms = backdropUniforms(lookFor(area.country, area.lat0), style, area.lat0); this.index = [1, 2, 4].map((s) => new THREE.BufferAttribute(Uint16Array.from(patchIndex(s)), 1)); this.houseMat = houseMaterial(this.uniforms);
+    this.object.name = 'backdrop'; this.frame = new Frame(area); this.src = 'kind' in source ? makeSource(source) : source; const style = styleOf(area); this.tall = (style.floors.house + style.floors.street * 2) / 3 * style.floorHeight;
+    this.uniforms = backdropUniforms(lookFor(area.country, area.lat0, area.lon0), style, area.lat0); this.index = [1, 2, 4].map((s) => new THREE.BufferAttribute(Uint16Array.from(patchIndex(s)), 1)); this.houseMat = houseMaterial(this.uniforms);
     const t = (this.coverTex = new THREE.DataTexture(this.cover, 256, 256, THREE.RedFormat)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; this.uniforms.uCover.value = t;
     this.box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0); const id = this.box.index!, n = this.box.getAttribute('normal'), keep: number[] = []; for (let i = 0; i < id.count; i += 3) if (n.getY(id.getX(i)) > -0.5) keep.push(id.getX(i), id.getX(i + 1), id.getX(i + 2)); this.box.setIndex(keep);
   }

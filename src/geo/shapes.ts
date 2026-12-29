@@ -5,9 +5,10 @@
  *  - `pattern.dist[i]` is the metre of the path exactly abreast of the waiting point of stop i. Whoever drives the vehicle adds
  *    the door offset (a 12 m bus halts with its centre 4.75 m before that point).
  */
-import { MODE_VEHICLE, RailClass, VEHICLES, Walk, type AreaDef, type Mode, type TransitLine, type TransitPattern, type TransitStop } from '../contracts';
-import { angleDelta, hash2, Polyline3 } from '../core/math';
+import { MODE_VEHICLE, RailClass, VEHICLES, Walk, type AreaDef, type Mode, type TransitLine, type StopAccess, type TransitPattern, type TransitStop } from '../contracts';
+import { angleDelta, hash2, Polyline3, smoothstep } from '../core/math';
 import { driveLeft } from '../core/region';
+import { planClimbs } from './climb';
 import type { Graph } from './graph';
 import { KERB_GAP, laneOffset, lanePath, resample, round, simplify3, type Leg } from './lane';
 import { fold, legsOf, localHeading, Nets } from './nets';
@@ -26,6 +27,8 @@ interface Built { index: Map<string, number>; line: Polyline3 }
 export class ShapeBuilder {
   readonly left: boolean; private built = new WeakMap<TransitPattern, Built>();
   private twin = new Map<number, number>(); private source = new WeakMap<TransitStop, TransitStop>();
+  /** a building within a person's height above (x, y, z), where buildings are known already */
+  blocked?: (x: number, y: number, z: number) => boolean;
   constructor(readonly nets: Nets, readonly terrain: Land, readonly area: AreaDef) { this.left = driveLeft(area.country); }
 
   /** The stop as the dataset has it. Refining moves the real object, and a station can serve an elevated and an underground line. */
@@ -88,16 +91,30 @@ export class ShapeBuilder {
     under.sort((a, b) => a[0] - b[0]); const U: [number, number][] = []; for (const u of under) { const l = U[U.length - 1]; if (l && u[0] - l[1] < 30) l[1] = Math.max(l[1], u[1]); else if (u[1] - u[0] > 1) U.push([...u]); } return { pts, at, under: U };
   }
   /** underground heights: level platforms, slopes a train can climb; plus a run-out long enough for the whole vehicle */
+  /** Station halls are straight, so the track is too: inside +-wing metres of every stop it runs on the chord, and eases back into its curve in the tunnel. Moves the points (every d metres) in place, returns their new positions along the path. */
+  private alignHalls(q: number[], d: number, stops: number[], wing: number, tunnel: Uint8Array): number[] {
+    const n = q.length / 3, src = q.slice(), at = (m: number) => { const i = Math.min(n - 1, Math.max(0, Math.round(m / d))); return [src[i * 3], src[i * 3 + 2]]; };
+    stops.forEach((m, j) => {
+      const [ax, az] = at(m - wing), [bx, bz] = at(m + wing), l = Math.hypot(bx - ax, bz - az); if (l < wing) return; const tx = (bx - ax) / l, tz = (bz - az) / l; let off = 0, c = 0; for (let u = -wing; u <= wing; u += d) { const [x, z] = at(m + u); off += (z - az) * tx - (x - ax) * tz; c++; } off /= c; // the mean of the curve
+      const [sx, sz] = at(m), along = (sx - ax) * tx + (sz - az) * tz, cx = ax + tx * along - tz * off, cz = az + tz * along + tx * off;
+      for (const g of [1, -1]) {
+        const next = stops[j + g], room = Math.min(110, next === undefined ? 110 : Math.max(0, Math.abs(next - m) / 2 - wing)); let ease = room; for (let u = 0; u < room; u += d) { const i = Math.round((m + g * (wing + u)) / d); if (i >= 0 && i < n && !tunnel[i]) { ease = u; break; } } if (ease < 25) ease = Math.min(25, room); // never beyond the middle of the way to the next stop
+        for (let u = g > 0 ? 0 : d; ; u += d) { const i = Math.round((m + g * u) / d), r = Math.abs(i * d - m); if (i < 0 || i >= n || r > wing + ease) break; if (!tunnel[i]) break; const e = r <= wing || ease <= 0 ? 0 : smoothstep(0, 1, (r - wing) / ease), v = i * d - m; q[i * 3] = (cx + tx * v) * (1 - e) + src[i * 3] * e; q[i * 3 + 2] = (cz + tz * v) * (1 - e) + src[i * 3 + 2] * e; }
+      }
+    });
+    const m = [0]; for (let i = 1; i < n; i++) m.push(m[i - 1] + Math.hypot(q[i * 3] - q[i * 3 - 3], q[i * 3 + 1] - q[i * 3 - 2], q[i * 3 + 2] - q[i * 3 - 1])); return m;
+  }
   private finish(mode: Mode, P: Piece, S: TransitStop[]): Piece {
     const L0 = new Polyline3(P.pts), spec = VEHICLES[MODE_VEHICLE[mode]], half = spec.length / 2 + 12; let { pts, at, under } = P;
-    if (under.length && !P.steep && mode !== 'bus' && mode !== 'trolleybus') {
-      const step = 5, n = Math.max(2, Math.round(L0.length / step) + 1), q: number[] = [], s = (i: number) => (L0.length * i) / (n - 1), isU = (m: number) => under.some(([a, b]) => m >= a && m <= b), k = mode === 'tram' ? 0.065 : 0.045, y = new Float64Array(n), o = { x: 0, y: 0, z: 0, heading: 0, pitch: 0 }; for (let i = 0; i < n; i++) { L0.at(s(i), o); q.push(o.x, o.y, o.z); y[i] = o.y; }
-      const flat = at.map((m, i) => ({ m, y: L0.at(m).y, deep: isU(m), i })).filter((f) => f.deep); for (const f of flat) for (let i = Math.max(0, Math.floor(((f.m - half) / L0.length) * (n - 1))); i < n && s(i) <= f.m + half; i++) if (isU(s(i))) y[i] = f.y;
-      // only the tunnel gives way: raised where it is too deep next to something higher, lowered towards a portal. Then the kinks are softened without tilting the platforms
-      const d = L0.length / (n - 1), U = Uint8Array.from({ length: n }, (_, i) => (isU(s(i)) ? 1 : 0));
-      for (const g of [1, -1]) { for (let i = 1; i < n; i++) if (U[i]) y[i] = g * Math.max(g * y[i], g * y[i - 1] - k * d); for (let i = n - 2; i >= 0; i--) if (U[i]) y[i] = g * Math.max(g * y[i], g * y[i + 1] - k * d); }
-      const lock = new Uint8Array(n); for (let i = 0; i < n; i++) lock[i] = !U[i] || flat.some((f) => Math.abs(s(i) - f.m) < half - 8) ? 1 : 0; for (let it = 0; it < 24; it++) for (let i = 1; i < n - 1; i++) if (!lock[i]) y[i] = (y[i - 1] + 2 * y[i] + y[i + 1]) / 4;
-      for (let i = 0; i < n; i++) q[i * 3 + 1] = y[i]; pts = simplify3(q, 0.05, 15); const L1 = new Polyline3(pts), f = L1.length / L0.length; at = at.map((m) => m * f); under = under.map(([a, b]) => [a * f, b * f]);
+    if (under.length && mode !== 'bus' && mode !== 'trolleybus') {
+      const step = 5, n = Math.max(2, Math.round(L0.length / step) + 1), q: number[] = [], s = (i: number) => (L0.length * i) / (n - 1), isU = (m: number) => under.some(([a, b]) => m >= a && m <= b), k = P.steep ? 0.62 : mode === 'tram' ? 0.065 : 0.045, y = new Float64Array(n), o = { x: 0, y: 0, z: 0, heading: 0, pitch: 0 }; for (let i = 0; i < n; i++) { L0.at(s(i), o); q.push(o.x, o.y, o.z); y[i] = o.y; }
+      const flat = at.map((m) => ({ m, y: L0.at(m).y, deep: isU(m), whole: isU(m - half) && isU(m + half) })).filter((f) => f.deep); for (const f of flat) for (let i = Math.max(0, Math.floor(((f.m - half) / L0.length) * (n - 1))); i < n && s(i) <= f.m + half; i++) if (isU(s(i))) y[i] = f.y;
+      // only the tunnel gives way: raised where it is too deep next to something higher, lowered towards a portal; platforms stay level. Then the kinks between them are softened
+      const d = L0.length / (n - 1), U = Uint8Array.from({ length: n }, (_, i) => (isU(s(i)) ? 1 : 0)), hall = (i: number) => flat.findIndex((f) => f.whole && Math.abs(s(i) - f.m) < half), H = Int16Array.from({ length: n }, (_, i) => hall(i)), drop = (a: number, b: number) => (H[a] >= 0 && H[a] === H[b] ? 0 : k * d);
+      for (const g of [1, -1]) { for (let i = 1; i < n; i++) if (U[i]) y[i] = g * Math.max(g * y[i], g * y[i - 1] - drop(i, i - 1)); for (let i = n - 2; i >= 0; i--) if (U[i]) y[i] = g * Math.max(g * y[i], g * y[i + 1] - drop(i, i + 1)); }
+      const lock = new Uint8Array(n); for (let i = 0; i < n; i++) lock[i] = !U[i] || flat.some((f) => Math.abs(s(i) - f.m) < half - 3) ? 1 : 0; for (let it = 0; it < 24; it++) for (let i = 1; i < n - 1; i++) if (!lock[i]) y[i] = (y[i - 1] + 2 * y[i] + y[i + 1]) / 4;
+      for (let i = 0; i < n; i++) q[i * 3 + 1] = y[i]; const m1 = this.alignHalls(q, d, flat.filter((f) => f.whole).map((f) => f.m), spec.length / 2 + 7, U), to = (m: number) => { const i = Math.min(n - 2, Math.max(0, Math.floor(m / d))); return m1[i] + (m1[i + 1] - m1[i]) * (m / d - i); };
+      pts = simplify3(q, 0.05, 15); const f = new Polyline3(pts).length / m1[n - 1]; at = at.map((m) => to(m) * f); under = under.map(([a, b]) => [to(a) * f, to(b) * f]);
     }
     const tail = Math.max(60, half + 15), A = new Polyline3(pts), lack0 = tail - at[0], lack1 = tail - (A.length - at[at.length - 1]), out = pts.slice(); // the track may end right behind the last stop
     if (lack1 > 0) { const e = A.smoothAt(A.length - 0.5, 1), h = e.heading, m = out.length; for (let d = 15; d <= Math.ceil(lack1 / 15) * 15; d += 15) out.push(out[m - 3] + Math.sin(h) * d, out[m - 2], out[m - 1] - Math.cos(h) * d); if (under.length && Math.abs(under[under.length - 1][1] - A.length) < 2) under[under.length - 1][1] += lack1 + 15; }
@@ -187,6 +204,12 @@ export class ShapeBuilder {
   /** Exact waiting point, heading towards the vehicle, height and the ways in from the street. Works before the shape exists, and better
    *  after. Where several lines share a station the stop shows the platform of the pattern refined last; call it again to switch. */
   refineStop(stop: TransitStop, pattern: TransitPattern): void {
+    this.place(stop, pattern); const i = this.built.get(pattern)?.index.get(stop.id); if (i === undefined) return;
+    (pattern.poses ??= [])[i] = { x: stop.x, y: stop.y, z: stop.z, heading: stop.heading, underground: stop.underground, access: stop.access };
+  }
+  /** shows a shared station as this line uses it, exactly as it was when the trip was planned */
+  show(stop: TransitStop, pattern: TransitPattern): void { const i = this.built.get(pattern)?.index.get(stop.id), q = i === undefined ? undefined : pattern.poses?.[i]; if (q) Object.assign(stop, q); }
+  private place(stop: TransitStop, pattern: TransitPattern): void {
     const raw = this.mapped(stop), mode = stop.mode, spec = VEHICLES[MODE_VEHICLE[mode]], road = mode === 'bus' || mode === 'trolleybus' || mode === 'taxi', kerb = this.left ? -1 : 1, b = this.built.get(pattern), i = b?.index.get(stop.id), W = this.nets.walk; let x = raw.x, z = raw.z, y = NaN, h = NaN, under = raw.underground, lateral = spec.width / 2 + 0.9;
     if (b && i !== undefined && pattern.shape) { const s = pattern.dist[i], p = b.line.smoothAt(s, 5); x = p.x; y = p.y; z = p.z; h = p.heading; if (!road && mode !== 'ferry') { under = false; for (let k = 0; k < pattern.under.length; k += 2) if (s >= pattern.under[k] && s <= pattern.under[k + 1]) under = true; } if (road) lateral = this.kerbAt(x, z, h, spec.width / 2); }
     else {
@@ -197,16 +220,20 @@ export class ShapeBuilder {
     // side of the vehicle: the kerb for buses; for the rest the side on which the platform is mapped
     const own = (raw.x - x) * Math.cos(h) + (raw.z - z) * Math.sin(h); let side = road ? kerb : Math.abs(own) > 1.2 ? Math.sign(own) : kerb; if (mode === 'ferry') lateral = spec.width / 2 + 0.8;
     const spot = (sd: number) => [x + Math.cos(h) * lateral * sd, z + Math.sin(h) * lateral * sd] as const, onTrack = (sd: number) => { const [px, pz] = spot(sd), g = this.nets.rail; return !!g.nearest(px, pz, 1.5, (e) => g.ekind[e] !== RailClass.Ferry && !!g.under[e] === under, 0); }; if (!road && mode !== 'ferry' && onTrack(side) && !onTrack(-side)) side = -side;
+    // no room for a platform between two running tracks: it lies on the outside
+    if (!road && mode !== 'ferry' && mode !== 'tram' && !under) { const g = this.nets.rail, tight = (sd: number) => { for (const f of [-20, 0, 20]) for (const b of [1.2, 2.4]) if (g.nearest(x + Math.sin(h) * f + Math.cos(h) * (lateral + b) * sd, z - Math.cos(h) * f + Math.sin(h) * (lateral + b) * sd, 1.5, (e) => g.ekind[e] !== RailClass.Ferry && !g.under[e], 0)) return true; return false; }; if (tight(side) && !tight(-side)) side = -side; }
     [x, z] = spot(side); stop.x = x; stop.z = z; stop.heading = h - (side * Math.PI) / 2; stop.underground = under; if (under) { stop.y = y + spec.floor; stop.access = this.entrances(stop); return; }
     const w = this.nets.nearestWalk(x, z, mode === 'ferry' ? 140 : 60), t = this.terrain.at(x, z, y); stop.y = mode === 'rail' || mode === 'metro' || mode === 'monorail' || mode === 'funicular' ? y + spec.floor - 0.03 : mode === 'ferry' ? Math.max(t, y + 1.2) : w && w.d < 5 ? w.y : Math.abs(t - y) < 1.5 ? t + 0.14 : y + 0.14;
-    if (mode === 'rail' || (mode === 'metro' && y > t + 3)) { const e = this.entrances(stop, 110); stop.access = e.length ? e : []; } else stop.access = w ? [{ x: w.x, y: w.y, z: w.z, node: w.node }] : [];
+    if (mode === 'rail' || mode === 'metro' || mode === 'monorail' || mode === 'funicular') { // up from the street by stairs of our own
+      const c = planClimbs({ x, y: stop.y, z, heading: stop.heading, length: spec.length, floor: spec.floor, clear: mode === 'metro' || mode === 'monorail' ? 4.3 : 5.6, nets: this.nets, ground: (a, b) => this.terrain.at(a, b, y), blocked: this.blocked }).filter((q) => q.node >= 0); stop.access = c.length ? c : this.entrances(stop, 110);
+    } else stop.access = w ? [{ x: w.x, y: w.y, z: w.z, node: w.node }] : [];
   }
   /** distance from the driving line to a person waiting 0.85 m behind the kerb */
   private kerbAt(x: number, z: number, h: number, half: number): number {
     const g = this.nets.drive, e = g.nearest(x, z, 14, (q) => { const p = g.project(q, x, z), a = localHeading(g, q * 2, p.s) ?? 0; return Math.abs(Math.cos(a - h)) > 0.85; }, 0); if (!e) return half + KERB_GAP + 0.85; return Math.max(half + 0.3, g.half[e.edge] - laneOffset(g.half[e.edge], g.oneway[e.edge] === 1, half)) + 0.85;
   }
   /** street entrances of a station: mapped stairs if there are any, else two or three plausible places on the pavements around */
-  private entrances(s: TransitStop, reach = 170): TransitStop['access'] {
+  private entrances(s: TransitStop, reach = 170): StopAccess[] {
     const W = this.nets.walk, P = W.pos, o: { x: number; y: number; z: number; node: number; d: number }[] = [], seen = new Set<number>(), T = this.terrain;
     W.around(s.x, s.z, reach, (e) => { if (W.ekind[e] !== Walk.Steps) return; const a = W.to[e * 2 + 1], b = W.to[e * 2]; for (const [lo, hi] of [[a, b], [b, a]]) if (P[lo * 3 + 1] < P[hi * 3 + 1] - 2 && P[lo * 3 + 1] < T.at(P[lo * 3], P[lo * 3 + 2], 0) - 2 && W.degree(lo) === 1 && !seen.has(hi) && W.componentLength(hi) > 150) { const x = P[hi * 3], z = P[hi * 3 + 2], d = Math.hypot(x - s.x, z - s.z); if (d < reach) { seen.add(hi); o.push({ x, y: P[hi * 3 + 1], z, node: hi, d }); } } });
     const far = (list: typeof o, q: { x: number; z: number }, m: number) => list.every((c) => Math.hypot(c.x - q.x, c.z - q.z) > m), pick: typeof o = []; for (const q of o.sort((a, b) => a.d - b.d)) if (pick.length < 5 && far(pick, q, 14)) pick.push(q);

@@ -1,5 +1,6 @@
 /** What every view shares: the app's actions, the current language, the state, and naming helpers. */
-import type { City, Lang, Mode, Place, PlaceCat, Quality, RouteOption, TransitLine } from '../contracts';
+import type { City, Lang, Mode, Place, PlaceCat, Quality, RouteOption, TransitLine, TransitPattern } from '../contracts';
+import { romanize } from '../core/romanize';
 import type { AppActions, AreaInfo, Endpoint, UiInit } from './api';
 import { h, type Actions } from './dom';
 import { icon, modeIcon, type IconName } from './icons';
@@ -37,6 +38,10 @@ export const nameOf = (c: Ctx, o: Named) => { const l = c.i.lang; return o.names
 export const localName = (c: Ctx, o: Named) => (o.name !== nameOf(c, o) ? o.name : '');
 export const cityName = (c: Ctx, a: AreaInfo | null) => (a?.city ? nameOf(c, a.city) : a ? c.i.country(a.country) || c.i.t('openCountry') : '');
 export const stopName = (c: Ctx, idx: number | undefined, fallback = '') => { const s = idx === undefined ? undefined : c.act.transit().stops[idx]; return s ? nameOf(c, s) : fallback; };
+/** what the vehicle shows as its destination, for eyes that may not read the local script */
+export function headOf(c: Ctx, p: TransitPattern | undefined): string {
+  const h = p?.headsign; if (!h) return ''; const S = c.act.transit().stops, i = [...p.stops].reverse().find((q) => S[q]?.name === h); return nameOf(c, i !== undefined ? S[i]! : { name: h, names: { en: romanize(h, c.s.area?.country) ?? undefined } });
+}
 export function endName(c: Ctx, e: Endpoint | null): string {
   if (!e) return ''; if (e.kind === 'place') return nameOf(c, e.place); if (e.kind === 'stop') return stopName(c, e.stop, e.name);
   return e.label ?? c.i.t(e.from === 'gps' ? 'myLocation' : 'mapPoint');

@@ -91,9 +91,10 @@ const line = (name: string, col: Partial<Record<Lang, string[]>>, i: number, ext
 interface Shard { list: Place[]; index: Index }
 function decodePlaces(buf: ArrayBuffer): Shard {
   const { meta, a } = parseZpk<{ n: number; countries: string[] }>(buf), n = meta.n, name = text(a.name), col = nameCols(a), alt = a.alt ? text(a.alt) : undefined;
-  const lon = deltas(a.lon, n), lat = deltas(a.lat, n), h = varints(a.height, n), size = varints(a.size, n), q = varints(a.wd, n), list: Place[] = new Array(n), lines: string[] = new Array(n);
+  const lon = deltas(a.lon, n), lat = deltas(a.lat, n), h = varints(a.height, n), size = varints(a.size, n), q = varints(a.wd, n), list: Place[] = new Array(n), lines: string[] = new Array(n), seen = new Set<number>();
   for (let i = 0; i < n; i++) {
-    const p: Place = { id: q[i] ? `Q${q[i]}` : `${lon[i].toString(36)}_${lat[i].toString(36)}`, cat: CATS[a.cat[i]], name: name[i], lon: lon[i] / 1e5, lat: lat[i] / 1e5, x: 0, z: 0, fame: a.fame[i] };
+    const here = `${lon[i].toString(36)}_${lat[i].toString(36)}`, id = !q[i] ? here : seen.has(q[i]) ? `Q${q[i]}_${here}` : `Q${q[i]}`; seen.add(q[i]); // a station can share the item of its sight
+    const p: Place = { id, cat: CATS[a.cat[i]], name: name[i], lon: lon[i] / 1e5, lat: lat[i] / 1e5, x: 0, z: 0, fame: a.fame[i] };
     const names = namesAt(col, i); if (names) p.names = names;
     if (q[i]) p.wikidata = `Q${q[i]}`; const c = meta.countries[a.country[i]]; if (c) p.country = c; if (h[i]) p.height = h[i] / 2; if (size[i]) p.size = size[i];
     list[i] = p; lines[i] = line(name[i], col, i, alt?.[i]);

@@ -5,10 +5,17 @@ import { angleDelta, clamp, damp, hash2, lerp, lerpAngle, smooth } from '../core
 
 export interface RigSubject {
   frame: JourneyFrame; /** head of the traveller, world */ head: THREE.Vector3; heading: number;
-  vehicle?: { spec: VehicleSpec; pos: THREE.Vector3; heading: number; speed: number; eye: THREE.Vector3; eyeHeading: number; mirror: boolean } | null;
-  pace: number; /** what is worth looking at on arrival */ target?: THREE.Vector3 | null;
+  vehicle?: { spec: VehicleSpec; pos: THREE.Vector3; heading: number; speed: number; eye: THREE.Vector3; eyeHeading: number; mirror: boolean; /** vehicle space -> world */ world(l: readonly [number, number, number], out: THREE.Vector3): THREE.Vector3 } | null;
+  pace: number; /** what is worth looking at on arrival */ target?: THREE.Vector3 | null; /** a point of the road or track the vehicle comes along, while waiting for it */ comes?: THREE.Vector3 | null; /** the film is stopped: leave the view to the viewer */ still?: boolean;
 }
-export interface RigWorld { ground(x: number, z: number): number; /** free part 0..1 of the way a -> b */ clear(a: THREE.Vector3, b: THREE.Vector3): number }
+export interface RigWorld { ground(x: number, z: number): number; /** free part 0..1 of the way a -> b, walls and shelters */ clear(a: THREE.Vector3, b: THREE.Vector3): number }
+/** what stands in the way of a view, in the space of the vehicle: half width, bottom, top, front, back */
+type Box = readonly [number, number, number, number, number];
+const FERRY: Box[] = [[5.75, -1, 4.7, -29, 29], [3.95, 4.7, 7.3, -19.8, 27.4]];
+/** ferry promenade in ship space: along the ship over the traveller's shoulder, and back to the stern with the gulls */
+const DECK = { fore: [[5.05, 6.5, 12.6], [5.25, 5.55, 7.4]], aft: [[5.15, 6.45, 5.3], [5.55, 5.7, 12.5]] } as const;
+/** ways round an obstacle: turn left or right, then climb */
+const DODGE: readonly (readonly [number, number])[] = [[0, 0], [0.3, 0], [-0.3, 0], [0.6, 0], [-0.6, 0], [0.95, 0], [-0.95, 0], [1.35, 0], [-1.35, 0], [1.8, 0], [-1.8, 0], [2.4, 0], [-2.4, 0], [0, 0.35], [0.5, 0.35], [-0.5, 0.35], [0, 0.75]];
 interface Pose { p: THREE.Vector3; q: THREE.Quaternion; fov: number }
 const UP = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 const dir = (h: number, pitch = 0, o = new THREE.Vector3()) => o.set(Math.sin(h) * Math.cos(pitch), Math.sin(pitch), -Math.cos(h) * Math.cos(pitch));
@@ -19,20 +26,21 @@ export class CameraRig {
   readonly at = new THREE.Vector3(); dist = 900; yaw = 0.35; pitch = 0.62;
   private want = { x: 0, z: 0, dist: 900, yaw: 0.35, pitch: 0.62 }; private orbitYaw = 0; private orbitPitch = 0; private idle = 99; private zoom = 1; private birdH = 190;
   private yawS = 0; private distS = 5; private focus = new THREE.Vector3(); private fresh = true; private cur: Pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 50 }; private from: Pose | null = null; private fromRef = new THREE.Vector3(); private blend = 1; private blendT = 1.2;
-  private shot = { n: -1, until: 0, kind: 0, anchor: new THREE.Vector3(), key: '' }; private filmT = 0; private bob = 0; private ptr = new Map<number, { x: number; y: number }>(); private pinch = 0; private twist = 0; private moved = 0; private ray = new THREE.Raycaster(); private flight = 0;
+  private shot = { n: -1, until: 0, kind: 0, anchor: new THREE.Vector3(), key: '' }; private filmT = 0; private bob = 0; private where = ''; private dodge = { a: 0, e: 0, wa: 0, we: 0, t: 0 }; private pull = 1; private boxes: { o: THREE.Vector3; c: number; s: number; b: Box }[] = []; private cab = { z: 0, x: 0, y: 0, side: 1 }; private trail: THREE.Vector3[] = []; private ptr = new Map<number, { x: number; y: number }>(); private pinch = 0; private twist = 0; private moved = 0; private ray = new THREE.Raycaster(); private flight = 0;
   onTap?: (x: number, y: number) => void;
+  /** the picture is taken inside a cabin */ indoors = false;
 
   constructor(readonly camera: THREE.PerspectiveCamera, private el: HTMLElement, private world: RigWorld) { this.bind(); }
 
   setMode(m: CameraMode) {
     if (m === this.mode) return; if (m === 'free') { this.at.copy(this.focus); this.want.x = this.at.x; this.want.z = this.at.z; this.want.dist = this.dist = clamp(this.camera.position.distanceTo(this.focus), 60, 900); this.want.yaw = this.yaw = Math.atan2(this.focus.x - this.camera.position.x, -(this.focus.z - this.camera.position.z)); this.want.pitch = this.pitch = 0.7; }
-    this.mode = m; this.orbitYaw = this.orbitPitch = 0; this.idle = 99; this.shot.n = -1; this.fresh = true; this.cut(1.3);
+    this.mode = m; this.orbitYaw = this.orbitPitch = 0; this.idle = 99; this.shot.n = -1; this.shot.key = ''; this.where = ''; this.fresh = true; this.cut(1.3);
   }
   /** start a soft move from the current picture to whatever comes next */
   cut(seconds = 1.2) { if (this.reducedMotion) seconds = Math.min(seconds, 0.01); this.from = { p: this.camera.position.clone(), q: this.camera.quaternion.clone(), fov: this.camera.fov }; this.fromRef.copy(this.focus); this.blend = 0; this.blendT = seconds; }
   /** forget what the user dragged */
   recenter() { this.orbitYaw = this.orbitPitch = 0; this.zoom = 1; this.birdH = 190; if (this.mode !== 'free') this.cut(0.6); }
-  hardCut() { this.from = null; this.blend = 1; this.fresh = true; }
+  hardCut() { this.from = null; this.blend = 1; this.fresh = true; this.trail.length = 0; }
   /** fly the free camera to a place */
   flyTo(x: number, z: number, dist: number, o: { yaw?: number; pitch?: number; instant?: boolean } = {}) {
     const w = this.want; w.x = x; w.z = z; w.dist = dist; if (o.yaw !== undefined) w.yaw = this.yaw + angleDelta(this.yaw, o.yaw); if (o.pitch !== undefined) w.pitch = o.pitch; this.flight = 2.5;
@@ -62,22 +70,54 @@ export class CameraRig {
 
   // --- frame -----------------------------------------------------------------------------
   update(dt: number, s: RigSubject | null) {
-    const t = this.cur; this.idle += dt; this.filmT += dt;
+    const t = this.cur; this.idle += dt; if (this.ptr.size || s?.still) this.idle = Math.min(this.idle, 1); this.filmT += dt; this.indoors = false;
     if (!s || this.mode === 'free') this.free(dt, t);
     else {
-      const jump = this.focus.distanceTo(s.head) > 25; this.focus.copy(s.head); if (jump || (s.frame.fade ?? 0) > 0.97) this.fresh = true;
-      if (this.idle > 2.5 && this.mode !== 'fps') { const k = damp(1.4, dt); this.orbitYaw = lerpAngle(this.orbitYaw, 0, k); this.orbitPitch = lerp(this.orbitPitch, 0, k); } else if (this.idle > 5 && this.mode === 'fps') { const k = damp(0.9, dt); this.orbitYaw = lerpAngle(this.orbitYaw, 0, k); this.orbitPitch = lerp(this.orbitPitch, 0, k); }
+      const jump = this.focus.distanceTo(s.head) > 25 + (s.vehicle?.speed ?? 2) * s.pace * dt * 2; this.focus.copy(s.head); if (jump || (s.frame.fade ?? 0) > 0.97) { this.fresh = true; this.trail.length = 0; } this.solids(s);
+      if (this.idle > (this.mode === 'fps' ? 5 : 2.5)) { const k = damp(this.mode === 'fps' ? 0.9 : 1.4, dt); this.orbitYaw = lerpAngle(this.orbitYaw, 0, k); this.orbitPitch = lerp(this.orbitPitch, 0, k); }
       if (this.mode === 'fps') this.first(dt, s, t); else if (this.mode === 'bird' && !s.frame.underground) this.bird(dt, s, t); else if (this.mode === 'cinema') this.film(dt, s, t); else this.third(dt, s, t);
       if (this.fresh) this.fresh = false;
     }
-    const c = this.camera;
+    const c = this.camera, near = this.mode === 'fps' || this.indoors || !!s?.frame.underground;
     if (this.from && this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt / this.blendT); const k = smooth(this.blend), off = v1.copy(this.focus).sub(this.fromRef); if (off.length() > 400) off.set(0, 0, 0);
-      c.position.copy(this.from.p).add(off).lerp(t.p, k); c.quaternion.copy(this.from.q).slerp(t.q, k); c.fov = lerp(this.from.fov, t.fov, k); const g = this.world.ground(c.position.x, c.position.z) + 0.6; if (!s?.frame.underground && this.mode !== 'fps' && c.position.y < g) c.position.y = g; if (this.blend >= 1) this.from = null;
+      c.position.copy(this.from.p).add(off).lerp(t.p, k); c.quaternion.copy(this.from.q).slerp(t.q, k); c.fov = lerp(this.from.fov, t.fov, k); const g = this.world.ground(c.position.x, c.position.z) + 0.6; if (!near && c.position.y < g) c.position.y = g; if (this.blend >= 1) this.from = null;
     } else { c.position.copy(t.p); c.quaternion.copy(t.q); c.fov = t.fov; }
     if (c.aspect < 0.8 && this.mode !== 'fps') c.fov = Math.min(70, c.fov * 1.25);
-    const h = c.position.y - this.world.ground(c.position.x, c.position.z); c.near = this.mode === 'fps' || s?.frame.underground ? 0.06 : clamp(h * 0.02, 0.15, 5); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    const h = c.position.y - this.world.ground(c.position.x, c.position.z); c.near = near ? 0.06 : clamp(h * 0.02, 0.15, 5); c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
+
+  // --- what is in the way ------------------------------------------------------------------
+  private solids(s: RigSubject) {
+    this.boxes.length = 0; const v = s.vehicle, k = s.frame.vehicle?.kind; if (!v) return; const w = v.spec.width / 2, H = v.spec.height;
+    for (const b of k === 'ferry' ? FERRY : v.spec.sections.map(([z0, z1]): Box => [w, 0, H, z0, z1])) { const o = v.world([0, 0, b[3]], new THREE.Vector3()), e = v.world([0, 0, b[4]], v1), L = Math.hypot(e.x - o.x, e.z - o.z) || 1; this.boxes.push({ o, c: -(o.z - e.z) / L, s: (o.x - e.x) / L, b }); }
+  }
+  /** free part 0..1 of the way a -> b before it enters the vehicle; a point inside counts as not free */
+  private hull(a: THREE.Vector3, b: THREE.Vector3, grow = 0.25): number {
+    let best = 1;
+    for (const q of this.boxes) { // local frame of a section: z runs from its front end to its back end
+      const [w, y0, y1, z0, z1] = q.b, L = z1 - z0, f = (p: THREE.Vector3): [number, number, number] => { const dx = p.x - q.o.x, dz = p.z - q.o.z; return [dx * q.c + dz * q.s, p.y - q.o.y, -dx * q.s + dz * q.c]; }, A = f(a), B = f(b); let t0 = 0, t1 = 1;
+      for (const [i, lo, hi] of [[0, -w - grow, w + grow], [1, y0, y1 + grow], [2, -grow, L + grow]] as const) { const d = B[i] - A[i]; if (Math.abs(d) < 1e-6) { if (A[i] < lo || A[i] > hi) { t0 = 2; break; } continue; } const u = (lo - A[i]) / d, x = (hi - A[i]) / d; t0 = Math.max(t0, Math.min(u, x)); t1 = Math.min(t1, Math.max(u, x)); }
+      if (t0 < t1) best = Math.min(best, t0);
+    }
+    return best;
+  }
+  /** true when the traveller's vehicle hides a world point, for name plates */
+  behindVehicle(p: THREE.Vector3): boolean { return this.boxes.length > 0 && this.hull(this.camera.position, p, 0) < 0.98; }
+  /** Camera at distance D from `aim`, seen in direction yaw/el, led round walls, shelters and the vehicle. */
+  private place(dt: number, s: RigSubject, t: Pose, aim: THREE.Vector3, yaw: number, el: number, D: number, o: { hull: boolean; see?: THREE.Vector3 | null; rate?: number }) {
+    const under = s.frame.underground /* halls are not on the map */, d = this.dodge, free = Math.abs(this.orbitYaw) + Math.abs(this.orbitPitch) < 0.02, at = (a: number, e: number, out: THREE.Vector3) => { out.copy(aim).addScaledVector(dir(yaw + a + this.orbitYaw, -clamp(el + e + this.orbitPitch, -0.2, 1.4), v2), -D); if (!under) out.y = Math.max(out.y, this.world.ground(out.x, out.z) + 0.45); return out; };
+    const way = (p: THREE.Vector3) => Math.min(under ? 1 : this.world.clear(aim, p), o.hull ? this.hull(aim, p) : 1), pos = this.tmp;
+    if ((d.t -= dt) <= 0 || this.fresh) {
+      d.t = 0.18; let best = Infinity, wa = d.wa, we = d.we; if (free) for (const [a, e] of DODGE) { const c = way(at(a, e, pos)), k = Math.abs(a) * 0.5 + e * 0.8 + (this.fresh ? 0 : Math.abs(a - d.wa) * 0.18 + Math.abs(e - d.we) * 0.2) + (c < 0.98 ? 0.7 + (1 - c) * 2.6 : 0) + (o.see && this.world.clear(pos, o.see) < 0.9 ? 0.8 : 0); if (k < best) { best = k; wa = a; we = e; } if (best < 0.12) break; }
+      d.wa = wa; d.we = we;
+    }
+    const k = this.fresh ? 1 : damp((o.rate ?? 2.4) * clamp(s.pace, 1, 3), dt); d.a = lerp(d.a, d.wa, k); d.e = lerp(d.e, d.we, k); at(d.a, d.e, pos);
+    const c = way(pos); this.pull = this.fresh || c < this.pull ? c : lerp(this.pull, c, damp(1.8, dt)); t.p.lerpVectors(aim, pos, this.pull > 0.99 ? 1 : Math.max(Math.min(1, 0.9 / D), this.pull - 0.25 / D)); if (!under) t.p.y = Math.max(t.p.y, this.world.ground(t.p.x, t.p.z) + 0.4);
+  }
+  private tmp = new THREE.Vector3(); private aim = new THREE.Vector3();
+  /** the set changed: cut when a cabin wall would be in the way, else a soft move */
+  private stage(key: string, wall: boolean) { if (key === this.where) return; const first = !this.where; this.where = key; this.fresh = true; if (first) return; if (wall) { this.from = null; this.blend = 1; } else this.cut(1.1); }
   private look(t: Pose, at: THREE.Vector3) { t.q.setFromRotationMatrix(m4.lookAt(t.p, at, UP)); }
 
   private free(dt: number, t: Pose) {
@@ -87,48 +127,89 @@ export class CameraRig {
   }
 
   private third(dt: number, s: RigSubject, t: Pose) {
-    const f = s.frame, v = s.vehicle, riding = f.avatar.inVehicle && !!v && !f.underground && (f.phase === 'ride' || f.phase === 'dwell');
-    let yaw: number, D: number, H: number, aim: THREE.Vector3, side = 0;
-    if (riding) { // chase shot of the vehicle, three-quarter from behind on the open side of the street
-      const L = Math.min(v.spec.length, 34); yaw = v.heading; D = (7 + L * 0.72) * this.zoom; H = (3.2 + L * 0.13) * this.zoom; side = v.mirror ? -0.42 : 0.42; aim = v1.copy(s.head).lerp(v.pos, v.spec.length > 40 ? 0.25 : 0.7); aim.y = v.pos.y + v.spec.height * 0.62; if (v.spec.length > 50) D = 26 * this.zoom;
-    } else { yaw = s.heading; const run = clamp((f.avatar.speed * s.pace - 1.5) / 5, 0, 1), up = f.phase === 'arrive' ? 1.6 : 0; D = (3.5 + run * 1.3 + up) * this.zoom; H = (0.55 + run * 0.25 + up * 0.25) * this.zoom; aim = v1.copy(s.head); aim.y -= 0.16; if (f.phase === 'wait' && v) { side = 0.9; D = 5.2 * this.zoom; } if (f.phase === 'arrive' && s.target) { yaw = Math.atan2(s.target.x - s.head.x, -(s.target.z - s.head.z)); } if (f.avatar.inVehicle) { D = Math.min(D, 2.1); H = 0.35; side = 0.35; } }
-    const lag = riding ? 1.6 : 2.6; this.yawS = this.fresh ? yaw : this.yawS + angleDelta(this.yawS, yaw) * damp(lag * clamp(s.pace, 1, 3), dt); this.distS = this.fresh ? D : lerp(this.distS, D, damp(2.2, dt));
-    const a = this.yawS + this.orbitYaw - side, el = clamp(Math.atan2(H, D) + this.orbitPitch, -0.2, 1.35), back = dir(a, -el, v2);
-    t.p.copy(aim).addScaledVector(back, -this.distS); if (!f.underground) { const c = this.world.clear(aim, t.p); if (c < 1) t.p.lerpVectors(aim, t.p, Math.max(0.3, c)); const g = this.world.ground(t.p.x, t.p.z) + 0.45; if (t.p.y < g) t.p.y = g; }
-    t.fov = riding ? 48 : 52; v2.copy(aim); if (!riding && f.phase !== 'arrive') v2.addScaledVector(dir(this.yawS), 1.2); if (f.phase === 'arrive' && s.target) v2.lerp(s.target, 0.12 * smooth(f.phaseT * 6)); this.look(t, v2);
+    const f = s.frame, v = s.vehicle, inside = f.avatar.inVehicle && !!v, kind = f.vehicle?.kind, ride = f.phase === 'ride' || f.phase === 'dwell', seated = inside && ride && f.avatar.speed === 0 && f.avatar.anim !== 'idle', aim = this.aim, pace = clamp(s.pace, 1, 3);
+    if (inside && kind !== 'taxi' && (!seated || f.underground)) { this.stage('cabin', true); return this.cabin(dt, s, t, kind === 'ferry'); }
+    if (seated && kind === 'ferry' && this.zoom < 1.35) { const aft = f.phase === 'ride' && f.phaseT > 0.42 && f.phaseT < 0.74; this.stage(aft ? 'aft' : 'fore', this.where === 'cabin'); return this.deck(s, t, aft); }
+    if (inside && (ride || kind === 'taxi') && f.phase !== 'board') { // chase shot of the vehicle, three-quarter from behind on the open side of the street
+      this.stage('chase', this.where === 'cabin'); const L = Math.min(v.spec.length, 34), long = v.spec.length > 50; this.turn(dt, v.heading, 1.6 * pace); aim.copy(s.head).lerp(v.pos, v.spec.length > 40 ? 0.25 : 0.7); aim.y = v.pos.y + v.spec.height * 0.62;
+      const D = this.reach(dt, (long ? 26 : 7 + L * 0.72) * (kind === 'ferry' ? this.zoom / 1.2 : this.zoom)); this.place(dt, s, t, aim, this.yawS - (v.mirror ? -0.42 : 0.42), Math.atan2(3.2 + L * 0.13, 7 + L * 0.72), D, { hull: false, rate: 1.6 }); t.fov = 48; this.look(t, aim); return;
+    }
+    if (f.phase === 'arrive') { this.stage('arrive', false); return this.arrive(dt, s, t); }
+    const stop = !!s.comes && !inside && (f.phase === 'wait' || f.phase === 'gate' || f.phase === 'board' || (kind === 'taxi' && !!v)), run = clamp((f.avatar.speed * s.pace - 1.5) / 5, 0, 1); this.stage(f.phase === 'alight' || !stop ? 'walk' : 'stop', this.where === 'cabin'); aim.copy(s.head); aim.y -= 0.16;
+    let yaw = s.heading; if (stop) { const h = Math.atan2(s.comes!.x - s.head.x, -(s.comes!.z - s.head.z)); yaw += clamp(angleDelta(yaw, h), -1.15, 1.15) * 0.82; } // the traveller and the road the vehicle comes along
+    this.turn(dt, yaw, 2.6 * pace); const D = this.reach(dt, (stop ? 4.7 : 3.5 + run * 1.3) * this.zoom);
+    this.place(dt, s, t, aim, this.yawS, stop ? 0.13 : Math.atan2(0.55 + run * 0.25, 3.5 + run * 1.3), D, { hull: !inside }); t.fov = 52;
+    v2.copy(aim); if (!f.avatar.inVehicle) v2.addScaledVector(dir(this.yawS), stop ? 0.9 : 1.2 * clamp(Math.cos(this.dodge.a), 0, 1)); this.look(t, v2);
   }
+  private turn(dt: number, yaw: number, rate: number) { this.yawS = this.fresh ? yaw : this.yawS + angleDelta(this.yawS, yaw) * damp(rate, dt); }
+  private reach(dt: number, D: number) { return (this.distS = this.fresh ? D : lerp(this.distS, D, damp(2.2, dt))); }
+  /** the viewer's drag turns the head instead of moving the camera, where there is no room to move */
+  private gaze(t: Pose, at: THREE.Vector3) { v2.copy(at).sub(t.p); const h = Math.atan2(v2.x, -v2.z) - this.orbitYaw, p = Math.atan2(v2.y, Math.hypot(v2.x, v2.z)) + this.orbitPitch; this.look(t, v2.copy(t.p).add(dir(h, clamp(p, -1.3, 1.3), v1))); }
+
+  /** Inside a vehicle on the way to the seat or the door: from the middle of the aisle, a few steps away. On board a ship: on the way the traveller came. */
+  private cabin(dt: number, s: RigSubject, t: Pose, ship: boolean) {
+    const f = s.frame, v = s.vehicle!, L = f.avatar.local ?? [0, v.spec.floor, 0], c = this.cab, still = f.avatar.speed === 0, k = this.fresh ? 1 : damp(2.6 * clamp(s.pace, 1, 3), dt); this.indoors = true; t.fov = clamp(62 * this.zoom, 40, 78);
+    if (ship) {
+      const here = this.aim.set(L[0], L[1], L[2]), T = this.trail; if (!T.length || T[T.length - 1].distanceTo(here) > 0.2) T.push(here.clone()); let need = 2.7, at = T.length - 1; const p = this.tmp.copy(here); while (at >= 0 && need > 0) { const d = p.distanceTo(T[at]); if (d >= need) { p.lerp(T[at], need / d); need = 0; } else { p.copy(T[at]); need -= d; at--; } } if (at > 1) T.splice(0, at - 1);
+      if (need > 0) { const h = (f.avatar.localHeading ?? 0); p.x -= Math.sin(h) * need; p.z += Math.cos(h) * need; p.x = clamp(p.x, -5.3, 5.3); }
+      c.x = lerp(c.x, p.x, k); c.y = lerp(c.y, p.y + 1.7, k); c.z = lerp(c.z, p.z, k); v.world([c.x, c.y, c.z], t.p); this.gaze(t, this.aim.copy(s.head).setY(s.head.y - 0.12)); return;
+    }
+    const sec = v.spec.sections.find(([a, b]) => L[2] >= a && L[2] <= b) ?? v.spec.sections[0], lo = sec[0] + 1.3, hi = sec[1] - 1.3, gap = still ? 2.0 : 2.5; if (this.fresh) c.side = 1; if (c.side > 0 ? L[2] + gap > hi && L[2] - gap >= lo : L[2] - gap < lo) c.side = -c.side;
+    c.z = lerp(c.z, clamp(L[2] + c.side * gap, lo, hi), k); c.x = lerp(c.x, still && Math.abs(L[0]) > 0.5 ? -Math.sign(L[0]) * 0.3 : 0, k); c.y = lerp(c.y, L[1] + 1.7, k); v.world([c.x, c.y, c.z], t.p); this.gaze(t, this.aim.copy(s.head).setY(s.head.y - 0.14));
+  }
+  private deck(s: RigSubject, t: Pose, aft: boolean) { const d = aft ? DECK.aft : DECK.fore; s.vehicle!.world(d[0], t.p); t.fov = clamp(54 * this.zoom, 34, 74); this.gaze(t, s.vehicle!.world(d[1], this.aim)); }
+
+  /** Over the shoulder up to the sight, then back and up until the whole of it is in the picture. */
+  private arrive(dt: number, s: RigSubject, t: Pose) {
+    const T = s.target, aim = this.aim.copy(s.head), u = this.reducedMotion ? 1 : smooth((s.frame.phaseT - 0.12) / 0.8), dx = T ? T.x - s.head.x : 0, dz = T ? T.z - s.head.z : 0, far = Math.hypot(dx, dz), known = !!T && far > 4; aim.y -= 0.16;
+    this.turn(dt, known ? Math.atan2(dx, -dz) : s.heading, 2.6); const base = T ? this.world.ground(T.x, T.z) : 0, tall = T ? (T.y - base) / 0.55 : 0, top = this.top.set(T?.x ?? 0, base + tall * 0.92, T?.z ?? 0), big = clamp(tall / Math.max(far, 8), 0, 2.5);
+    const D = lerp(3.4, known ? clamp(6 + tall * 0.28, 7, 26) : 6, u) * this.zoom, el = lerp(0.02, known ? clamp(0.5 - big * 0.22, 0.1, 0.42) : 0.3, u); this.distS = D; this.place(dt, s, t, aim, this.yawS + 0.22 * (1 - u * 0.5), el, D, { hull: true, see: known ? top : null });
+    if (!known) { t.fov = 52; this.look(t, aim); return; }
+    // the head in the lower third, the top of the sight below the upper edge, as far as the lens allows
+    const flat = Math.hypot(t.p.x - aim.x, t.p.z - aim.z), low = Math.atan2(aim.y - 0.75 - t.p.y, Math.max(flat, 0.5)), high = Math.atan2(top.y - t.p.y, Math.max(1, Math.hypot(top.x - t.p.x, top.z - t.p.z))), need = ((high - low) * 180) / Math.PI + 7; t.fov = clamp(need, 44, 66);
+    const half = (t.fov * Math.PI) / 360, pitch = Math.min((low + high) / 2, low + half * 0.86), yaw = Math.atan2(T!.x - t.p.x, -(T!.z - t.p.z)), own = Math.atan2(aim.x - t.p.x, -(aim.z - t.p.z)); this.look(t, v2.copy(t.p).add(dir(yaw + clamp(angleDelta(yaw, own), -0.9, 0.9) * 0.45, clamp(pitch, -0.9, 1.1), v1)));
+  }
+  private top = new THREE.Vector3();
 
   private first(dt: number, s: RigSubject, t: Pose) {
-    const f = s.frame, v = s.vehicle, seated = f.avatar.inVehicle && v && (f.phase === 'ride' || f.phase === 'dwell') && f.avatar.speed === 0; let h: number, pitch = -0.03;
+    const f = s.frame, v = s.vehicle, seated = f.avatar.inVehicle && v && (f.phase === 'ride' || f.phase === 'dwell') && f.avatar.speed === 0 && f.avatar.anim !== 'idle'; let h: number, pitch = -0.03; this.indoors = f.avatar.inVehicle && !(f.vehicle?.kind === 'ferry' && seated);
     if (seated) { t.p.copy(v.eye); h = v.heading + (v.spec.ride.heading ? v.spec.ride.heading * (v.mirror ? -1 : 1) * 0.72 : v.mirror ? -0.5 : 0.5); }
     else { t.p.copy(s.head); h = s.heading; if (f.avatar.speed > 0 && !this.reducedMotion) { this.bob += dt * clamp(f.avatar.speed * s.pace, 0, 5) * 2.4; t.p.y += Math.sin(this.bob * 2) * 0.018; t.p.x += Math.cos(this.bob) * 0.012; } if (f.phase === 'arrive' && s.target) { h = Math.atan2(s.target.x - s.head.x, -(s.target.z - s.head.z)); pitch = Math.atan2(s.target.y - s.head.y, Math.hypot(s.target.x - s.head.x, s.target.z - s.head.z)) * 0.7; } if (f.phase === 'wait' && v && !f.underground) h += clamp(angleDelta(h, Math.atan2(v.pos.x - t.p.x, -(v.pos.z - t.p.z))), -1.3, 1.3) * smooth(clamp(1.2 - t.p.distanceTo(v.pos) / 90, 0, 1)); }
-    this.yawS = this.fresh ? h : this.yawS + angleDelta(this.yawS, h) * damp(seated ? 5 : 3.4 * clamp(s.pace, 1, 3), dt); t.fov = clamp(68 * this.zoom, 38, 80); this.look(t, v2.copy(t.p).add(dir(this.yawS + this.orbitYaw, clamp(pitch - this.orbitPitch, -1.3, 1.3), v1)));
+    this.yawS = this.fresh ? h : this.yawS + angleDelta(this.yawS, h) * damp(seated ? 5 : 3.4 * clamp(s.pace, 1, 3), dt); t.fov = clamp(68 * this.zoom, 38, 80); this.look(t, v2.copy(t.p).add(dir(this.yawS + this.orbitYaw, clamp(pitch + this.orbitPitch, -1.3, 1.3), v1)));
   }
 
   private bird(dt: number, s: RigSubject, t: Pose) {
-    const v = s.vehicle, ride = s.frame.avatar.inVehicle && v; let H = this.birdH; if (ride) H = Math.max(H, lerp(150, 420, clamp((v.speed * s.pace) / 140, 0, 1))); this.distS = this.fresh ? H : lerp(this.distS, H, damp(1.1, dt));
-    const yaw = s.heading; this.yawS = this.fresh ? yaw : this.yawS + angleDelta(this.yawS, yaw) * damp(0.55, dt); const el = clamp(0.98 + this.orbitPitch, 0.35, 1.5); v1.copy(s.head).addScaledVector(dir(this.yawS), this.distS * 0.12);
+    const v = s.vehicle, ride = s.frame.avatar.inVehicle && v, T = s.frame.phase === 'arrive' ? s.target : null, off = T ? Math.hypot(T.x - s.head.x, T.z - s.head.z) : 0; let H = this.birdH; if (T && off < 500) H = Math.max(H * 0.75, off * 1.5 + T.y - s.head.y); if (ride) H = Math.max(H, lerp(150, 420, clamp((v.speed * s.pace) / 140, 0, 1))); this.distS = this.fresh ? H : lerp(this.distS, H, damp(1.1, dt));
+    const yaw = s.heading; this.yawS = this.fresh ? yaw : this.yawS + angleDelta(this.yawS, yaw) * damp(0.55, dt); const el = clamp(0.98 + this.orbitPitch, 0.35, 1.5); v1.copy(s.head).addScaledVector(dir(this.yawS), this.distS * 0.12); if (T && off < 500) v1.lerp(v2.set(T.x, s.head.y, T.z), 0.5);
     t.p.copy(v1).addScaledVector(dir(this.yawS + this.orbitYaw, -el, v2), -this.distS); t.p.y = Math.max(t.p.y, this.world.ground(t.p.x, t.p.z) + 20); t.fov = 42; this.look(t, v1);
   }
 
   /** a small repertoire of shots, changed every few seconds of film or when the action changes */
   private film(dt: number, s: RigSubject, t: Pose) {
-    const f = s.frame, v = s.vehicle, ride = f.avatar.inVehicle && !!v && (f.phase === 'ride' || f.phase === 'dwell'), key = f.underground ? 'under' : ride ? 'ride' : f.phase === 'wait' || f.phase === 'board' || f.phase === 'alight' ? 'stop' : f.phase === 'arrive' ? 'arrive' : 'walk', q = this.shot;
-    if (key === 'under') return this.third(dt, s, t);
-    if (this.filmT > q.until || q.key !== key || (q.kind === 2 && q.anchor.distanceTo(ride ? v!.pos : s.head) > (ride ? 95 : 26))) {
-      const same = q.key === key; q.n++; q.key = key; const r = hash2(q.n, Math.round(f.t / 7)); q.kind = key === 'ride' ? [0, 2, 3, 1, 4][q.n % 5] : key === 'walk' ? [0, 2, 1, 5][q.n % 4] : key === 'stop' ? 2 : 1; q.until = this.filmT + (key === 'arrive' ? 20 : key === 'stop' ? 11 : 6 + r * 4);
-      const base = ride ? v!.pos : s.head, h = ride ? v!.heading : s.heading, side = (r > 0.5 ? 1 : -1) * (ride ? 7.5 : 3), fwd = ride ? clamp(v!.speed * s.pace * 2.6, 28, 80) : 9;
-      for (let k = 0; k < 6; k++) { const sd = side * (k % 2 ? -1 : 1) * (1 - (k >> 1) * 0.25); q.anchor.copy(base).addScaledVector(dir(h, 0, v2), fwd).add(v2.set(Math.cos(h) * sd, 0, Math.sin(h) * sd)); q.anchor.y = this.world.ground(q.anchor.x, q.anchor.z) + (ride ? 1.7 : 1.1) + r; if (this.world.clear(v2.copy(base).setY(base.y + 0.5), q.anchor) > 0.95) break; if (k === 5) q.kind = 0; }
-      this.fresh = true; if (same || q.n > 0) { this.from = null; this.blend = 1; }
+    const f = s.frame, v = s.vehicle, kind = f.vehicle?.kind, inside = f.avatar.inVehicle && !!v, seated = inside && (f.phase === 'ride' || f.phase === 'dwell') && f.avatar.speed === 0 && f.avatar.anim !== 'idle', q = this.shot, pace = clamp(s.pace, 1, 3);
+    const key = f.underground || (inside && !seated && kind !== 'taxi') ? 'set' : f.phase === 'arrive' ? 'arrive' : inside ? 'ride' : f.phase === 'alight' ? 'off' : f.phase === 'wait' || f.phase === 'board' || (f.phase === 'gate' && !!s.comes) ? 'stop' : 'walk';
+    if (key === 'set' || key === 'arrive') { if (q.key !== key) { q.key = key; this.where = ''; this.fresh = true; this.from = null; this.blend = 1; } return this.third(dt, s, t); }
+    const c = inside ? v!.pos : s.head, hd = inside ? v!.heading : s.heading;
+    if (this.fresh || this.filmT > q.until || q.key !== key || (q.kind === 2 && (q.anchor.distanceTo(c) > (inside ? (kind === 'ferry' ? 190 : 95) : 24) || this.hull(q.anchor, q.anchor, 0.3) < 1))) { q.n = q.key === key ? q.n + 1 : key === 'ride' || key === 'walk' ? Math.max(0, q.n) : 0; q.key = key; this.fresh = true; this.from = null; this.blend = 1; this.nextShot(s, key, c, hd); }
+    const L = inside ? Math.min(v!.spec.length, 58) : 1, age = 1 - clamp((q.until - this.filmT) / 8, 0, 1); this.turn(dt, hd, 1.8 * pace); v1.copy(c); if (inside) v1.y += v!.spec.height * 0.5; else v1.y -= 0.35; const aim = this.aim.copy(v1); t.fov = 42;
+    const put = (yaw: number, el: number, d: number) => { this.place(dt, s, t, aim, yaw, el, d * this.zoom, { hull: !inside }); this.look(t, aim); };
+    if (q.kind === 0) put(this.yawS - 0.5 + age * 0.3, 0.2, inside ? 9 + L : 5.5);                   // drifting chase
+    else if (q.kind === 1) put(this.yawS + 0.7 + age * 0.5, 0.75 - age * 0.25, inside ? 30 + L : 15);  // crane
+    else if (q.kind === 3) put(this.yawS + Math.PI - 0.55, 0.12, inside ? 12 + L * 0.8 : 6);          // leading the subject
+    else if (q.kind === 4) { if (kind === 'ferry') { this.deck(s, t, (q.n & 1) === 0); } else this.cabin(dt, s, t, false); } // with the traveller on board
+    else if (q.kind === 5) put(this.yawS + 1.45, 0.05, 4.2);                                           // side tracking
+    else { // from a fixed spot: at the kerb, or on the platform with a slow push in
+      t.p.copy(q.anchor); const d = aim.distanceTo(t.p); if (inside) t.fov = clamp(1700 / Math.max(d + L * 0.6, 20), 26, 50); else { t.fov = clamp((2 * Math.atan(1.95 / d) * 180) / Math.PI - age * 5, 24, 54); if (key === 'stop' && s.comes) aim.addScaledVector(v2.copy(s.comes).sub(s.head).setY(0).normalize(), 0.9); aim.addScaledVector(dir(s.heading), key === 'stop' ? 0.35 : 0); } this.gaze(t, aim);
     }
-    const L = ride ? Math.min(v!.spec.length, 30) : 1, c = ride ? v!.pos : s.head, hd = ride ? v!.heading : s.heading;
-    this.yawS = this.fresh ? hd : this.yawS + angleDelta(this.yawS, hd) * damp(1.8, dt); const age = 1 - clamp((q.until - this.filmT) / 8, 0, 1); v1.copy(c); if (ride) v1.y += v!.spec.height * 0.5; t.fov = 42;
-    const put = (yaw: number, el: number, d: number) => { t.p.copy(v1).addScaledVector(dir(yaw + this.orbitYaw, -clamp(el + this.orbitPitch, 0.02, 1.4), v2), -d * this.zoom); const k = this.world.clear(v1, t.p); if (k < 1) t.p.lerpVectors(v1, t.p, Math.max(0.35, k)); t.p.y = Math.max(t.p.y, this.world.ground(t.p.x, t.p.z) + 0.5); this.look(t, v1); };
-    if (q.kind === 0) put(this.yawS - 0.5 + age * 0.3, 0.2, ride ? 9 + L : 5.5);              // drifting chase
-    else if (q.kind === 1) put(this.yawS + 0.7 + age * 0.5, 0.75 - age * 0.25, ride ? 30 + L : key === 'arrive' ? 9 + age * 14 : 17); // crane
-    else if (q.kind === 3) put(this.yawS + Math.PI - 0.55, 0.12, ride ? 12 + L * 0.8 : 6);        // leading the subject
-    else if (q.kind === 4) { this.first(dt, s, t); t.fov = 60; }                                    // through the window
-    else if (q.kind === 5) put(this.yawS + 1.45, 0.05, 4.2);                                         // side tracking
-    else { t.p.copy(q.anchor); t.fov = clamp(1700 / Math.max(v1.distanceTo(t.p) + L * 0.6, 20), 26, 50); this.look(t, v1); } // standing at the kerb
+  }
+  private nextShot(s: RigSubject, key: string, c: THREE.Vector3, hd: number) {
+    const q = this.shot, kind = s.frame.vehicle?.kind, r = hash2(q.n, Math.round(s.frame.t / 7)), g = (p: THREE.Vector3) => this.world.ground(p.x, p.z), from = this.aim.copy(c).setY(c.y + (key === 'ride' ? 0.5 : -0.2)), ok = (p: THREE.Vector3, hull: boolean) => Math.min(this.world.clear(from, p), hull ? this.hull(from, p) : 1) > 0.97;
+    if (key === 'stop' || key === 'off') { // beside the traveller on the pavement: the vehicle comes up behind, he gets in; or he steps out towards the camera
+      q.until = this.filmT + (key === 'off' ? 7 : 24); q.kind = 2; const along = key === 'stop' && s.comes ? Math.atan2(c.x - s.comes.x, -(c.z - s.comes.z)) : s.vehicle ? s.vehicle.heading : hd + Math.PI / 2, back = key === 'stop' ? hd + Math.PI : hd; // `back` leads away from the road in both cases
+      for (const [a, b, h] of key === 'stop' ? [[5.6, 0.5, 0.05], [6.6, -0.1, 0.05], [4.6, 1.4, 0.1], [7.5, 1.6, 0.4], [-5.2, 0.6, 0.05], [-6.5, 1.8, 0.3], [3.2, 4.6, 0.3], [-3.2, 4.6, 0.3], [2.5, 0.4, 0.2]] : [[4.2, 3.4, 0], [-4.2, 3.4, 0], [2.4, 4.8, 0], [-2.4, 4.8, 0], [5.4, 1.6, 0.1], [-5.4, 1.6, 0.1], [1.2, 3.2, 0.3], [-1.2, 3.2, 0.3]]) { q.anchor.copy(c).addScaledVector(dir(along, 0, v2), a).addScaledVector(dir(back, 0, v2), b); q.anchor.y = Math.max(g(q.anchor) + 0.6, c.y - 0.3 + h); if (ok(q.anchor, true)) return; } q.kind = 0; return;
+    }
+    const ride = key === 'ride', list = !ride ? [0, 2, 1, 5] : kind === 'taxi' ? [0, 2, 3, 1] : kind === 'ferry' ? [4, 2, 1, 4, 0, 3] : [0, 2, 3, 4, 1]; q.kind = list[q.n % list.length]; q.until = this.filmT + 6 + r * 4; if (q.kind !== 2) return;
+    const wide = kind === 'ferry' ? 26 : ride ? 7.5 : 3, side = (r > 0.5 ? 1 : -1) * wide, fwd = ride ? clamp((s.vehicle?.speed ?? 0) * s.pace * 2.6, kind === 'ferry' ? 60 : 28, kind === 'ferry' ? 130 : 80) : 9;
+    for (let k = 0; k < 6; k++) { const sd = side * (k % 2 ? -1 : 1) * (1 - (k >> 1) * 0.25); q.anchor.copy(c).addScaledVector(dir(hd, 0, v2), fwd).add(v2.set(Math.cos(hd) * sd, 0, Math.sin(hd) * sd)); q.anchor.y = Math.max(g(q.anchor), kind === 'ferry' ? c.y : -1e9) + (ride ? 1.7 : 1.1) + r; if (ok(q.anchor, false)) return; } q.kind = 0;
   }
 }

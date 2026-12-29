@@ -14,8 +14,8 @@ export class GroundLayer implements TileLayer {
   readonly look: GroundLook; readonly uniforms: LookUniforms;
   readonly material: THREE.MeshStandardMaterial; readonly decals: THREE.MeshStandardMaterial;
   /** @param country ISO code of the area, @param lat latitude (some countries span climates) */
-  constructor(country: string, lat = 45, scale = 1) {
-    this.look = lookFor(country, lat); this.uniforms = lookUniforms(this.look); this.material = groundMaterial(this.uniforms); this.decals = decalMaterial(this.uniforms);
+  constructor(country: string, lat = 45, scale = 1, lon = NaN) {
+    this.look = lookFor(country, lat, lon); this.uniforms = lookUniforms(this.look); this.material = groundMaterial(this.uniforms); this.decals = decalMaterial(this.uniforms);
     if (scale !== 1) this.lods = this.lods.map((l) => ({ radius: l.radius * scale }));
   }
   async build(cell: CellData, lod: number): Promise<THREE.Object3D | null> {

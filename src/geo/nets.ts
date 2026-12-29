@@ -40,9 +40,9 @@ export class Nets {
   waterLevel(x: number, z: number): number { const m = this.masks.get(this.frame.blockAt(x, z)); if (!m) return 0; const i = Math.round(((x - m.r.x0) / (m.r.x1 - m.r.x0)) * 8), j = Math.round(((z - m.r.z0) / (m.r.z1 - m.r.z0)) * 8); return m.level[Math.min(8, Math.max(0, j)) * 9 + Math.min(8, Math.max(0, i))]; }
 
   /** nearest walkable point. `name` is the street; reading `.node` turns the point into a node of the graph. */
-  nearestWalk(x: number, z: number, max = 100, ok?: (e: number) => boolean): EdgeHit | null {
+  nearestWalk(x: number, z: number, max = 100, ok?: (e: number) => boolean, main = MAINLAND): EdgeHit | null {
     // not on a crossing or in an underpass, and pavements win over carriageway centre lines at about the same distance
-    const W = this.walk, h = W.nearest(x, z, max, (e) => { const k = W.ekind[e]; return k !== Walk.Underpass && k !== Walk.Unmarked && k !== Walk.Zebra && k !== Walk.Signal && (!ok || ok(e)); }, MAINLAND) ?? W.nearest(x, z, max, ok, MAINLAND); if (h && !h.name) { const s = this.nearestStreet(x, z, 60); if (s) return Object.defineProperty(h, 'name', { value: s.name }); } return h;
+    const W = this.walk, h = W.nearest(x, z, max, (e) => { const k = W.ekind[e]; return k !== Walk.Underpass && k !== Walk.Unmarked && k !== Walk.Zebra && k !== Walk.Signal && (!ok || ok(e)); }, main) ?? W.nearest(x, z, max, ok, main); if (h && !h.name) { const s = this.nearestStreet(x, z, 60); if (s) return Object.defineProperty(h, 'name', { value: s.name }); } return h;
   }
   /** nearest named street or path */
   nearestStreet(x: number, z: number, max = 80): StreetHit | null { const f = (g: Graph) => g.nearest(x, z, max, (e) => g.ename[e] !== 0, 0), a = f(this.walk), b = f(this.drive), h = a && b ? (a.d <= b.d + 6 ? a : b) : a ?? b; return h ? { name: h.name, x: h.x, z: h.z, d: h.d } : null; }
@@ -69,8 +69,7 @@ export class Nets {
     add([g.pos[a * 3], g.pos[a * 3 + 1], g.pos[a * 3 + 2]], Walk.Link, ''); for (const h of hs) add(g.piece(h), g.ekind[h >> 1], g.name(h >> 1)); if (R.pts.length === 3) add([B.x, B.y, B.z], Walk.Link, ''); return R;
   }
 
-  /** rules of the road for a search on the drive net */
-  /** `relax`: against one-way signs and through bus streets at a high price, for places the map locks in */
+  /** rules of the road for a search on the drive net. `relax`: against one-way signs and through bus streets at a high price, for places the map locks in */
   driveRules(who: 'car' | 'bus', max: number, relax = false): SearchOptions {
     const g = this.drive, near = this.left ? -1 : 1, slow = who === 'bus' ? [1, 1, 1, 1, 1.05, 1.3, 1.7] : null;
     return {
@@ -87,11 +86,16 @@ export class Nets {
     });
     return o.sort((a, b) => a.cost - b.cost).slice(0, most).map(({ h, s, cost }) => ({ h, s, cost }));
   }
+  /** where a taxi can stop: streets that lead somewhere, looking further and further (a castle hill, a car-free island, a summit). Nearest first, one spot per street */
+  kerbs(x: number, z: number, max = 1200): Spot[] {
+    const g = this.drive; let any: Spot[] = [];
+    for (const d of [90, 240, 600, 1200]) { if (d > max && any.length) break; const s = this.spots(x, z, d, 'car', 12, 120).filter((q, i, l) => l.findIndex((o) => o.h >> 1 === q.h >> 1) === i), m = s.filter((q) => g.componentLength(g.to[q.h]) > 2500).slice(0, 40); if (m.length) return m; if (!any.length) any = s; } return any;
+  }
   /** taxi ride: from kerb to kerb, ready to drive on */
   routeDrive(from: ArrayLike<number>, to: ArrayLike<number>, o: { max?: number; reach?: number } = {}): DriveRoute | null {
-    const g = this.drive, r = o.reach ?? 180, near = (p: ArrayLike<number>) => { for (const d of [40, 90, r]) { const s = this.spots(p[0], p[2], d, 'car', 12); if (s.length) return s.map((q) => ({ ...q, cost: q.cost * 0.25 })); } return []; }, best = (relax: boolean) => (A.length && B.length ? search(g, A, B, this.driveRules('car', o.max ?? 7200, relax)).filter((q) => q).sort((a, b) => a!.cost - b!.cost)[0] : undefined); let A = near(from), B = near(to), f = best(false);
+    const g = this.drive, r = o.reach ?? 1200, near = (p: ArrayLike<number>) => { const main = (q: Spot) => g.componentLength(g.to[q.h]) > 2500; let any: Spot[] = []; for (const d of [40, 90, 180, 450, 1200]) { if (d > r) break; const s = this.spots(p[0], p[2], d, 'car', 12), m = s.filter(main); if (m.length) return m.map((q) => ({ ...q, cost: q.cost * 0.25 })); if (!any.length) any = s; } return any; }, best = (relax: boolean) => (A.length && B.length ? search(g, A, B, this.driveRules('car', o.max ?? 7200, relax)).filter((q) => q).sort((a, b) => a!.cost - b!.cost)[0] : undefined); let A = near(from), B = near(to), f = best(false);
     // car parks behind a barrier, one-way pockets, pedestrian quarters: first look further around, then bend the rules
-    for (const relax of [false, true]) if (!f) { const wide = (p: ArrayLike<number>) => this.spots(p[0], p[2], r * 1.7, 'car', 12, 70, relax).map((q) => ({ ...q, cost: q.cost * 0.25 })); A = wide(from); B = wide(to); f = best(relax); } if (!f) return null; const legs: Leg[] = legsOf(g, f.path, A[f.source].s, B[f.target].s), pts = lanePath(g, legs, { left: this.left, halfWidth: 0.93, offset: true, radius: 5.5 }); if (pts.length < 6) return null;
+    for (const relax of [false, true]) if (!f) { const wide = (p: ArrayLike<number>) => this.spots(p[0], p[2], 306, 'car', 12, 70, relax).map((q) => ({ ...q, cost: q.cost * 0.25 })); A = wide(from); B = wide(to); f = best(relax); } if (!f) return null; const legs: Leg[] = legsOf(g, f.path, A[f.source].s, B[f.target].s), pts = lanePath(g, legs, { left: this.left, halfWidth: 0.93, offset: true, radius: 5.5 }); if (pts.length < 6) return null;
     let length = 0; for (let i = 3; i < pts.length; i += 3) length += Math.hypot(pts[i] - pts[i - 3], pts[i + 1] - pts[i - 2], pts[i + 2] - pts[i - 1]); const names: string[] = []; for (const h of f.path) { const n = g.name(h >> 1); if (n && names[names.length - 1] !== n) names.push(n); }
     let time = 0; legs.forEach((l, i) => { const e = l.h >> 1; time += ((l.s1 - l.s0) * 3.6) / Math.max(8, g.speed[e] * 0.72); if (i && g.degree(g.from(l.h)) > 2) time += g.ekind[e] <= RoadClass.Tertiary ? 5 : 2; }); return { pts, length, time, kinds: f.path.map((h) => g.ekind[h >> 1]), names };
   }

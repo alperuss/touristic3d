@@ -232,8 +232,8 @@ function interior(g: Geo, gl: Geo, o: VehicleOptions, at: { fabric: Surf; rail: 
   // hanging screens
   for (const z of [-3.5, -0.55]) { g.box(0.72, 0.24, 0.05, dark, 0.012, [0, 2.43, z - 0.03]); for (const x of [-0.25, 0.25]) g.box(0.03, 0.16, 0.03, dark, 0, [x, 2.61, z - 0.03]); }
 
-  // people standing in the aisle; none near the traveller's window
-  for (const [x, z, h] of [[0.12, -2.75, 0.4], [-0.22, -2.45, 2.6], [0.18, -1.5, 1.2], [-0.1, -0.62, 3.4], [-0.62, -0.05, 1.4], [-0.72, 0.62, 1.7], [-0.2, 0.3, 0.6], [0.0, 3.55, 0.2], [0.24, 3.95, 4.4], [-0.02, 4.4, 3.0], [0.1, -3.45, 0.1], [-0.3, 1.25, 5.6]] as const) stands.push({ x, y: F, z, heading: h, sit: false });
+  // people standing in the pram bay and at the very back: the traveller walks down the aisle from the front door to the seat and out at the middle door
+  for (const [x, z, h] of [[-0.66, -0.2, 1.4], [-0.78, 0.3, 1.9], [-0.66, 0.78, 1.7], [-0.02, 4.5, 3.0]] as const) stands.push({ x, y: F, z, heading: h, sit: false });
   return { seats, stands };
 }
 
