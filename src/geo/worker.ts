@@ -1,14 +1,16 @@
 /** Web worker: downloads and builds blocks. One message in, one out; geometry travels as transferables. */
-import type { AreaDef } from '../contracts';
-import { buildBlockFrom, buildNets } from './block';
-import { addPlaces, loadContext, type BlockContext } from './context';
+import type { AreaDef, BlockData } from '../contracts';
+import { buildBlockFrom, buildEarly, buildNets } from './block';
+import { fetchBlock, loadContext, type BlockContext } from './context';
 import { wrapX } from './frame';
 import { PackSource } from './pack';
 import { FolderSource, LiveSource, type Theme, type TileSource } from './tiles';
 
 export type SourceDef = { kind: 'live'; release: string; flat?: boolean /* no terrain server today */ } | { kind: 'folder' | 'pack'; base: string };
-export type ToWorker = { type: 'init'; area: AreaDef; source: SourceDef; lean?: boolean /* small caches */ } | { type: 'block' | 'nets'; id: number; key: number };
-export type FromWorker = { id: number; ok: true; data: unknown } | { id: number; ok: false; error: string } | { id: number; loaded: true };
+export type ToWorker = { type: 'init'; area: AreaDef; source: SourceDef; lean?: boolean /* small caches */ }
+  | { type: 'warm'; source: SourceDef; lean?: boolean; keys?: number[] } /* somebody may open a city soon: tables of contents, and the tiles of these blocks. Their heights need no area yet */
+  | { type: 'block'; id: number; key: number; early?: boolean /* send houses and land first */ } | { type: 'nets'; id: number; key: number };
+export type FromWorker = { id: number; ok: true; data: unknown } | { id: number; ok: false; error: string } | { id: number; loaded: true } | { id: number; early: BlockData };
 
 /** remembers the last tiles: a block also reads the shores and roofs beside it, which are the next blocks' own tiles */
 export class RecentSource implements TileSource {
@@ -18,6 +20,7 @@ export class RecentSource implements TileSource {
   vector(theme: Theme, z: number, x: number, y: number) { x = wrapX(x, z); /* the neighbour across the date line */ return this.get(`${theme}/${z}/${x}/${y}`, () => this.src.vector(theme, z, x, y)); }
   dem(z: number, x: number, y: number) { x = wrapX(x, z); return this.get(`dem/${z}/${x}/${y}`, () => this.src.dem(z, x, y)); }
   forget() { this.last.clear(); }
+  warm() { return this.src instanceof LiveSource ? this.src.warm() : Promise.resolve(); }
 }
 export const makeSource = (s: SourceDef, keep?: number): RecentSource => new RecentSource(s.kind === 'live' ? new LiveSource(s.release, s.flat) : s.kind === 'pack' ? new PackSource(s.base) : new FolderSource(s.base), keep);
 const IDLE = 12000; // ms without work until the caches are emptied: the tiles are still in the browser's store
@@ -30,16 +33,21 @@ export function buffersOf(o: unknown, out = new Set<ArrayBuffer>()): Set<ArrayBu
 
 /** answers the messages of a block pool: in the worker, or on the page where no worker can start */
 export function serve(post: (msg: FromWorker, t?: Transferable[]) => void): (m: ToWorker) => Promise<void> {
-  let area: AreaDef, src: RecentSource, keep = 5, busy = 0, rest: ReturnType<typeof setTimeout> | undefined; const ctx = new Map<number, { c: Promise<BlockContext>; full: boolean }>();
+  let area: AreaDef, src: RecentSource, from = '', keep = 5, busy = 0, rest: ReturnType<typeof setTimeout> | undefined; const ctx = new Map<number, Promise<BlockContext>>();
+  /** the same map as before keeps its tables of contents and what was fetched ahead */
+  const use = (s: SourceDef, lean?: boolean) => { const k = JSON.stringify(s); if (k !== from) { from = k; src = makeSource(s, lean ? 12 : undefined); } keep = lean ? 2 : 5; };
   // the same block is asked for twice (streets first for the route search, everything later), so keep a few inputs
   // (a context of a dense quarter takes some fifty megabytes)
-  const context = async (key: number, full: boolean) => { let e = ctx.get(key); if (e) ctx.delete(key); else { const c = loadContext(src, area, key, { scenery: full }); e = { c, full }; c.catch(() => ctx.delete(key)); } ctx.set(key, e); while (ctx.size > keep) ctx.delete(ctx.keys().next().value!); const c = await e.c; if (full && !e.full) { e.full = true; await addPlaces(src, c); } return c; };
+  const context = (key: number, early?: (c: BlockContext) => void) => { let c = ctx.get(key); if (c) ctx.delete(key); else { c = loadContext(src, area, key, early); c.catch(() => ctx.delete(key)); } ctx.set(key, c); while (ctx.size > keep) ctx.delete(ctx.keys().next().value!); return c; };
   return async (m) => {
-    if (m.type === 'init') { area = m.area; src = makeSource(m.source, m.lean ? 10 : undefined); keep = m.lean ? 2 : 5; ctx.clear(); return; }
-    busy++; clearTimeout(rest);
-    try { const c = await context(m.key, m.type === 'block'); post({ id: m.id, loaded: true }); const data = m.type === 'nets' ? buildNets(c) : buildBlockFrom(c); if (m.type === 'block') ctx.delete(m.key); post({ id: m.id, ok: true, data }, [...buffersOf(data)]); }
-    catch (err) { post({ id: m.id, ok: false, error: err instanceof Error ? `${err.message}\n${err.stack}` : String(err) }); }
-    if (!--busy) rest = setTimeout(() => { ctx.clear(); src.forget(); }, IDLE);
+    if (m.type === 'init') { area = m.area; use(m.source, m.lean); ctx.clear(); return; }
+    if (m.type === 'warm') { use(m.source, m.lean); if (!m.keys?.length) void src.warm(); for (const k of m.keys ?? []) { const t = fetchBlock(src, k); t.houses.catch(() => {}); t.base.catch(() => {}); } return; }
+    busy++; clearTimeout(rest); const mine = area; // a worker outlives its city
+    try {
+      const c = await context(m.key, m.type === 'block' && m.early ? (h) => { if (mine !== area) throw new Error('another city'); const early = buildEarly(h); post({ id: m.id, early }, [...buffersOf(early)]); } : undefined); if (mine !== area) return;
+      post({ id: m.id, loaded: true }); const data = m.type === 'nets' ? buildNets(c) : buildBlockFrom(c); if (m.type === 'block') ctx.delete(m.key); post({ id: m.id, ok: true, data }, [...buffersOf(data)]);
+    } catch (err) { if (mine === area) post({ id: m.id, ok: false, error: err instanceof Error ? `${err.message}\n${err.stack}` : String(err) }); }
+    finally { if (!--busy) rest = setTimeout(() => { ctx.clear(); src.forget(); }, IDLE); }
   };
 }
 if (typeof self !== 'undefined' && typeof (self as unknown as { importScripts?: unknown }).importScripts === 'function') { const f = serve(self.postMessage.bind(self) as (msg: FromWorker, t?: Transferable[]) => void); self.onmessage = (e: MessageEvent<ToWorker>) => f(e.data); }

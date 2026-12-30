@@ -5,7 +5,7 @@
 import { createStage } from './stage';
 import { DEFAULT_STYLE, type StyleProfile } from '../src/core/style';
 import { rng } from '../src/core/math';
-import { CAR_SIZE, CarKind, TrafficCars } from '../src/actors/vehicles/cars';
+import { CAR_SIZE, CarKind, TrafficCars } from '../src/model/vehicles/cars';
 
 const st = createStage({ cam: [-7, 3.2, -9], look: [0, 0.7, 0] }), q = st.q, num = (k: string, d: number) => Number(q.get(k) ?? d);
 const style: StyleProfile = { ...DEFAULT_STYLE, taxiWord: q.get('word') ?? 'TAXI', plate: (q.get('plate') as StyleProfile['plate']) ?? 'eu' }; if (q.has('taxi')) { const [a, b] = q.get('taxi')!.split(','); style.taxi = { body: parseInt(a, 16), accent: parseInt(b, 16) }; }

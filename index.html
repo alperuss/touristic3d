@@ -5,10 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Touristic3D | See the way before you go</title>
 <meta name="description" content="See the way before you go: walk, wait, ride and arrive in a 3D model of the real city, anywhere in the world.">
-<meta name="theme-color" content="#1f4e9e">
+<meta name="theme-color" content="#f3f7fa">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="./icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<!-- the two servers of the world map: the connection stands before the first question -->
+<link rel="preconnect" href="https://overturemaps-extras-us-west-2.s3.amazonaws.com" crossorigin>
+<link rel="preconnect" href="https://s3.amazonaws.com" crossorigin>
 <link rel="manifest" href="./manifest.webmanifest">
 <!-- link previews need the full address of the picture: put the public address in front of og.jpg when the site has one -->
 <meta property="og:type" content="website">
@@ -18,7 +21,7 @@
 <meta property="og:image" content="./og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A tram arrives at a stop where a traveller with a red backpack is waiting">
+<meta property="og:image:alt" content="A blue tram rides round a street corner in a clean 3D model of a city">
 <meta name="twitter:card" content="summary_large_image">
 <script>
 // What a visitor is told when the app cannot start. In old syntax, because it has to run where the app cannot even be read, and before everything that can fail.
@@ -46,12 +49,12 @@
 })();
 </script>
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#12315f;overscroll-behavior:none}
+  html,body{margin:0;height:100%;overflow:hidden;background:#eaf0f4;overscroll-behavior:none}
   #stage{position:fixed;inset:0}
   #view{display:block;width:100%;height:100%;outline:none}
   #ui{position:absolute;inset:0;pointer-events:none}
-  #first{position:fixed;top:0;right:0;bottom:0;left:0;overflow:auto;padding:22vh 8vw 0;color:#fbf8f1;font:500 18px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;opacity:0;animation:first .3s .9s forwards}
-  #first h1{margin:0 0 .5em;font-size:40px;line-height:1.1} #first p{max-width:34em;margin:0 0 1em} #first button{padding:.7em 1.4em;border:0;border-radius:8px;background:#d8452e;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+  #first{position:fixed;top:0;right:0;bottom:0;left:0;overflow:auto;padding:22vh 8vw 0;color:#0b1b4d;font:500 18px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;opacity:0;animation:first .3s .9s forwards}
+  #first h1{margin:0 0 .5em;font-size:40px;line-height:1.1;letter-spacing:-.02em} #first p{max-width:34em;margin:0 0 1em} #first button{padding:.75em 1.6em;border:0;border-radius:2em;background:#00218e;color:#fff;font:inherit;font-weight:600;cursor:pointer}
   .tr,.in-tr .en{display:none} .in-tr .tr{display:inline}
   @keyframes first{to{opacity:1}}
 </style>

@@ -69,9 +69,9 @@ describe('the visitor', () => {
     p = app.locate.call(me); give(); expect((await p)?.x).toBeCloseTo(0); expect(opened.length).toBe(1);
   });
   it('gets no position in a city that was swapped while it loaded', async () => { for (const other of [null, area(2.35, 48.85)]) { const give = gps(), me = { token: 0, st: null as unknown, goTo: async () => { me.st = other; }, streetAt: () => undefined }, p = app.locate.call(me); give(); expect(await p).toBeNull(); } });
-  it('is not reloaded for ever on a device that cannot hold the picture', () => {
-    const box = new Map<string, string>(), said: string[] = []; let reloads = 0; vi.stubGlobal('sessionStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) }); vi.stubGlobal('location', { reload: () => { reloads++; } });
-    const me = { token: 0, leave() {}, ui: { problem: (k: string) => said.push(k) } }; app.dark.call(me); expect([reloads, said.length]).toEqual([1, 0]); app.dark.call(me); expect([reloads, said.length]).toEqual([1, 1]);
+  it('is told when the picture does not come back, and never reloaded behind the back', () => {
+    const said: string[] = []; let reloads = 0, retry = () => {}; vi.stubGlobal('location', { reload: () => { reloads++; } }); vi.useFakeTimers();
+    const me = { token: 0, leave() {}, ui: { problem: (k: string, r: () => void) => { said.push(k); retry = r; } } }; app.dark.call(me); vi.advanceTimersByTime(5000); expect([reloads, said]).toEqual([0, ['gpu']]); retry(); expect(reloads).toBe(1); vi.useRealTimers();
   });
 });
 

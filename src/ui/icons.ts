@@ -133,5 +133,5 @@ export const camIcon = (m: CameraMode): IconName => m;
 /**
  * The mark: a block of city in isometric view (the "3D") with a route running up its side and over the roof to a destination.
  */
-export const LOGO = `<svg xmlns="${NS}" viewBox="0 0 48 48" class="mark" aria-hidden="true"><path fill="#1f9e9a" d="M24 2l19.500 11L24 24 4.500 13z"/><path fill="#1f4e9e" d="M4.500 13L24 24v22L4.500 35z"/><path fill="#12315f" d="M43.500 13L24 24v22l19.500-11z"/><path fill="none" stroke="#fbf8f1" stroke-width="3.400" stroke-linejoin="round" stroke-linecap="round" d="M10.500 32.500V23l7 4v-8.300l8.500-4.900"/><circle cx="28.300" cy="12.300" r="4.700" fill="#d8452e" stroke="#fbf8f1" stroke-width="2.200"/></svg>`;
+export const LOGO = `<svg xmlns="${NS}" viewBox="0 0 48 48" class="mark" aria-hidden="true"><path fill="#39ced4" d="M24 2l19.500 11L24 24 4.500 13z"/><path fill="#1746cc" d="M4.500 13L24 24v22L4.500 35z"/><path fill="#00218e" d="M43.500 13L24 24v22l19.500-11z"/><path fill="none" stroke="#fff" stroke-width="3.400" stroke-linejoin="round" stroke-linecap="round" d="M10.500 32.500V23l7 4v-8.300l8.500-4.900"/><circle cx="28.300" cy="12.300" r="4.700" fill="#f0ae30" stroke="#fff" stroke-width="2.200"/></svg>`;
 export const logoMark = () => constantSvg(LOGO);

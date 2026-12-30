@@ -27,6 +27,7 @@ export const enum Part {
   Tint2 = 5, /** second colour: `tint2` / iTint2 */
   Brake = 6, /** tail lights: `uBrake` */
   Cabin = 7, /** inside of a vehicle: lit by lamps of its own, a little by day, warm at night */
+  Flood = 32, /** 32..63: stone of a monument, at night lit from below, the more the higher the number (landmarks/convert.ts); smooth across a face */
 }
 const NONE = 99;
 
@@ -37,6 +38,7 @@ export interface SolidOptions {
   key?: string; bones?: boolean; pars?: string; vertex?: string; normal?: string; uniforms?: Record<string, THREE.IUniform>;
   /** the camera may stand behind it: dithered hole towards the traveller (houses, trees, shelters) */ cutaway?: boolean;
   side?: THREE.Side; transparent?: boolean; opacity?: number;
+  /** extra fragment code: declarations, changes of diffuseColor under the pencil lines (window panes of the houses), light of its own */ fragmentPars?: string; color?: string; glow?: string;
 }
 export type Solid = THREE.MeshLambertMaterial & { uniforms2: { uTint: { value: THREE.Color }; uTint2: { value: THREE.Color }; uBrake: { value: number }; uLit: { value: number } } };
 const PARS = /* glsl */`varying vec4 vE; flat varying float vPart; flat varying float vRnd;`;
@@ -55,11 +57,11 @@ export function solid(o: SolidOptions = {}): Solid {
     vertex: /* glsl */`
       { float part = floor( color.a * 255.0 + 0.5 ); vPart = part; vE = aE; vec3 c = pow( color.rgb, vec3( 2.2 ) );
         ${o.instanced ? 'vec3 t1 = pow( iTint, vec3( 2.2 ) ), t2 = pow( iTint2, vec3( 2.2 ) );' : 'vec3 t1 = uTint, t2 = uTint2;'}
-        if ( part == 1.0 ) c *= t1; else if ( part == 5.0 ) c *= t2; vColor = vec4( c, 1.0 );
+        if ( part == 1.0 ) c *= t1; else if ( part == 5.0 ) c *= t2; vColor = vec4( c, 1.0 ); if ( part >= 32.0 ) { vPart = 0.0; vColor.a = 1.0 + ( part - 32.0 ) / 31.0; }
         vec3 sp = position; ${o.instanced ? 'sp += instanceMatrix[ 3 ].xyz;' : ''} vRnd = fract( sin( dot( floor( sp * 0.41 ), vec3( 12.99, 78.23, 37.72 ) ) ) * 43758.5 ); }
       ${o.vertex ?? ''}`,
-    fragmentPars: `${PARS}\n${TINT}\nuniform float uLines;`,
-    color: SOLID_COLOR, emissive: SOLID_GLOW,
+    fragmentPars: `${PARS}\n${TINT}\nuniform float uLines;\n${o.fragmentPars ?? ''}`,
+    color: `${o.color ?? ''}${SOLID_COLOR}`, emissive: `${SOLID_GLOW}${o.glow ?? ''}`,
   });
   // `color` is unpacked above, three's own line would multiply it again
   const before = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { before.call(m, s, r); s.vertexShader = s.vertexShader.replace('#include <color_vertex>', ''); };
@@ -73,8 +75,9 @@ const SOLID_GLOW = /* glsl */`
   { float n = gEnv.y; if ( vPart == 4.0 ) totalEmissiveRadiance += diffuseColor.rgb * 0.75;
     else if ( vPart == 3.0 ) totalEmissiveRadiance += diffuseColor.rgb * n * 1.6;
     else if ( vPart == 6.0 ) totalEmissiveRadiance += diffuseColor.rgb * uBrake * 1.3;
-    else if ( vPart == 7.0 ) totalEmissiveRadiance += diffuseColor.rgb * mix( vec3( 0.14 ), vec3( 0.86, 0.68, 0.44 ), n );
-    else if ( vPart == 2.0 ) totalEmissiveRadiance += mix( diffuseColor.rgb * 0.22 * ( 1.0 - n ), vec3( 1.0, 0.72, 0.36 ) * 0.85, n * step( vRnd, uLit ) ); }`;
+    else if ( vPart == 7.0 ) totalEmissiveRadiance += diffuseColor.rgb * mix( vec3( 0.12 ), vec3( 0.6, 0.48, 0.33 ), n );
+    else if ( vPart == 2.0 ) totalEmissiveRadiance += mix( diffuseColor.rgb * 0.22 * ( 1.0 - n ), vec3( 1.0, 0.72, 0.36 ) * 0.85, n * step( vRnd, uLit ) );
+    else if ( vColor.a > 1.0 ) totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.7, 0.4 ) * ( vColor.a - 1.0 ) * n * 1.5; }`;
 
 /** depth material for the shadow of a mesh whose vertices move (`bones`, `vertex`): mesh.customDepthMaterial = shadowOf(options) */
 export function shadowOf(o: SolidOptions): THREE.MeshDepthMaterial {
@@ -86,7 +89,7 @@ export function shadowOf(o: SolidOptions): THREE.MeshDepthMaterial {
 // --- geometry ------------------------------------------------------------------------------
 export type P3 = readonly [number, number, number];
 export interface Look { part?: Part; /** darker towards the foot, 0..1 (default 0.1) */ grad?: number; /** pencil lines (default true) */ edge?: boolean }
-const half = THREE.DataUtils.toHalfFloat, NO = half(NONE);
+const half = THREE.DataUtils.toHalfFloat, NO = half(NONE), ZERO = half(0);
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _n = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler(), UP = new THREE.Vector3(0, 1, 0);
 
 /** Collects faces. Coordinates in metres, Y up, a model's front is -Z. */
@@ -100,17 +103,25 @@ export class Kit {
   }
   /** left and right */
   both(f: (s: 1 | -1) => void): this { f(1); f(-1); return this; }
-  private v(p: P3, n: THREE.Vector3, col: number, dark: number, part: Part, e: readonly number[]) {
-    _p.set(...p).applyMatrix4(this.m); this.p.push(_p.x, _p.y, _p.z); this.n.push(n.x, n.y, n.z); const k = 1 - dark;
-    this.c.push(((col >> 16) & 255) * k, ((col >> 8) & 255) * k, (col & 255) * k, part); this.e.push(e[0], e[1], e[2], e[3]); this.b.push(this.bone); return this.p.length / 3 - 1;
-  }
   private tri(a: number, b: number, c: number) { if (this.flip) this.i.push(a, c, b); else this.i.push(a, b, c); }
+  /** a point of the present place (see `at`) in the space of the finished model */
+  where(x: number, y: number, z: number): P3 { const m = this.m.elements; return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]; }
   /** flat polygon with 3 or 4 corners, counter-clockwise from outside; `lines[k]` = pencil line on the side k -> k+1 */
   face(q: readonly P3[], col: number, o: Look & { lines?: readonly boolean[]; /** y range for `grad` */ y?: readonly [number, number]; normals?: readonly P3[] } = {}): this {
-    _a.set(q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]); _b.set(q[q.length - 1][0] - q[0][0], q[q.length - 1][1] - q[0][1], q[q.length - 1][2] - q[0][2]); const flat = _a.cross(_b).normalize().clone(), nm = new THREE.Matrix3().getNormalMatrix(this.m), wn = flat.clone().applyMatrix3(nm).normalize();
-    const g = o.grad ?? 0, [lo, hi] = o.y ?? [0, 1], ids: number[] = [], L = q.length, dist = (k: number, p: P3) => { const a = q[k], b = q[(k + 1) % L], x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], l = Math.hypot(x, y, z) || 1, t = ((p[0] - a[0]) * x + (p[1] - a[1]) * y + (p[2] - a[2]) * z) / (l * l); return Math.hypot(p[0] - a[0] - x * t, p[1] - a[1] - y * t, p[2] - a[2] - z * t); };
-    q.forEach((p, k) => { const e = [0, 1, 2, 3].map((s) => (s < L && o.edge !== false && (o.lines?.[s] ?? true) ? half(Math.min(NONE, dist(s, p))) : NO)); ids.push(this.v(p, o.normals ? _n.set(...o.normals[k]).applyMatrix3(nm).normalize() : wn, col, g ? g * (1 - Math.min(1, Math.max(0, (p[1] - lo) / (hi - lo || 1)))) : 0, o.part ?? Part.Plain, e)); });
-    this.tri(ids[1], ids[2], ids[0]); if (L > 3) this.tri(ids[2], ids[3], ids[0]); /* the last corner decides for `flat` values: the same one for both halves */ return this;
+    // called tens of thousands of times per block: no closures, no temporary objects
+    const L = q.length, A = q[0], B = q[1], Z = q[L - 1], m = this.m.elements, first = this.p.length / 3, g = o.grad ?? 0, lo = o.y ? o.y[0] : 0, hi = o.y ? o.y[1] : 1, part = o.part ?? Part.Plain, r = (col >> 16) & 255, gr = (col >> 8) & 255, bl = col & 255, lined = o.edge !== false;
+    const ax = B[0] - A[0], ay = B[1] - A[1], az = B[2] - A[2], bx = Z[0] - A[0], by = Z[1] - A[1], bz = Z[2] - A[2], fx = ay * bz - az * by, fy = az * bx - ax * bz, fz = ax * by - ay * bx;
+    // normals turn with the cofactors of the matrix (inverse transposed, times the determinant)
+    const c0 = m[5] * m[10] - m[6] * m[9], c1 = m[6] * m[8] - m[4] * m[10], c2 = m[4] * m[9] - m[5] * m[8], c3 = m[2] * m[9] - m[1] * m[10], c4 = m[0] * m[10] - m[2] * m[8], c5 = m[1] * m[8] - m[0] * m[9], c6 = m[1] * m[6] - m[2] * m[5], c7 = m[2] * m[4] - m[0] * m[6], c8 = m[0] * m[5] - m[1] * m[4], sg = m[0] * c0 + m[1] * c1 + m[2] * c2 < 0 ? -1 : 1;
+    let nx = 0, ny = 0, nz = 0; const turn = o.normals ? L : 1; for (let k = 0; k < L; k++) {
+      if (k < turn) { const N = o.normals ? o.normals[k] : null, x = N ? N[0] : fx, y = N ? N[1] : fy, z = N ? N[2] : fz; nx = (c0 * x + c3 * y + c6 * z) * sg; ny = (c1 * x + c4 * y + c7 * z) * sg; nz = (c2 * x + c5 * y + c8 * z) * sg; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l; }
+      const p = q[k], x = p[0], y = p[1], z = p[2], d = 1 - (g ? g * (1 - Math.min(1, Math.max(0, (y - lo) / (hi - lo || 1)))) : 0); this.p.push(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]); this.n.push(nx, ny, nz); this.c.push(r * d, gr * d, bl * d, part); this.b.push(this.bone);
+      for (let s = 0; s < 4; s++) { // distance of this corner from side s
+        if (!lined || s >= L || (o.lines && o.lines[s] === false)) { this.e.push(NO); continue; } if (s === k || (s + 1) % L === k) { this.e.push(ZERO); continue; }
+        const a = q[s], b = q[(s + 1) % L], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = x - a[0], vy = y - a[1], vz = z - a[2], t = (vx * ux + vy * uy + vz * uz) / (ux * ux + uy * uy + uz * uz || 1), dx = vx - ux * t, dy = vy - uy * t, dz = vz - uz * t; this.e.push(half(Math.min(NONE, Math.sqrt(dx * dx + dy * dy + dz * dz))));
+      }
+    }
+    this.tri(first + 1, first + 2, first); if (L > 3) this.tri(first + 2, first + 3, first); /* the last corner decides for `flat` values: the same one for both halves */ return this;
   }
   /** x, z = centre, y = underside; `skip`: faces nobody sees, letters of t(op) b(ottom) l(eft) r(ight) f(ront, -z) a(ft) */
   box(w: number, h: number, d: number, x: number, y: number, z: number, col: number, o: Look & { skip?: string; /** the top is narrower: share of w and d */ taper?: readonly [number, number]; shift?: number /* z of the top */ } = {}): this {

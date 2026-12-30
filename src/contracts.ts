@@ -38,6 +38,7 @@ export const enum Prop {
 /** Everything drawn in one cell. All coordinates Float32 metres RELATIVE TO THE CELL CENTRE (cx, cz); heights are absolute local y. */
 export interface CellData {
   key: number; cx: number; cz: number; w: number; d: number;      // size in x and z
+  /** first look at a new city: land, water, parks and houses only. No streets, trees, props or networks yet; the complete cell takes its place a moment later (world.ts builds every layer again and swaps it) */ early?: boolean;
   /** (GRID+1)^2 heights, row-major z (north to south) then x (west to east). Cell diagonal (ix,iz)->(ix+1,iz+1). Under water it holds the land height extended from the shore. */
   height: Float32Array;
   buildings: {

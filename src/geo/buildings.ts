@@ -198,7 +198,7 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
   for (let i = 0; i < nOut; i++) if (!all[i].dead && bridgePart(ctx, all[i])) { all[i].dead = true; for (let k = nOut; k < all.length; k++) if (all[k].parent === i) all[k].dead = true; } // pylons are built with their bridge
   for (let i = nOut; i < all.length; i++) if (all[i].parent >= 0 && all[all[i].parent].dead) all[i].parent = -1;
   // ---- straight walls, right angles; shared corners stay shared, so rows stay closed
-  straighten(all, ctx);
+  if (!ctx.draft) straighten(all, ctx);
   for (const b of all) if (!b.dead) { const [x, z, a] = centroid(b.rings[0]); b.x = x; b.z = z; let s = a; for (let i = 1; i < b.rings.length; i++) s -= Math.abs(area2(b.rings[i])) / 2; b.area = s; b.box = minBox(b.rings[0], a); if (s < (b.part ? 0.6 : 5)) b.dead = true; }
 
   // ---- surroundings
@@ -333,7 +333,7 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
 
   // ---- facades and party walls
   const live = all.filter((b) => !b.dead && !(b.flags & BFlag.Hidden)), masks = streetMask(ctx, live);
-  facades(live, ctx, masks, retail);
+  if (ctx.draft) for (const b of live) b.edge = b.rings.map((r) => new Array<number>(r.length / 2).fill(b.ghost ? 0 : Edge.Street)); else facades(live, ctx, masks, retail); // the first look: every wall is a front
 
   // ---- worship buildings become models
   const shrines = makeShrines(all, live, ctx, relig);

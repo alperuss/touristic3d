@@ -5,7 +5,7 @@ import { RailClass, RoadClass, type NetBlock, type DriveNet } from '../../contra
 import { Polyline3, angleDelta, clamp, damp, rng } from '../../core/math';
 import { LifeGraph, type GEdge } from './graph';
 
-/** what the instanced car renderer offers (src/actors/vehicles/cars.ts) */
+/** what the instanced car renderer offers (src/model/vehicles/cars.ts) */
 export interface CarSink { set(i: number, x: number, y: number, z: number, heading: number, pitch: number, kind: number, colorIndex: number, braking: boolean, wheelSpin: number, indicator?: number, steer?: number): void; count: number; commit(): void }
 export interface CarMix { kinds: { kind: number; w: number; len: number }[]; parked: { kind: number; w: number }[]; colors: number }
 interface Car { id: number; on: boolean; kind: number; len: number; color: number; e: GEdge; fwd: boolean; lane: number; path: Polyline3; s: number; v: number; vmax: number; nextE: GEdge | null; nextF: boolean; link: boolean; spin: number; h: number; brake: boolean; x: number; z: number; far: number }

@@ -1,7 +1,7 @@
 /**
  * Interface test page: the real UI on a mock app, with a still city block behind it.
  *   ?state=landing|search|loading|problem|explore|field|suggest|place|stop|pick|routes|details|notransit|walk|turn|cross|gate|wait|ride|last|taxi|arrive|arrived|settings|about|live
- *   &lang=tr|en|de|...  &city=istanbul|paris|tokyo|newyork  &trip=0..3  &cam=tps|bird..  &hour=10  &pop=cam|speed|more  &scene=0
+ *   &lang=tr|en|de|...  &city=istanbul|paris|tokyo|newyork  &trip=0..3  &cam=tps|bird..  &hour=10  &pop=cam|speed|more  &scene=0  &at=SEC (landing: the little scene stands still at that second)
  * "live" (default without a state) is fully interactive.
  */
 import * as THREE from 'three';
@@ -11,10 +11,11 @@ import { createUi, fold, matchName, type AppActions, type Endpoint, type LoadSta
 import { POPULAR } from '../src/ui/cities';
 import { createStage } from './stage';
 import { CITIES, MockWorld } from './ui-mock';
+import { Diorama } from '../src/model/diorama';
 
 const q = new URLSearchParams(location.search), state = q.get('state') ?? 'live', lang = (q.get('lang') ?? undefined) as Lang | undefined, hour = Number(q.get('hour') ?? 10);
 const journeyState = /^(walk|turn|cross|gate|wait|ride|last|taxi|arrive)$/.test(state), wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-if (state !== 'live') { localStorage.clear(); const st = document.createElement('style'); st.textContent = '*,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important;animation-iteration-count:1!important;caret-color:transparent!important}vite-error-overlay{display:none}.poster.run .rib,.poster.run .via{animation:none!important}'; document.head.append(st); }
+if (state !== 'live') { localStorage.clear(); const st = document.createElement('style'); st.textContent = '*,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important;animation-iteration-count:1!important;caret-color:transparent!important}vite-error-overlay{display:none}'; document.head.append(st); }
 
 // --- still scene --------------------------------------------------------------------------
 function scene() {
@@ -54,6 +55,14 @@ root.addEventListener('pointerdown', (e) => { if (picked && e.target === root) {
 const total = (r: RouteOption) => { const l = r.legs[r.legs.length - 1]; return l.t0 + l.duration + 9; };
 const push = () => { if (!route) return; const f = world.frame(route, T); ui.playback({ playing, speed, t: T, duration: total(route), route, camera, ...f }); };
 let last = performance.now(); const loop = () => { const n = performance.now(), dt = Math.min(0.1, (n - last) / 1000); last = n; if (route && playing && !frozen) { T += dt * speed * 6; if (T >= total(route)) { playing = false; T = total(route) - 0.01; push(); ui.finished(route); route = null; } } push(); requestAnimationFrame(loop); }; loop();
+
+/** the start page with its little scene, as the app shows it */
+async function table() {
+  const r = new THREE.WebGLRenderer({ antialias: true, reversedDepthBuffer: true, preserveDrawingBuffer: true }), i = ui.lang; r.setPixelRatio(devicePixelRatio); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.domElement.style.cssText = 'position:fixed;inset:0'; document.body.prepend(r.domElement);
+  const d = await Diorama.make({ stop: i === 'tr' ? 'Durak' : 'Stop', goal: i === 'tr' ? 'Varış noktası' : 'Destination', line: 'T1' }), at = q.get('at'); d.rtl = i === 'ar'; d.onTime = () => ui.story(d.step, d.part); if (at !== null) { d.time = Number(at) - 1.2; for (let k = 0; k < 24; k++) d.update(0.05, innerWidth, innerHeight); r.render(d.scene, d.camera); return; }
+  let l = performance.now(); r.setAnimationLoop((n) => { d.update(Math.min(0.1, (n - l) / 1000), innerWidth, innerHeight); l = n; r.render(d.scene, d.camera); });
+}
+if (q.get('scene') !== '0' && /^(landing|search|loading|problem|live)$/.test(state) && !(state === 'problem' && q.get('kind') === 'webgl')) await table();
 
 // --- drive the interface into the wanted state --------------------------------------------
 const $ = <E extends HTMLElement>(s: string) => document.querySelector<E>(s)!, click = async (s: string) => { const e = $(s); if (!e) throw new Error(`nothing at ${s}`); e.click(); await wait(30); };

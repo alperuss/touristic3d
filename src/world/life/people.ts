@@ -17,6 +17,7 @@ export class People {
   private g = new LifeGraph(); private list: Ped[] = []; private r = rng(41); private extras: Extra[] = []; private busy: (x: number, z: number) => number = () => 1;
   constructor(private sink: CrowdSink, private max: number, /** those who do not keep to the paths */ private squares?: Squares) {}
   addBlock(b: NetBlock) { this.g.add(b.key, b.walk, (i) => b.walk.len[i] > 1); }
+  /** the same in pieces, for a block that arrives while somebody looks */ fill(b: NetBlock) { return this.g.fill(b.key, b.walk, (i) => b.walk.len[i] > 1); }
   removeBlock(key: number) { this.g.remove(key); this.list = this.list.filter((p) => p.e.block !== key); }
   /** 0..3 how busy a spot is (near sights, shops) */
   setBusy(f: (x: number, z: number) => number) { this.busy = f; }

@@ -30,6 +30,23 @@ const decoded = new WeakMap<ArrayBuffer, Promise<Float32Array>>(); // nine block
 export async function demTile(src: TileSource, z: number, x: number, y: number): Promise<Float32Array | null> {
   const b = await src.dem(z, x, y); if (!b) return null; let p = decoded.get(b); if (!p) decoded.set(b, (p = heights(b).then((h) => fromSea(h, z, x, y)))); return p;
 }
+/** The model behind the tiles has pixels of 25-30 m: this level (10-19 m) holds all of it, in a third of the tiles that the level of the blocks takes. */
+export const DEM_Z = BLOCK_Z - 1;
+/** the tiles that hold a block and its surroundings */
+export function demTiles(bx: number, by: number): [number, number][] { const o: [number, number][] = []; for (let y = (by - 1) >> 1; y <= (by + 1) >> 1; y++) for (let x = (bx - 1) >> 1; x <= (bx + 1) >> 1; x++) o.push([x, y]); return o; }
+const quarters = new WeakMap<Float32Array, Float32Array[]>();
+/** one quarter of a tile, drawn out to the pixels of the next finer level */
+function quarter(t: Float32Array, qx: number, qy: number): Float32Array {
+  let l = quarters.get(t); if (!l) quarters.set(t, (l = [])); const k = qy * 2 + qx; if (l[k]) return l[k]; const o = (l[k] = new Float32Array(65536)), I = new Uint8Array(256), J = new Uint8Array(256);
+  const at = (i: number, q: number) => Math.min(254.999, Math.max(0, i / 2 - 0.25 + q * 128)), W = new Float32Array(256), V = new Float32Array(256); for (let i = 0; i < 256; i++) { const u = at(i, qx), v = at(i, qy); I[i] = u; W[i] = u - I[i]; J[i] = v; V[i] = v - J[i]; }
+  for (let y = 0; y < 256; y++) for (let x = 0, r = J[y] * 256, v = V[y]; x < 256; x++) { const i = r + I[x], u = W[x]; o[y * 256 + x] = (t[i] * (1 - u) + t[i + 1] * u) * (1 - v) + (t[i + 256] * (1 - u) + t[i + 257] * u) * v; } return o;
+}
+/** heights of a block and its eight neighbours */
+async function around(src: TileSource, bx: number, by: number): Promise<(Float32Array | null)[]> {
+  const T = new Map(await Promise.all(demTiles(bx, by).map(async ([x, y]) => [`${x}/${y}`, await demTile(src, DEM_Z, x, y)] as const))), nine = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => [bx + dx, by + dy] as const));
+  if (![...T.values()].some((t) => t)) return Promise.all(nine.map(([x, y]) => demTile(src, BLOCK_Z, x, y))); // a packed city from before
+  return nine.map(([x, y]) => { const t = T.get(`${x >> 1}/${y >> 1}`); return t ? quarter(t, x & 1, y & 1) : null; });
+}
 /**
  * The Caspian lies 28 m below the oceans. Around it heights are counted from its own surface, so "the sea is at 0" holds in Baku too
  * and no quay becomes a cliff. The shift fades out over a degree and a half inland, where nobody sees the sea.
@@ -46,13 +63,25 @@ async function heights(b: ArrayBuffer): Promise<Float32Array> {
 }
 
 // --- raster helpers on a square Float32 grid -------------------------------------------
+/** three running means one after another look like the bell curve and cost the same at every width */
+function boxes(src: Float32Array, n: number, sigma: number): Float32Array {
+  const lo = Math.floor(Math.sqrt(4 * sigma * sigma + 1)), w0 = lo % 2 ? lo : lo - 1, few = Math.round((12 * sigma * sigma - 3 * w0 * w0 - 12 * w0 - 9) / (-4 * w0 - 4)); let a = new Float32Array(src), b = new Float32Array(n * n); const sum = new Float64Array(n);
+  for (let k = 0; k < 3; k++) {
+    const r = ((k < few ? w0 : w0 + 2) - 1) >> 1, f = 1 / (2 * r + 1);
+    for (let y = 0; y < n; y++) { const q = y * n, e = q + n - 1; let s = a[q] * (r + 1); for (let i = 1; i <= r; i++) s += a[Math.min(e, q + i)]; for (let x = 0; x < n; x++) { b[q + x] = s * f; s += a[Math.min(e, q + x + r + 1)] - a[Math.max(q, q + x - r)]; } }
+    for (let x = 0; x < n; x++) sum[x] = b[x] * (r + 1); for (let i = 1; i <= r; i++) for (let x = 0, q = Math.min(n - 1, i) * n; x < n; x++) sum[x] += b[q + x];
+    for (let y = 0; y < n; y++) { const q = y * n, u = Math.min(n - 1, y + r + 1) * n, d = Math.max(0, y - r) * n; for (let x = 0; x < n; x++) { a[q + x] = sum[x] * f; sum[x] += b[u + x] - b[d + x]; } }
+  }
+  return a;
+}
 export function blur(src: Float32Array, n: number, sigma: number): Float32Array {
+  if (sigma >= 3) return boxes(src, n, sigma);
   const r = Math.ceil(sigma * 2.6), k = new Float32Array(r + 1); let s = 0;
   for (let i = 0; i <= r; i++) { k[i] = Math.exp((-i * i) / (2 * sigma * sigma)); s += i ? 2 * k[i] : k[i]; }
   for (let i = 0; i <= r; i++) k[i] /= s;
-  const t = new Float32Array(n * n), o = new Float32Array(n * n);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let v = src[y * n + x] * k[0]; for (let i = 1; i <= r; i++) v += k[i] * (src[y * n + Math.max(0, x - i)] + src[y * n + Math.min(n - 1, x + i)]); t[y * n + x] = v; }
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let v = t[y * n + x] * k[0]; for (let i = 1; i <= r; i++) v += k[i] * (t[Math.max(0, y - i) * n + x] + t[Math.min(n - 1, y + i) * n + x]); o[y * n + x] = v; }
+  const t = new Float32Array(n * n), o = new Float32Array(n * n), row = new Float32Array(n + 2 * r), k0 = k[0]; // one line with its ends drawn out: no question about the border in the inner loop
+  for (let y = 0; y < n; y++) { const a = y * n; row.set(src.subarray(a, a + n), r); row.fill(src[a], 0, r); row.fill(src[a + n - 1], r + n); for (let x = 0; x < n; x++) { const c = x + r; let v = row[c] * k0; for (let i = 1; i <= r; i++) v += k[i] * (row[c - i] + row[c + i]); t[a + x] = v; } }
+  for (let y = 0; y < n; y++) { const a = y * n; for (let x = 0; x < n; x++) o[a + x] = t[a + x] * k0; for (let i = 1; i <= r; i++) { const u = Math.max(0, y - i) * n, d = Math.min(n - 1, y + i) * n, w = k[i]; for (let x = 0; x < n; x++) o[a + x] += w * (t[u + x] + t[d + x]); } }
   return o;
 }
 /** two-pass chamfer distance (in pixels) to the nearest set pixel, plus the index of that pixel */
@@ -90,13 +119,20 @@ export function sampleGrid(g: Float32Array, n: number, r: Rect, x: number, z: nu
 }
 
 /** `sea`, `inland`: water polygon rings in local metres (may overhang the block; the DEM margin uses them). */
+/** the lowest value within `r` pixels in x and y, in `a`; looks at every pixel a few times only, however wide */
+function lowest(a: Float32Array, b: Float32Array, n: number, r: number): void {
+  const w = 2 * r + 1, m = n + 2 * r, line = new Float32Array(m).fill(1e9), up = new Float32Array(m), down = new Float32Array(m);
+  for (let axis = 0; axis < 2; axis++) { const [s, t] = axis ? [b, a] : [a, b], p = axis ? n : 1, q = axis ? 1 : n; // blocks of `w`: the best so far from the left and from the right
+    for (let j = 0; j < n; j++) { for (let i = 0, k = j * q; i < n; i++, k += p) line[r + i] = s[k]; for (let i = 0; i < m; i++) up[i] = i % w && up[i - 1] < line[i] ? up[i - 1] : line[i]; for (let i = m - 1; i >= 0; i--) down[i] = i < m - 1 && (i + 1) % w && down[i + 1] < line[i] ? down[i + 1] : line[i]; for (let i = 0, k = j * q; i < n; i++, k += p) { const u = down[i], v = up[i + w - 1]; t[k] = u < v ? u : v; } } }
+}
 /** Elevation models see roofs and tree tops. A minimum followed by a maximum over r pixels keeps hills and drops everything narrower than that. */
 function opened(h: Float32Array, ok: Uint8Array, n: number, r: number): Float32Array {
   const w = new Float32Array(n * n), v = new Float32Array(n * n); for (let i = 0; i < n * n; i++) if (ok[i]) { w[i] = 1; v[i] = h[i]; } // light smoothing first: single low pixels must not dig holes
-  const bw = blur(w, n, 1.2), bv = blur(v, n, 1.2); let a = new Float32Array(n * n), b = new Float32Array(n * n); for (let i = 0; i < n * n; i++) a[i] = ok[i] ? bv[i] / bw[i] : 1e9;
+  const bw = blur(w, n, 1.2), bv = blur(v, n, 1.2); const a = new Float32Array(n * n), b = new Float32Array(n * n); for (let i = 0; i < n * n; i++) a[i] = ok[i] ? bv[i] / bw[i] : 1e9;
   for (const sg of [1, -1]) {
     if (sg < 0) for (let i = 0; i < n * n; i++) if (a[i] > 1e8) a[i] = -1e9;
-    for (let axis = 0; axis < 2; axis++) { const p = axis ? n : 1, q = axis ? 1 : n; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let m = sg * 1e9; for (let k = Math.max(0, i - r); k <= Math.min(n - 1, i + r); k++) { const t = a[j * q + k * p]; if (sg > 0 ? t < m : t > m) m = t; } b[j * q + i * p] = m; } [a, b] = [b, a]; }
+    if (sg < 0) for (let i = 0; i < n * n; i++) a[i] = -a[i]; // the highest is the lowest upside down
+    lowest(a, b, n, r); if (sg < 0) for (let i = 0; i < n * n; i++) a[i] = -a[i];
   }
   return a;
 }
@@ -121,9 +157,10 @@ async function lowShore(src: TileSource, frame: Frame, bx: number, by: number, M
   { const D = distance(F, 768).d; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = (y - M + 256) * 768 + x - M + 256; d[y * S + x] = D[k]; sea[y * S + x] = F[k]; } }
   const doubt = blur(off, S, 60 / sx), top = (m: number) => (m > 1000 ? 1e9 : 4 + 0.1 * Math.max(0, m - 330) + 0.25 * Math.max(0, m - 700)), ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   let n = 0; for (let i = 0; i < S * S; i++) if (doubt[i] > 2.5 && v[i] > top(d[i] * sx) + 1) n++; if (n * sx * sx < 5000) return;
-  const mass = new Float32Array(S * S);
+  const mass = new Float32Array(S * S), reach = Math.ceil(156 / sx), ask = new Set<number>(); // only the tiles whose houses count for a doubtful pixel
+  for (let y = 0; y < S; y += 3) for (let x = 0; x < S; x += 3) { const i = y * S + x; if (doubt[i] > 1.4 && v[i] > top(d[i] * sx)) for (const p of [-reach, reach]) for (const q of [-reach, reach]) ask.add((Math.floor((y - M + q) / 256) + 1) * 3 + Math.floor((x - M + p) / 256) + 1); }
   await Promise.all([-1, 0, 1].flatMap((dy) => [-1, 0, 1].map(async (dx) => {
-    const b = await src.vector('buildings', BLOCK_Z, bx + dx, by + dy); if (!b) return; const r = frame.rect(BLOCK_Z, bx + dx, by + dy), g = new Uint8Array(65536);
+    if (!ask.has((dy + 1) * 3 + dx + 1)) return; const b = await src.vector('buildings', BLOCK_Z, bx + dx, by + dy); if (!b) return; const r = frame.rect(BLOCK_Z, bx + dx, by + dy), g = new Uint8Array(65536);
     for (const f of decode(b, frame, BLOCK_Z, bx + dx, by + dy, ['building']).building ?? []) if (f.type === 3) { const h = Math.min(60, Number(f.p.height ?? (Number(f.p.num_floors) || 3) * 3.2)); for (const p of polygons(f)) rasterize(p, 256, r.x0, r.z0, (r.x1 - r.x0) / 256, (r.z1 - r.z0) / 256, g, h); }
     for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const X = x + dx * 256 + M, Y = y + dy * 256 + M; if (X >= 0 && Y >= 0 && X < S && Y < S) mass[Y * S + X] = g[y * 256 + x]; }
   })));
@@ -133,7 +170,7 @@ async function lowShore(src: TileSource, frame: Frame, bx: number, by: number, M
 export async function buildDem(src: TileSource, frame: Frame, key: number, sea: number[][][], inland: number[][][]): Promise<BlockDem> {
   const [bx, by] = keyTile(BLOCK_Z, key), rect = frame.rect(BLOCK_Z, bx, by), y0 = frame.a.y0, sx = (rect.x1 - rect.x0) / 256, sz = (rect.z1 - rect.z0) / 256, OPEN = 70 / sx; // metres -> pixels
   const M = Math.min(120, Math.max(40, Math.ceil(2 * OPEN + 78 / sx) + 5)), S = 256 + 2 * M; // the margin holds the reach of all filters, so neighbouring blocks agree
-  const tiles = await Promise.all([-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => demTile(src, BLOCK_Z, bx + dx, by + dy))));
+  const tiles = await around(src, bx, by);
   const h = new Float32Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const gx = x - M + 256, gy = y - M + 256, t = tiles[(gy >> 8) * 3 + (gx >> 8)] ?? tiles[4]; h[y * S + x] = t ? t[(gy & 255) * 256 + (gx & 255)] : 0; }
   const ox = rect.x0 - M * sx, oz = rect.z0 - M * sz;
@@ -158,8 +195,7 @@ export async function buildDem(src: TileSource, frame: Frame, key: number, sea: 
   const W = new Float32Array(S * S);
   if (anyInland) {
     const r = Math.max(2, Math.round(45 / sx)), m1 = new Float32Array(S * S), m2 = new Float32Array(S * S), ww = new Float32Array(S * S), wv = new Float32Array(S * S);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let m = 1e9; for (let i = -r; i <= r; i++) m = Math.min(m, h[y * S + Math.min(S - 1, Math.max(0, x + i))]); m1[y * S + x] = m; }
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let m = 1e9; for (let i = -r; i <= r; i++) m = Math.min(m, m1[Math.min(S - 1, Math.max(0, y + i)) * S + x]); m2[y * S + x] = m; }
+    m2.set(h); lowest(m2, m1, S, r);
     for (let i = 0; i < S * S; i++) { ww[i] = wet[i] === 1 ? 1 : 0.0005; wv[i] = m2[i] * ww[i]; }
     const a = blur(ww, S, sig * 1.6), b = blur(wv, S, sig * 1.6);
     const mask = new Uint8Array(S * S); for (let i = 0; i < S * S; i++) { W[i] = b[i] / a[i]; mask[i] = wet[i] === 1 ? 1 : 0; }
@@ -183,6 +219,7 @@ export class Terrain {
   private blocks = new Map<number, { rect: Rect; h: Float32Array }>();
   constructor(readonly frame: Frame) {}
   add(key: number, rect: Rect, h: Float32Array) { this.blocks.set(key, { rect, h }); }
+  remove(key: number) { this.blocks.delete(key); }
   has(x: number, z: number) { return this.blocks.has(this.frame.blockAt(x, z)); }
   /** metres; `fallback` where nothing is loaded */
   at(x: number, z: number, fallback = 0): number { const b = this.blocks.get(this.frame.blockAt(x, z)); return b ? sampleGrid(b.h, N, b.rect, x, z) : fallback; }

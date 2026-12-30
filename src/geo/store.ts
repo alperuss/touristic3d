@@ -22,12 +22,13 @@ export class Store {
     });
   }
 }
-async function open(name: string): Promise<Cache | null> {
+async function open(name: string): Promise<Cache | null> { try { return typeof caches === 'undefined' ? null : await caches.open(name); } catch { return null; } } // private windows, sandboxed frames
+/** Takes away last month's map, and everything when the disk is full. Counting what is stored takes the browser up to a second: the page does it once, when nobody waits. */
+export async function tidy(release: string): Promise<void> {
   try {
-    if (typeof caches === 'undefined') return null; const all = await caches.keys(), use = await navigator.storage?.estimate?.().catch(() => null), full = !!use && (use.usage ?? 0) > Math.min(LIMIT, (use.quota ?? Infinity) * 0.6);
-    for (const k of all) if (k.startsWith('t3d-') && (full || (name.startsWith(PREFIX) && k.startsWith(PREFIX) && k !== name))) await caches.delete(k); // last month's map
-    return await caches.open(name);
-  } catch { return null; } // private windows, sandboxed frames
+    if (typeof caches === 'undefined') return; const all = await caches.keys(), use = await navigator.storage?.estimate?.().catch(() => null), full = !!use && (use.usage ?? 0) > Math.min(LIMIT, (use.quota ?? Infinity) * 0.6);
+    for (const k of all) if (k.startsWith('t3d-') && (full || (k.startsWith(PREFIX) && k !== PREFIX + release))) await caches.delete(k);
+  } catch { /* nothing to tidy */ }
 }
 async function read(c: Cache, url: string): Promise<{ b: ArrayBuffer | null } | null> { try { const r = await c.match(url); return r ? { b: r.headers.get('x-none') ? null : await r.arrayBuffer() } : null; } catch { return null; } }
 
@@ -36,7 +37,7 @@ export class HttpError extends Error { constructor(readonly status: number, url:
 export async function download(url: string, headers: Record<string, string> = {}): Promise<{ b: ArrayBuffer; etag?: string }> {
   const stop = new AbortController(); let t = setTimeout(() => stop.abort(), STALL); const alive = () => { clearTimeout(t); t = setTimeout(() => stop.abort(), STALL); };
   try {
-    const r = await fetch(url, { headers, signal: stop.signal }); alive(); if (!r.ok || (headers.range && r.status !== 206)) { stop.abort(); throw new HttpError(r.status, url); } /* never the whole archive */ const etag = r.headers.get('etag') ?? undefined; if (!r.body) return { b: await r.arrayBuffer(), etag };
+    const r = await fetch(url, { headers, signal: stop.signal, cache: headers.range ? 'no-store' : 'default' /* the browser's own cache lets only one request at a time into a file: parts of one archive would queue up for seconds. They are kept here anyway */ }); alive(); if (!r.ok || (headers.range && r.status !== 206)) { stop.abort(); throw new HttpError(r.status, url); } /* never the whole archive */ const etag = r.headers.get('etag') ?? undefined; if (!r.body) return { b: await r.arrayBuffer(), etag };
     const parts: Uint8Array[] = [], q = r.body.getReader(); let n = 0; for (;;) { const { done, value } = await q.read(); if (done) break; alive(); parts.push(value); n += value.length; }
     if (parts.length === 1 && parts[0].byteLength === parts[0].buffer.byteLength) return { b: parts[0].buffer as ArrayBuffer, etag }; const o = new Uint8Array(n); let at = 0; for (const p of parts) { o.set(p, at); at += p.length; } return { b: o.buffer, etag };
   } finally { clearTimeout(t); }

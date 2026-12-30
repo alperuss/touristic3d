@@ -55,7 +55,7 @@ Names: data keeps the local spelling everywhere; `names.en` (stops, sights) and 
 ## Budgets (desktop "high"; "low" for phones is roughly a third)
 Whole frame under 900 draw calls and 3.5 M triangles. One renderer layer = 1-3 draw calls per cell. Traveller 15k triangles, bus 40k near / 2k far,
 traffic car 1.5k near / 200 far, landmark 20-120k near / 2-6k far. Textures: procedural canvases up to 1024 px, a handful in total.
-Worker time: one block (about 5000 buildings, 3000-8000 street edges) in 1.5-3 s total on a desktop core.
+Worker time: the first look of a block (houses, land, water) in 0.4-0.8 s, the complete block (about 4000 buildings, 3000-10000 street edges) in 1.5-3 s more on a desktop core.
 
 ## Art direction
 Clean architectural-model realism: true proportions, crisp bevels, materials you can name, warm travel-poster light. Not cartoonish, not photoreal.
@@ -75,12 +75,15 @@ New York -73.985,40.758,US; Cairo 31.262,30.046,EG; Bangkok 100.491,13.750,TH; R
 
 - **Levels of one mesh:** `world/coarse.ts` clusters vertices in the workers and stacks shorter index lists behind the full one; `world/detail.ts` picks the list per draw call by distance (`levels`) and takes a coarse one for the shadow map. No extra vertices, no extra draw calls. `detail.k` scales every reach with the picture quality.
 - **Freed copies:** `forget()` drops the arrays of a mesh once the graphics card has them, `forgetPixels()` does the same for textures. After a lost context `World.renew()` and `Scenery.renew()` build these parts again. Anything read later (ray casts, obstacles) must keep its own data.
-- **Which quality:** `app/device.ts` judges the device once (a phone is `lean`: two block workers, small caches), `app/pace.ts` holds the starting level, the pixel ratio and the automatic rule, without DOM or renderer (tests: `test/pace.test.ts`).
-- **Measured per picture, shadows included (Istanbul, New York):** high 1.6-2.3 M triangles / 210-360 draw calls, medium 1.0-1.7 M / 160-310, low 0.6-1.2 M / 130-220; the most calls in wide views from above. Tokyo at a railway: medium 2.3 M, low 1.5 M. Aims: 2 M / 260, 1.1 M / 180, 0.6 M / 120.
+- **Which quality:** `app/device.ts` judges the device once (a phone is `lean`: two block workers, small caches), `app/pace.ts` holds the starting level (medium for everybody but phones), the pixel ratio and the automatic rule, without DOM or renderer (tests: `test/pace.test.ts`). The levels look the same; they differ in reach (`RADIUS` in `world/world.ts`), pixels, shadow map and number of people.
+- **Opening a city:** a block comes in two steps. `geo/context.ts` hands a `draft` context to `buildEarly` as soon as houses, base map and heights are there; the picture opens with the first one (`CellData.early`), the complete block follows and replaces ground, trees and near houses (`TileLayer.stays`: far houses keep their picture). One `BlockPool` lives as long as the page; `app/ahead.ts` opens the archives on the start page and builds the middle of a city that is only pointed at (tests: `test/pool.test.ts`). The `places` theme of the map is not loaded.
+- **Nothing blocks the picture:** what `Scenery` does with a new block waits in a queue, one piece per picture; long pieces are generators (`steps`). Stops are placed in slices (`Planner.settle`).
+- **Measured per picture on medium, shadows included:** Istanbul 410 000 triangles / 112 draw calls, Paris 360 000 / 101, New York 325 000 / 93, Tokyo 610 000 / 98; about 20 programs, some 55 MB of buffers and textures, the same after five cities in a row. Seen from high up the shadow map is drawn for every second picture only.
 
 ## Bad days: servers, old browsers, updates
 
 - **Cannot start:** the first script in `index.html` runs before everything that can fail and is written in old syntax. Browsers without what the app needs (iOS before 16.4) get a message in English or Turkish instead of an empty page; a missing file of the app reloads the page once, then offers a button. `main.ts` calls `T3D_UP` when the interface stands.
+- **The graphics card gives up:** `app/gpu.ts` remembers in `sessionStorage` that 3D worked and when it was lost. The picture comes back in the same place on the lightest level (`device.shaky`: short reach, no shadows, few pixels; twice in a row: lighter still). The page never reloads itself while 3D is away: browsers refuse new pictures to a page that lost several. When none comes back the visitor gets a message with a button (`UiHandle.problem('gpu')`), and the page is loaded again once a test shows that 3D is back.
 - **An update of the site** replaces all files, also under pages that are open. `app/version.ts` notices it (a part does not load, or a city does not) and loads the page again; the address brings the visitor back.
 - **Map releases** are deleted after a month or two and new ones fill up slowly. `LiveSource` goes on with the newest other release when an archive answers 403, 404, 410 or 416 (`test/source.test.ts`), in every worker by itself.
 - **No terrain server:** `SourceDef.flat`, a city without hills. **No map server:** a message with a retry button. Streets that did not arrive are never reported as "there is no way": see `World.failedAt`.

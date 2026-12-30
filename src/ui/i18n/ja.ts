@@ -3,18 +3,21 @@ export const ja: Dict = {
   close: '閉じる', back: '戻る', cancel: 'キャンセル', retry: 'もう一度試す', settings: '設定', about: 'このアプリとライセンス', skip: '検索へ移動',
   north: '北', south: '南', east: '東', west: '西',
 
-  tagline: '出発前に、道を見よう', demoTitle: '今すぐ旅を見てみる',
+  tagline: '出発前に、道を見よう', demoTitle: 'または旅の例を見る',
 
-  landTitle: 'どこへ行きますか？',
-  landSub: '街と行き先を選ぶと、出発前に道のりを3Dで体験できます。歩道、停留所、乗り物、そして最後の曲がり角まで。',
+  landTitle: '出かける前に、道を見よう',
+  landSub: '街と行き先を選ぶと、道のりのすべてを3D模型で再生できます。歩道、停留所、乗り物、最後の曲がり角まで。',
   cityLabel: '都市・町', cityPh: '世界の都市や町を検索', cityNone: '「{q}」という場所は見つかりませんでした。', cityErr: '現在、都市の検索に接続できません。',
   packNote: 'このプレビューでは{n}都市を試せます。完全版は世界中で使えます。',
   useLocation: '現在地を使う', locating: '現在地を確認しています…', popular: '人気の都市', backTo: '{city}に戻る',
   settingUp: '{city}を準備しています', buildingHere: '周辺を準備しています',
   stData: '地図データ', stWorld: '道路と建物', stTransit: '停留所と路線', stFinish: '仕上げ', stReady: '準備完了',
   buildNote: '街はオープンな地図データから、お使いの端末の中で組み立てられます。大都市は少し時間がかかります。',
+  // --- steps of a trip, and a graphics card that stopped
+  sWalk: '歩く', sToStop: '停留所へ', sWait: '待つ', sBoard: '乗る', sRide: '移動', sChange: '乗り換え', sArrive: '到着',
+  problemGpuTitle: '画面が止まりました', problemGpu: 'グラフィックカードが一時停止しました。負荷が高いと起こることがあります。失われたものはありません。軽い設定でもう一度始めると、なめらかに動くはずです。', retryLight: '軽い設定で再開', problemWebglTitle: 'ここでは3Dを表示できません',
   problemTitle: 'たどり着けませんでした', problemOffline: 'インターネットに接続されていないようです。地図データはその場で読み込むため、接続が必要です。',
-  problemWebgl: 'このブラウザーは3D表示（WebGL 2）に対応していません。Chrome、Edge、Firefox、Safariの最新版をお試しください。',
+  problemWebgl: 'このブラウザーは3Dグラフィックス（WebGL 2）に対応していません。Chrome、Edge、Firefox、Safariの最新版を試すか、ブラウザーの設定でハードウェアアクセラレーションを有効にしてください。',
   problemLoad: 'この地域を読み込めませんでした。少し待ってからもう一度お試しください。', otherCity: '別の都市を選ぶ',
 
   changeCity: '都市を変更', openCountry: '郊外', fromLabel: '出発地は？', toLabel: '行きたい場所は？',
@@ -56,14 +59,14 @@ export const ja: Dict = {
   tipFerry: '景色は外のデッキがいちばん。風が強いので上着があると安心です。', tipFunicular: '車両の端がいちばん見晴らしのよい場所です。', tipWindow: '窓の外をどうぞ。ここが景色のよい区間です。', tipExitSigns: '通りの名前が書かれた出口案内に従いましょう。',
   tipTaxiMeter: '出発時にメーターが動いているか確認しましょう。', tipTaxiShow: '運転手にこれを見せましょう：{n}', tipWorship: '祈りの場所です。肩と膝を覆い、静かにしましょう。', tipMosque: 'モスクでは靴を脱ぎ、肩と膝を覆います。女性はスカーフも用意しましょう。',
 
-  arrived: '到着しました', stamp: '到着', recapTime: '所要時間', recapWalk: '徒歩', recapClimb: '上り', recapStops: '通過駅数', wayBack: '帰り道', anotherPlace: '別の場所', playAgain: 'もう一度見る',
+  arrived: '到着しました', recapTime: '所要時間', recapWalk: '徒歩', recapClimb: '上り', recapStops: '通過駅数', wayBack: '帰り道', anotherPlace: '別の場所', playAgain: 'もう一度見る',
 
-  language: '言語', quality: '画質', qAuto: '自動', qLow: '低', qMedium: '中', qHigh: '高', qUltra: '最高', qNote: '自動は端末の性能に合わせます。',
+  language: '言語', quality: '画質', qAuto: '自動', qLow: '軽い', qMedium: '中', qHigh: '高', qUltra: '最高', qNote: '自動は端末の性能に合わせます。',
   labels: '3D表示の地名', labelsNote: '見どころ、停留所、通り', sound: '音', soundNote: '街の音、乗り物、案内放送', keys: 'キーボード',
   kPlay: '再生・一時停止', kSeek: '10秒戻る・進む', kLeg: '前・次の区間', kCamera: 'カメラを切り替える', kSound: '音', kEsc: '閉じる・戻る', space: 'スペース',
 
   abIntro: 'Touristic3Dは、世界中どこでも、実在の街の3Dモデルの中で旅を予行演習できるアプリです。モデルはオープンな地図データから端末内でその場で作られます。',
-  abOwn: '形、乗り物、人、質感、アイコン、音はすべてこのアプリのために作られました。写真、衛星画像、企業の塗装、ロゴは使用していません。',
+  abOwn: '形、乗り物、人、アイコン、音はすべてこのアプリのために作られました。写真、衛星画像、企業の塗装、ロゴは使用していません。',
   abEst: '所要時間、待ち時間、運行間隔は目安で、リアルタイムではありません。大切な移動の前には交通事業者にご確認ください。',
   abAff: 'Touristic3Dは独立したアプリで、交通事業者、都市、観光施設とは関係ありません。名称と路線番号は道案内のためにだけ使っています。',
   abPrivacyT: 'プライバシー', abPrivacy: '現在地は「現在地を使う」をタップしたときだけお尋ねします。正確な位置は端末の外に出ません。',

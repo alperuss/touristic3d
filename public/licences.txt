@@ -54,13 +54,13 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 
-Font: alumni-sans
+Font: inter
 
-Copyright 2015 The Alumni Sans Project Authors (https://github.com/googlefonts/alumni)
+Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-http://scripts.sil.org/OFL
+https://scripts.sil.org/OFL
 
 
 -----------------------------------------------------------
@@ -152,13 +152,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ==============================================================================
 
-Font: overpass
+Font: sora
 
-Copyright 2021 The Overpass Project Authors (https://github.com/RedHatOfficial/Overpass)
+Copyright 2019 The Sora Project Authors (https://github.com/sora-xor/sora-font)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
-This license is copied below, and is also available with a FAQ at:
-http://scripts.sil.org/OFL
+
+This license is copied below, and is also available with a FAQ at: https://scripts.sil.org/OFL
 
 
 -----------------------------------------------------------

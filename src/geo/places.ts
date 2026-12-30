@@ -35,8 +35,10 @@ export function nameIn(p: { name: string; names?: Partial<Record<Lang, string>> 
 /** Search text of a list of things: "\n<name>\t<name in tr>\t...": one line per thing, best things first. */
 class Index {
   private hay: string; private start: Uint32Array;
-  constructor(lines: string[]) { // the lines are still raw; one big fold is much faster than many small ones
-    this.hay = foldBlock('\n' + lines.join('\n')) + '\n';
+  /** the same for a long list, without stopping the page */
+  static async slowly(lines: string[], rest: () => Promise<void> | null): Promise<Index> { let hay = ''; for (let i = 0; i < lines.length; i += 3000) { hay += foldBlock('\n' + lines.slice(i, i + 3000).join('\n')); await rest(); } return new Index(lines, hay + '\n'); }
+  constructor(lines: string[], hay?: string) { // the lines are still raw; one big fold is much faster than many small ones
+    this.hay = hay ?? foldBlock('\n' + lines.join('\n')) + '\n';
     this.start = new Uint32Array(lines.length + 1); let p = 0;
     for (let i = 0; i < lines.length; i++) { this.start[i] = p; p = this.hay.indexOf('\n', p + 1); if (p < 0) p = this.hay.length - 1; }
     this.start[lines.length] = this.hay.length;
@@ -84,6 +86,8 @@ const LANDS: Record<string, string> = { US: 'usa,america,amerika,abd,birlesik de
 
 // ---------------------------------------------------------------------------------------- decoding
 export type Reader = (url: string) => Promise<ArrayBuffer>;
+/** long work on the page in small pieces: the picture goes on. Nothing to wait for = null */
+function breather(ms = 8): () => Promise<void> | null { let t = performance.now(); return () => (performance.now() - t < ms ? null : new Promise((r) => setTimeout(() => { t = performance.now(); r(); }))); }
 const text = (a: TypedArray) => new TextDecoder().decode(a as Uint8Array).split('\n');
 /** zigzag LEB128 deltas -> running sum */
 function deltas(a: TypedArray, n: number): Int32Array { const o = new Int32Array(n); let p = 0, v = 0; for (let i = 0; i < n; i++) { let r = 0, s = 0, b: number; do { b = a[p++]; r += (b & 127) * 2 ** s; s += 7; } while (b & 128); v += r % 2 ? -(r + 1) / 2 : r / 2; o[i] = v; } return o; }
@@ -135,14 +139,16 @@ export class PlacesWorld {
   // --- towns ---
   private cityTable(): Promise<CityTable> {
     return (this.table ??= (async () => {
-      const { meta, a } = parseZpk<{ n: number; areas?: number; countries: string[] }>(await inflate(await this.read(`${this.base}/cities.bin`))), n = meta.n, towns = n - (meta.areas ?? 0), name = text(a.name), col = nameCols(a), alt = text(a.alt);
-      const lon = deltas(a.lon, n), lat = deltas(a.lat, n), pop = varints(a.pop, n), known = (i: number) => a.weight[i] / 2.3 + 12 * Math.log10(1 + pop[i]) /* of a country people mean New York and Istanbul rather than its capital */, order = new Uint32Array(n).map((_, i) => i).sort((i, j) => a.weight[j] - a.weight[i]), grid = new Map<number, number[]>();
-      for (let i = 0; i < towns; i++) if (pop[i] !== 1) /* a quarter: who stands in Manhattan is in New York */ { const k = cellOf(lon[i] / 1e4, lat[i] / 1e4), g = grid.get(k); if (g) g.push(i); else grid.set(k, [i]); }
-      const lines = Array.from(order, (i) => line(name[i], col, i, alt[i])), region = text(a.regions), regionEn = text(a.regions_en), regionIds = new Map<string, number[]>(), best = new Map<string, number[]>();
-      region.forEach((r, k) => { for (const v of new Set([fold(r), fold(regionEn[k])])) if (v) { const l = regionIds.get(v); if (l) l.push(k); else regionIds.set(v, [k]); } });
-      for (const i of order) if (i < towns) for (const k of [meta.countries[a.country[i]], String(a.region[i])]) { const l = best.get(k); if (!l) best.set(k, [i]); else if (l.length < 12) l.push(i); }
+      const rest = breather(), { meta, a } = parseZpk<{ n: number; areas?: number; countries: string[] }>(await inflate(await this.read(`${this.base}/cities.bin`))), n = meta.n, towns = n - (meta.areas ?? 0), name = text(a.name); await rest();
+      const col: Partial<Record<Lang, string[]>> = {}; for (const l of LANGS) if (a[`n_${l}`]) { col[l] = text(a[`n_${l}`]); await rest(); } const alt = text(a.alt); await rest();
+      const lon = deltas(a.lon, n), lat = deltas(a.lat, n), pop = varints(a.pop, n), known = (i: number) => a.weight[i] / 2.3 + 12 * Math.log10(1 + pop[i]) /* of a country people mean New York and Istanbul rather than its capital */, order = new Uint32Array(n).map((_, i) => i), grid = new Map<number, number[]>(); await rest();
+      { const w = Array.from({ length: 256 }, () => [] as number[]); for (let i = 0; i < n; i++) w[a.weight[i]].push(i); let k = 0; for (let v = 255; v >= 0; v--) for (const i of w[v]) order[k++] = i; } await rest(); // best first; 256 weights need no comparing
+      for (let i = 0; i < towns; i++) { if (pop[i] !== 1) /* a quarter: who stands in Manhattan is in New York */ { const k = cellOf(lon[i] / 1e4, lat[i] / 1e4), g = grid.get(k); if (g) g.push(i); else grid.set(k, [i]); } if (!(i & 4095)) await rest(); }
+      const lines = new Array<string>(n), region = text(a.regions), regionEn = text(a.regions_en), regionIds = new Map<string, number[]>(), best = new Map<string, number[]>(); for (let k = 0; k < n; k++) { const i = order[k]; lines[k] = line(name[i], col, i, alt[i]); if (!(k & 2047)) await rest(); }
+      for (let k = 0; k < region.length; k++) { for (const v of new Set([fold(region[k]), fold(regionEn[k])])) if (v) { const l = regionIds.get(v); if (l) l.push(k); else regionIds.set(v, [k]); } if (!(k & 255)) await rest(); }
+      for (let q = 0; q < n; q++) { const i = order[q]; if (i < towns) for (const k of [meta.countries[a.country[i]], String(a.region[i])]) { const l = best.get(k); if (!l) best.set(k, [i]); else if (l.length < 12) l.push(i); } if (!(q & 4095)) await rest(); }
       for (const cc of meta.countries) best.get(cc)?.sort((i, j) => known(j) - known(i));
-      return { n, towns, lands: landNames(meta.countries), best, regionIds, name, col, country: meta.countries, ci: a.country, region, ri: a.region, lon, lat, pop, weight: a.weight, order, index: new Index(lines), grid };
+      return { n, towns, lands: landNames(meta.countries), best, regionIds, name, col, country: meta.countries, ci: a.country, region, ri: a.region, lon, lat, pop, weight: a.weight, order, index: await Index.slowly(lines, rest), grid };
     })().catch((e) => { this.table = undefined; throw e; }));
   }
   private city(t: CityTable, i: number): City {

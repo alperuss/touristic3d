@@ -17,8 +17,12 @@ function plain(p: P2[], tol: number): P2[] {
 }
 const FILL: Record<string, [K, number]> = { glass: [K.Glass, 0xffffff], stained: [K.Stained, 0xffffff], lattice: [K.Lattice, 0xe6dfd0], door: [K.Door, 0x5b3a24], dark: [K.Dark, 0x1c130d] };
 
+const convex = (a?: Arch) => a !== 'horse' && a !== 'trefoil' && a !== 'multi' && a !== 'ogee' && a !== 'persian';
+
 export class Clean extends Builder {
+  /** height above the foot of its building and height of that building, for every vertex */ readonly heights: number[] = [];
   constructor(readonly care: Care) { super(care.near); }
+  override finish(from: number, y0: number, h: number) { for (let i = from; i < this.pos.length / 3; i++) { this.heights[i * 2] = this.pos[i * 3 + 1] - y0; this.heights[i * 2 + 1] = h; } }
   override q(near: number, far: number) { return Math.min(Math.max(near, far), Math.max(Math.min(near, far), Math.round(far + (near - far) * this.care.q))); }
   /** sides a circle of this radius needs */
   private round(r: number, seg: number, share = 1) { return Math.min(seg, Math.max(Math.ceil(5 * share) + 1, Math.ceil((PI * share) / Math.acos(1 - Math.min(0.9, this.care.tol / Math.max(r, 1e-3)))))); }
@@ -26,7 +30,7 @@ export class Clean extends Builder {
   private lightly(f: () => void) { const t = this as { near: boolean }, was = t.near; t.near = false; f(); t.near = was; }
 
   override lathe(prof: P2[], seg: number, o: LatheOpt = {}) {
-    if (o.mod) { super.lathe(prof, seg, o); return; } let r = 0; for (const p of prof) r = Math.max(r, p[0]); const share = o.a0 === undefined ? 1 : Math.min(1, ((o.a1 ?? o.a0 + TAU) - o.a0) / TAU);
+    if (this.k === K.Lattice) { this.k = K.Ashlar; this.lathe(prof, seg, o); this.k = K.Lattice; return; } /* the parapet of a balcony, not a window */ if (o.mod) { super.lathe(prof, seg, o); return; } let r = 0; for (const p of prof) r = Math.max(r, p[0]); const share = o.a0 === undefined ? 1 : Math.min(1, ((o.a1 ?? o.a0 + TAU) - o.a0) / TAU);
     const s = o.flat ? (seg > 16 ? seg / 2 : seg) : this.round(r, seg, share); super.lathe(plain(prof, Math.min(this.care.tol, r * 0.14)), s, o);
   }
   override mould(path: P2[], closed: boolean, prof: P2[], o: { ao?: number[]; smooth?: boolean } = {}) { super.mould(path, closed, plain(prof, this.care.tol), { smooth: o.smooth }); }
@@ -37,7 +41,7 @@ export class Clean extends Builder {
   override stroke(p: P2[], w: number, z0: number, z1: number, closed = false) { if (w < 0.13) return; const a = offsetLine(p, w / 2, closed), b = offsetLine(p, -w / 2, closed); this.band(b, a, z1, closed); if (z1 - z0 > 0.12) { this.reveal(a, z1, z0, true, 0.9, closed); this.reveal(b, z1, z0, false, 0.9, closed); } }
 
   private arcs(op: Op) { const a = op.arch ?? 'flat'; return a === 'flat' ? 1 : a === 'circle' ? (op.w > 2 ? 9 : 5) : Math.max(4, this.round(op.w / 2, op.w > 3 ? 12 : 6, 0.5)); }
-  private infill(op: Op, o: P2[], z: number) { const f = op.fill ?? 'glass'; if (f === 'none') return; const c = this.cur, [k, h] = f === 'blind' ? [c.k, op.col ?? c.hex] as const : [FILL[f][0], op.col ?? FILL[f][1]] as const; this.as(k, h, () => this.face(o, [], z, false, f === 'blind' ? 0.9 : 1), Math.abs(Math.sin(op.x * 12.9 + op.y * 78.2 + this.pos.length)) % 1); }
+  private infill(op: Op, o: P2[], z: number) { const f = op.fill ?? 'glass'; if (f === 'none') return; const c = this.cur, [k, h] = f === 'blind' ? [c.k, op.col ?? c.hex] as const : [FILL[f][0], op.col ?? FILL[f][1]] as const; this.as(k, h, () => { if (convex(op.arch)) this.fan(o.map(([x, y]) => [x, y, z] as P3), f === 'blind' ? 0.9 : 1); else this.face(o, [], z, false, f === 'blind' ? 0.9 : 1); }, Math.abs(Math.sin(op.x * 12.9 + op.y * 78.2 + this.pos.length)) % 1); }
   private frame(op: Op, o: P2[], z: number, closed: boolean) { if (!op.frame || op.w < 1.5) return; const f = () => this.band(o, offsetLine(o, Math.min(op.frame!, op.w * 0.16), closed), z, closed), c = this.cur; if (op.frameCol !== undefined || op.frameK !== undefined) this.as(op.frameK ?? c.k, op.frameCol ?? c.hex, f); else f(); }
   protected override opening(op: Op, z = 0) {
     const fill = op.fill ?? 'glass', closed = op.arch === 'circle', o = opOutline(op, this.arcs(op)), depth = fill === 'none' ? op.depth ?? 0.28 : Math.min(1.1, Math.max(0.16, (op.depth ?? 0.28) + (op.orders ?? 0) * (op.orderD ?? 0.2)));
@@ -57,7 +61,7 @@ export class Clean extends Builder {
   override applied(op: Op, z = 0) { const o = opOutline(op, this.arcs(op)); this.at(op.x, op.y, z, 0, () => { this.frame(op, o, 0.05, op.arch === 'circle'); this.infill(op, o, 0.06); }); }
   /** wheel window: a pane, a rim, a hub and the spokes */
   override rose(r: number, n: number, z: number, _depth = 0.45) {
-    const c = (R: number, m: number): P2[] => Array.from({ length: m }, (_, i) => [Math.cos((i / m) * TAU) * R, Math.sin((i / m) * TAU) * R]), m = this.near ? 24 : 14, k = this.near ? Math.min(12, n) : 6; this.as(K.Stained, 0xffffff, () => this.face(c(r, m), [], z + 0.06)); this.band(c(r * 0.96, m), c(r * 1.08, m), z + 0.14, true);
+    const c = (R: number, m: number): P2[] => Array.from({ length: m }, (_, i) => [Math.cos((i / m) * TAU) * R, Math.sin((i / m) * TAU) * R]), m = this.near ? 24 : 14, k = this.near ? Math.min(12, n) : 6; this.as(K.Stained, 0xffffff, () => this.fan(c(r, m).map(([x, y]) => [x, y, z + 0.06] as P3))); this.band(c(r * 0.96, m), c(r * 1.08, m), z + 0.14, true);
     this.band(c(r * 0.2, 10), c(r * 0.27, 10), z + 0.1, true); const t = r * 0.035; for (let i = 0; i < k; i++) { const a = (i / k) * TAU, u = Math.cos(a), v = Math.sin(a), q = (s: number, d: number): P3 => [u * r * s - v * d, v * r * s + u * d, z + 0.1]; this.quad(q(0.27, -t), q(0.96, -t), q(0.96, t), q(0.27, t)); }
   }
   override column(r: number, h: number, o: { cap?: 'cushion' | 'corinth' | 'doric' | 'muqarnas' | 'none'; seg?: number; flute?: boolean; base?: boolean; capCol?: number; capK?: K } = {}) {
@@ -73,4 +77,3 @@ export class Clean extends Builder {
   }
   override plate(out: P2[], t: number, holes: P2[][] = []) { if (t < 0.1 && this.k !== K.Gold) return; super.plate(plain([...out, out[0]], this.care.tol * 0.6).slice(0, -1), t, holes); }
 }
-export type { Arch };

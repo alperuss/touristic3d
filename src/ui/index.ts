@@ -26,7 +26,7 @@ const QUALITIES: (Quality | 'auto')[] = ['auto', 'low', 'medium', 'high', 'ultra
 
 export const createUi: CreateUi = (init) => {
   const saved = LANGS.find(([l]) => l === store.get('lang'))?.[0] /* other pages of this server write into the same drawer */, act = init.actions, q0 = store.get('quality') as Quality | 'auto' | null;
-  const root = h('div', 't3'), live = h('div', { class: 'sr', 'aria-live': 'polite', role: 'status' }), toastEl = h('div', { class: 'toast', role: 'status' }), pickBar = h('div', { class: 'pickbar plate', hidden: true }), tools = h('div', 'tools'), credit = h('footer', 'credit'), stream = h('i', { class: 'stream', 'aria-hidden': 'true' });
+  const root = h('div', 't3'), live = h('div', { class: 'sr', 'aria-live': 'polite', role: 'status' }), toastEl = h('div', { class: 'toast', role: 'status' }), pickBar = h('div', { class: 'pickbar', hidden: true }), tools = h('div', 'tools'), credit = h('footer', 'credit'), stream = h('i', { class: 'stream', 'aria-hidden': 'true' });
   const on = new Actions(root), off = new AbortController();
   const s: State = { screen: 'landing', area: null, from: null, to: null, routes: [], route: null, hour: init.hour, quality: q0 && QUALITIES.includes(q0) ? q0 : 'auto', labels: store.get('labels') !== '0', muted: store.get('muted') === '1', said: [], gone: null };
   let toastTimer = 0, sayTimer = 0, loadingCity = '', goSeq = 0, picking: 'from' | 'to' | null = null, lastInsets = '', layoutQueued = false, hourPop = false, lastT = 0, target: LonLat | null = null, wanted = true /* false: the visitor went back while a city was being built */, linked = parseLink(location.hash)?.trip;
@@ -44,7 +44,7 @@ export const createUi: CreateUi = (init) => {
     findRoutes() { if (!s.from || !s.to) { go('explore'); return; } go('routes'); void routes.search().then(place); },
     start(r, at) { s.route = r; go('journey'); act.start(r, at); },
     pick(f) {
-      picking = f; pickBar.hidden = false; fillEl(pickBar, icon('arrive', 24), h('p', null, h('b', null, c.i.t('pickHint')), h('small', null, c.i.t(f === 'from' ? 'fromLabel' : 'toLabel'))), h('button', { class: 'btn on-blue', a: 'pickCancel' }, c.i.t('cancel'))); root.classList.add('picking'); c.say(c.i.t('pickHint')); c.layout();
+      picking = f; pickBar.hidden = false; fillEl(pickBar, icon('arrive', 24), h('p', null, h('b', null, c.i.t('pickHint')), h('small', null, c.i.t(f === 'from' ? 'fromLabel' : 'toLabel'))), h('button', { class: 'btn', a: 'pickCancel' }, c.i.t('cancel'))); root.classList.add('picking'); c.say(c.i.t('pickHint')); c.layout();
       act.pickOnMap().catch(() => null).then((e) => { if (picking !== f) return; endPick(); if (e) took(f, e); });
     },
     locate(f) {
@@ -66,7 +66,7 @@ export const createUi: CreateUi = (init) => {
   function endPick() { picking = null; pickBar.hidden = true; root.classList.remove('picking'); c.layout(); }
   function go(x: Screen) {
     const was = s.screen; if (picking) { endPick(); act.cancelPick(); }
-    if (x === 'explore' && !s.area) x = 'landing'; s.screen = x; root.dataset.screen = x; panel.el.hidden = x !== 'explore' && x !== 'routes'; journey.el.hidden = x !== 'journey'; arrival.el.hidden = x !== 'arrived'; landing.el.hidden = x !== 'landing'; tools.hidden = x === 'landing' || x === 'journey'; if (hourPop) toggleHour(false);
+    if (x === 'explore' && !s.area) x = 'landing'; s.screen = x; root.dataset.screen = x; panel.el.hidden = x !== 'explore' && x !== 'routes'; journey.el.hidden = x !== 'journey'; arrival.el.hidden = x !== 'arrived'; landing.el.hidden = x !== 'landing'; tools.hidden = x === 'landing' || x === 'journey'; if (hourPop) toggleHour(false); act.home?.(x === 'landing');
     if (was === 'routes' && x !== 'routes') { routes.cancel(); if (x !== 'journey') act.preview(null); }
     if (x === 'journey' && was !== 'journey') journey.fresh();
     if (x === 'explore') { if (was === 'arrived') act.exit(); if (was === 'arrived' || was === 'journey') act.preview(null) /* the trip is over: its line leaves the map */; explore.render(); if (isPhone()) panel.to(was === 'explore' ? panel.at : 'half'); else panel.apply(); }
@@ -99,6 +99,8 @@ export const createUi: CreateUi = (init) => {
   }
 
   // --- settings --------------------------------------------------------------------------
+  /** the graphics card has given up once: the next start asks little of it, until the visitor chooses otherwise in the settings */
+  function light() { s.quality = 'low'; store.set('quality', 'low'); act.setQuality('low'); }
   function setMute(m: boolean) { s.muted = m; store.set('muted', m ? '1' : '0'); act.setMuted(m); journey.mute(m); }
   function setHour(v: number, tell: boolean) { s.hour = v; journey.hour(v); syncHour(tools, c, v); const b = tools.querySelector('[data-a="hour"] svg'); if (b) swapIcon(b as SVGSVGElement, isNight(v) ? 'moon' : 'sun'); if (tell) act.setHour(v); }
   function setLang(l: Lang) { store.set('lang', l); c.i = new I18n(l); act.setLang(l); relabel(); if (dialogs.isOpen) dialogs.render(); }
@@ -146,6 +148,7 @@ export const createUi: CreateUi = (init) => {
   const handle: UiHandle = {
     loading(f, stage, name) { if (stage === 'ready' && s.screen !== 'landing') return; if (!wanted) return; if (s.screen !== 'landing') go('landing'); const was = landing.building; loadingCity = name ?? loadingCity; landing.progress(f, stage, loadingCity); if (!was) place(); },
     area(a) { s.area = a; s.from = s.to = null; s.route = null; s.routes = []; explore.area(); if (!wanted) return; if (s.screen === 'landing') { go('explore'); c.say(cityName(c, a)); const t = linked; linked = undefined; if (t) void openTrip(t); } else if (s.screen === 'explore') explore.render(); },
+    town(c1) { if (!s.area || s.area.city) return; s.area.city = c1; if (s.screen === 'explore') explore.render(); place(); },
     streaming(v) { stream.classList.toggle('on', v); },
     setMode(m) { if (m !== s.screen && !(m === 'routes' && !s.routes.length)) go(m); },
     playback(p) { if (s.screen !== 'journey') return; if (p.t < lastT - 2) journey.seekedBack(); lastT = p.t; s.route = s.routes.includes(p.route) ? p.route : s.route ?? p.route; journey.playback(p); },
@@ -154,7 +157,7 @@ export const createUi: CreateUi = (init) => {
     stopTapped(e) { if (picking || s.screen === 'journey' || s.screen === 'landing') return; if (s.screen !== 'explore') go('explore'); explore.openStop(e); },
     unplayable(r) { if (s.screen !== 'journey') return; routes.drop(r); go('routes'); c.say(c.i.t(s.gone!)); },
     hint(k: TextKey, params) { const ico: Partial<Record<TextKey, IconName>> = { hintLocation: 'warn', hintFar: 'warn', hintDrag: 'eye', hintFree: 'free', hintPicked: 'check' }; c.toast(c.i.t(k, params), ico[k] ?? 'info'); },
-    problem(k, retry) { if (s.screen !== 'landing') go('landing'); landing.problem(k, retry); },
+    problem(k, retry) { const was = location.hash; if (s.screen !== 'landing') go('landing'); if (k === 'gpu' && was) trail.go(1, was); /* the fresh start opens the same city, or the same trip */ stream.classList.remove('on'); landing.problem(k, k === 'gpu' ? () => { light(); (retry ?? (() => location.reload()))(); } : retry); }, story(n, k) { if (s.screen === 'landing') landing.story(n, k); },
     setHour(v) { setHour(v, false); }, setQuality(q) { if (s.quality === 'auto') return; s.quality = q; if (dialogs.isOpen) dialogs.render(); },
     insets, get lang() { return c.i.lang; },
     dispose() { off.abort(); on.dispose(); journey.dispose(); panel.dispose(); clearTimeout(toastTimer); clearTimeout(sayTimer); root.remove(); },

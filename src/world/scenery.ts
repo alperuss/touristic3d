@@ -1,37 +1,41 @@
 /** Everything in the city that is not cut into cells: water, bridges, far hills, stops, landmarks, traffic, people, boats and birds. */
 import * as THREE from 'three';
 import { BFlag, BType, Mat, Roof, type AreaDef, type BlockData, type Place, type Quality, type ShrineDef, type TransitData, type TransitLine, type TransitStop } from '../contracts';
-import { TrafficCars, carMix } from '../actors/vehicles/cars';
+import { TrafficCars, carMix } from '../model/vehicles/cars';
 import { clamp } from '../core/math';
 import type { StyleProfile } from '../core/style';
 import type { Frame } from '../geo/frame';
 import type { Nets } from '../geo/nets';
-import type { Crowd } from '../actors/crowd';
+import type { Crowd } from '../model/people/crowd';
 import type { SourceDef } from '../geo/worker';
-import { BuildingsLayer } from './buildings';
-import type { Backdrop } from './ground/Backdrop';
-import { GroundLayer } from './ground/GroundLayer';
-import { Water } from './ground/Water';
+import { HousesLayer } from '../model/houses';
+import type { Backdrop } from '../model/land/Backdrop';
+import { GroundLayer } from '../model/land/GroundLayer';
+import { Water } from '../model/land/Water';
 import type { FrameInfo, TileLayer, WorldPart } from './layer';
 import { updateLamps } from './life/lamps';
-import type { Heroes } from './landmarks/heroes';
-import type { ShrineField } from './landmarks/shrines/field';
+import type { ShrineField } from '../model/landmarks/field';
+import type { Heroes } from '../model/landmarks/heroes';
 import type { MarineLife } from './life/marine';
 import { Squares } from './life/squares';
 import { People } from './life/people';
 import { Traffic } from './life/traffic';
 import { inHero, placeHeroes, type HeroId, type Placed } from './landmarks/hero/table';
-import { PropsLayer } from './props/props';
-import { Stops, cutGround, type StopsContext } from './props/stops';
-import { TreesLayer } from './props/trees';
+import { PropsLayer } from '../model/street/props';
+import { cutGround } from '../model/street/ground';
+import type { StopsContext } from '../model/street/plan';
+import { Stops } from '../model/street/stops';
+import { TreesLayer } from '../model/street/trees';
 import type { World } from './world';
 
 let trees: TreesLayer | null = null; // the same models and shaders in every city: they stay
 export function buildLayers(style: StyleProfile, _left: boolean, area: AreaDef, _q: Quality): TileLayer[] {
   const ground = new GroundLayer(area.country, area.lat0, 1, area.lon0); cutGround(ground.material); cutGround(ground.decals); // openings for metro stairs and pontoons, in the paint and the paving as well
-  return [ground, new BuildingsLayer({ country: area.country, lat: area.lat0, lon: area.lon0, style }), (trees ??= new TreesLayer()), new PropsLayer(style, area.country)];
+  return [ground, new HousesLayer({ country: area.country, lat: area.lat0, lon: area.lon0, style }), (trees ??= new TreesLayer()), new PropsLayer(style, area.country)];
 }
 
+/** the code of the parts that every city has, fetched while the start page is quiet */
+export function preloadParts() { for (const p of [import('../model/land'), import('../model/landmarks/field'), import('../model/landmarks/heroes'), import('./life/marine'), import('../model/people/crowd')]) p.catch(() => {}); }
 /** loads one part in its own chunk; a lost connection costs that part, never the city */
 const part = <M, T>(load: Promise<M>, make: (m: M) => T): Promise<T | null> => load.then(make).catch((e) => { console.warn('scenery: a part is missing', e); return null; });
 type BlockPart = WorldPart & { addBlock(b: BlockData): void | Promise<void>; removeBlock(key: number): void };
@@ -58,14 +62,15 @@ export class Scenery {
   }
   private async load() {
     const { style, area, frame, source } = this.d, q = this.quality;
-    const ground = import('./ground'), [bridges, backdrop, shrines, heroes, marine, crowd] = await Promise.all([
+    const ground = import('../model/land'), [bridges, backdrop, shrines, heroes, marine, crowd] = await Promise.all([
       part(ground, (m) => new m.Bridges(area.country, area.lat0, area.lon0)), part(ground, (m) => new m.Backdrop(area, source)),
-      part(import('./landmarks/shrines/field'), (m) => new m.ShrineField(style, q, area.country)), part(import('./landmarks/heroes'), (m) => new m.Heroes(frame, q)),
-      part(import('./life/marine'), (m) => new m.MarineLife({ frame, quality: q, seed: 7, country: area.country })), part(import('../actors/crowd'), (m) => new m.Crowd(FOLK.ultra[0] + 24, q, style))]);
+      part(import('../model/landmarks/field'), (m) => new m.ShrineField(style, q, area.country)), part(import('../model/landmarks/heroes'), (m) => new m.Heroes(frame, q)),
+      part(import('./life/marine'), (m) => new m.MarineLife({ frame, quality: q, seed: 7, country: area.country })), part(import('../model/people/crowd'), (m) => new m.Crowd(FOLK.ultra[0] + 24, q, style))]);
     if (this.dead) return; const stops = new Stops(style, area.country); for (const p of [bridges, backdrop, stops, shrines, heroes, marine, crowd]) if (p) this.object.add(p.object);
     if (bridges) this.parts.push(bridges); this.backdrop = backdrop; this.stops = stops; stops.connect(this.around); this.shrines = shrines; this.heroes = heroes; this.marine = marine; this.crowd = crowd;
     if (crowd) { this.squares = new Squares({ ground: (x, z) => this.world?.terrain.at(x, z) ?? 0, blocked: (x, z) => !!this.world?.obstacles.at(x, z) }); this.people = new People(crowd, FOLK[q][0], this.squares); this.people.setBusy((x, z) => this.busyAt(x, z)); this.people.setTraffic((x, z) => this.traffic.coming(x, z)); }
-    for (const b of this.blocks.values()) { if (bridges) void bridges.addBlock(b); this.addLate(b); } this.stopsAt.x = 1e9; if (this.scene) this.setScene(this.scene.stop, this.scene.arriving, this.scene.side);
+    for (const b of this.drafts.values()) shrines?.add(b.key, this.ownShrines(b));
+    this.loaded = true; for (const b of this.blocks.values()) { if (bridges) this.pass(() => void bridges.addBlock(b)); this.addLate(b); } this.stopsAt.x = 1e9; if (this.scene) this.setScene(this.scene.stop, this.scene.arriving, this.scene.side);
   }
   /** the far hills and the sea of the first view; gives up after a while on slow lines */
   async horizon(ms = 7000) { await Promise.race([this.ready.then(() => this.backdrop?.load(0, 0, 8000)).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); }
@@ -95,17 +100,28 @@ export class Scenery {
   folk(a: THREE.Vector3, b: THREE.Vector3): boolean { return this.people?.hides(a, b) ?? false; }
   attach(world: World) { this.world = world; this.stops?.connect(this.around); }
   addBlock(b: BlockData) {
-    this.hideUnderHeroes(b); this.aroundShrines(b, [b, ...this.blocks.values()].flatMap((q) => q.shrines)); if (b.shrines.length) for (const q of this.blocks.values()) this.aroundShrines(q, b.shrines); /* a temple across the border of two blocks: only one of them has the model */ this.blocks.set(b.key, b); this.replan = 1.2; for (const p of this.parts) void p.addBlock(b); this.traffic.addBlock(b.nets); this.signals(); this.addLate(b);
+    this.hideUnderHeroes(b); this.aroundShrines(b, [b, ...this.blocks.values()].flatMap((q) => q.shrines)); if (b.shrines.length) for (const q of this.blocks.values()) this.aroundShrines(q, b.shrines); /* a temple across the border of two blocks: only one of them has the model */ this.blocks.set(b.key, b); this.replan = 1.2;
+    for (const p of this.parts) this.pass(() => void p.addBlock(b)); this.pass(() => { this.traffic.addBlock(b.nets); this.signals(); }); this.addLate(b);
   }
+  /** Which houses stay hidden has to be known at once; the rest of a new block waits for its turn, one piece a frame: two blocks that arrive together would stop the picture. */
+  private turns: (() => void)[] = []; private pass(f: () => void) { this.turns.push(f); }
+  /** a long piece of work, for some milliseconds now and the rest with the next pictures */
+  private steps(g: Generator<void>) { const t0 = performance.now(); while (!g.next().done) if (performance.now() - t0 > 6) { this.turns.unshift(() => this.steps(g)); return; } }
+  /** houses and water of a block whose streets are still on their way; addBlock follows */
+  addEarly(b: BlockData) { this.hideUnderHeroes(b); this.aroundShrines(b, b.shrines); this.drafts.set(b.key, b); this.pass(() => void this.water.addBlock(b)); this.pass(() => { if (this.drafts.get(b.key) === b) this.shrines?.add(b.key, this.ownShrines(b)); }); }
+  private drafts = new Map<number, BlockData>();
+  private ownShrines(b: BlockData) { return b.shrines.filter((s) => !this.heroAt.some((p) => inHero(p, s.x, s.z))); }
+  /** the same places of worship at the same height stand there already */
+  private same(b: BlockData) { const d = this.drafts.get(b.key)?.shrines; return !!d && !!this.shrines && d.length === b.shrines.length && d.every((s, i) => s.id === b.shrines[i].id && Math.abs(s.y - b.shrines[i].y) < 0.6); }
   /** data buildings that a landmark model replaces; gates and towers on legs stay open for walkers */
   private hideUnderHeroes(b: BlockData) {
     if (!this.heroAt.length) return; for (const c of b.cells) { const q = c.buildings; for (let i = 0; i < q.n; i++) { const k = q.ringV[q.ring[i]], n = q.ringV[q.ring[i] + 1]; let x = 0, z = 0; for (let v = k; v < n; v++) { x += q.v[v * 2]; z += q.v[v * 2 + 1]; } const h = this.heroAt.find((p) => inHero(p, c.cx + x / (n - k), c.cz + z / (n - k))); if (h) q.flags[i] = (q.flags[i] | BFlag.Hidden | BFlag.Monument) & (OPEN.has(h.hero.id) ? ~BFlag.Monument : ~0); } }
   }
   /** The map often has halls inside the outline of a temple that is now a model, and cloisters around it without a height; onion domes come without a colour. */
   private aroundShrines(b: BlockData, shrines: ShrineDef[]) {
-    const slav = /^(RU|UA|BY|KZ)$/.test(this.d.area.country), parts: { q: BlockData['cells'][number]['buildings']; i: number; x: number; z: number }[] = [];
+    const slav = /^(RU|UA|BY|KZ)$/.test(this.d.area.country); if (!slav && !shrines.length) return; const parts: { q: BlockData['cells'][number]['buildings']; i: number; x: number; z: number }[] = [];
     for (const c of b.cells) { const q = c.buildings; for (let i = 0; i < q.n; i++) {
-      if (q.flags[i] & BFlag.Hidden) continue; const k = q.ringV[q.ring[i]], n = q.ringV[q.ring[i] + 1]; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let v = k; v < n; v++) { const x = c.cx + q.v[v * 2], z = c.cz + q.v[v * 2 + 1]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      if (q.flags[i] & BFlag.Hidden) continue; const k = q.ringV[q.ring[i]], n = q.ringV[q.ring[i] + 1]; if (!slav) { const ax = c.cx + q.v[k * 2], az = c.cz + q.v[k * 2 + 1]; let near = false; for (const s of shrines) if (Math.abs(ax - s.x) < 400 && Math.abs(az - s.z) < 400) { near = true; break; } if (!near) continue; } let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let v = k; v < n; v++) { const x = c.cx + q.v[v * 2], z = c.cz + q.v[v * 2 + 1]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
       const x = (x0 + x1) / 2, z = (z0 + z1) / 2; if (slav && q.type[i] === BType.Church && !(q.flags[i] & BFlag.ColorKnown)) parts.push({ q, i, x, z });
       for (const s of shrines) {
         if (Math.abs(x - s.x) > 90 || Math.abs(z - s.z) > 90) continue; const sh = Math.sin(s.heading), ch = Math.cos(s.heading), inside = (px: number, pz: number, m: number) => Math.abs((px - s.x) * sh - (pz - s.z) * ch) < s.sz / 2 + m && Math.abs((px - s.x) * ch + (pz - s.z) * sh) < s.sx / 2 + m;
@@ -121,14 +137,15 @@ export class Scenery {
     domes.forEach((l, k) => l.sort((a, c) => a.q.minHeight[a.i] - c.q.minHeight[c.i]).forEach((p, j) => { const c = DOMES[k % DOMES.length][j % 2]; paint(p.q.color, p.i, c); paint(p.q.roofColor, p.i, c); }));
   }
   /** what depends on modules that load after the first blocks */
-  private addLate(b: BlockData) {
-    this.people?.addBlock(b.nets); this.squares?.addBlock(b.key, b.cells); this.marine?.add(b);
-    this.shrines?.add(b.key, b.shrines.filter((s) => !this.heroAt.some((p) => inHero(p, s.x, s.z))));
+  private loaded = false; private addLate(b: BlockData) {
+    if (!this.loaded) return; // load() hands over everything that came before
+    const here = () => this.blocks.get(b.key) === b; this.pass(() => { if (here() && this.people) this.steps(this.people.fill(b.nets)); }); this.pass(() => { if (here() && this.squares) this.steps(this.squares.fill(b.key, b.cells)); }); this.pass(() => { if (here()) this.marine?.add(b); });
+    this.pass(() => { if (here() && !this.same(b)) this.shrines?.add(b.key, this.ownShrines(b)); this.drafts.delete(b.key); });
   }
-  removeBlock(k: number) { this.blocks.delete(k); for (const p of this.parts) p.removeBlock(k); this.traffic.removeBlock(k); this.people?.removeBlock(k); this.squares?.removeBlock(k); this.marine?.remove(k); this.shrines?.remove(k); }
+  removeBlock(k: number) { this.blocks.delete(k); this.drafts.delete(k); this.pass(() => { for (const p of this.parts) p.removeBlock(k); this.traffic.removeBlock(k); this.people?.removeBlock(k); this.squares?.removeBlock(k); this.marine?.remove(k); this.shrines?.remove(k); }); }
 
-  /** after a lost context; the blocks themselves are handed over again by the world */
-  renew() { this.backdrop?.renew(); }
+  /** after a lost context everything that waits is done at once: nothing may stay that cannot be drawn again. The blocks themselves are handed over by the world */
+  renew() { while (this.turns.length) this.turns.shift()!(); this.backdrop?.renew(); }
 
   setTransit(t: TransitData) { this.transit = t; this.stopsAt.x = 1e9; this.noParking(); }
   setSights(s: Place[]) { this.sights = [...s].sort((a, b) => b.fame - a.fame).slice(0, 150); }
@@ -139,7 +156,7 @@ export class Scenery {
   private busyAt(x: number, z: number) { let b = 0.7; for (const s of this.sights) { const d = Math.hypot(s.x - x, s.z - z); if (d < 160) b += (s.fame / 100) * 2.6 * (1 - d / 160); } return Math.min(3, b); }
 
   update(f: FrameInfo, o: SceneryState) {
-    for (const p of this.parts) p.update?.(f); this.backdrop?.update(f); updateLamps(f.focus, f.camera, o.height, !f.underground); this.object.visible = !f.underground /* water and rails of the street would cut through the station below */; const day = !f.underground, live = { ...f, dt: f.dt * Math.max(1, o.pace) };
+    this.turns.shift()?.(); for (const p of this.parts) p.update?.(f); this.backdrop?.update(f); updateLamps(f.focus, f.camera, o.height, !f.underground); this.object.visible = !f.underground /* water and rails of the street would cut through the station below */; const day = !f.underground, live = { ...f, dt: f.dt * Math.max(1, o.pace) };
     if (this.stops && this.transit) { if (Math.hypot(f.focus.x - this.stopsAt.x, f.focus.z - this.stopsAt.z) > 60) { this.stopsAt.copy(f.focus); this.stops.setStops(this.transit.stops, this.transit.lines, f.focus); } if (this.replan > 0 && (this.replan -= f.dt) <= 0) this.stops.connect(this.around); /* walls and streets of new blocks */ this.stops.update(f); }
     this.shrines?.update(f.focus); this.heroes?.update(f.focus); this.marine?.setGulls(o.stern); this.marine?.update(live);
     const [, , R] = CARS[this.quality], wide = clamp(R + o.height * 0.9, R, 950), far = o.height > 1500; this.traffic.setEnabled(day && !far); this.traffic.setBoss(o.boss); this.traffic.setWalkers(this.walkers(o.avatar, f.dt));
@@ -156,5 +173,5 @@ export class Scenery {
   }
   mood(_focus: THREE.Vector3) { return { ...this.tone, gulls: this.marine?.calling ?? 0 }; }
   get counts() { return { cars: this.cars.count, people: this.crowd?.count ?? 0, parts: { bridges: this.parts.length > 1, backdrop: !!this.backdrop, stops: !!this.stops, shrines: !!this.shrines, heroes: !!this.heroes, marine: !!this.marine } }; }
-  dispose() { this.dead = true; for (const k of [...this.blocks.keys()]) this.removeBlock(k); this.cars.dispose(); for (const p of [this.water, ...this.parts.filter((p) => p !== this.water) as { dispose?(): void }[], this.backdrop, this.stops, this.shrines, this.heroes, this.marine, this.crowd]) p?.dispose?.(); this.object.removeFromParent(); }
+  dispose() { this.dead = true; for (const k of [...this.blocks.keys(), ...this.drafts.keys()]) this.removeBlock(k); for (const t of this.turns.splice(0)) t(); this.cars.dispose(); for (const p of [this.water, ...this.parts.filter((p) => p !== this.water) as { dispose?(): void }[], this.backdrop, this.stops, this.shrines, this.heroes, this.marine, this.crowd]) p?.dispose?.(); this.object.removeFromParent(); }
 }

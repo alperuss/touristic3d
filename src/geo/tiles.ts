@@ -25,7 +25,11 @@ async function releases(): Promise<string[]> {
   const t = new TextDecoder().decode((await retry(() => download(`${BUCKET}/?list-type=2&prefix=tiles/&delimiter=/`), 2)).b), all = [...t.matchAll(/<Prefix>tiles\/([^/<]+)\/<\/Prefix>/g)].map((m) => m[1]).sort().reverse(); if (!all.length) throw new Error('no Overture tile release found'); return all;
 }
 const box = () => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
-/** Newest release present in the bucket (they are replaced monthly, so nothing may be hard-coded). */
+/** The release this version of the page was made with. They are replaced monthly: it is only the first guess of a visitor who has never been here, LiveSource goes on with the newest one when it is gone. */
+export const KNOWN = '2026-12-16.0';
+/** the release to begin with at once, without asking the bucket */
+export function lastRelease(): string { const r = box()?.getItem(LAST) ?? ''; return /^\d{4}-\d\d-\d\d\.\d+$/.test(r) && r > KNOWN ? r : KNOWN; }
+/** Newest release present in the bucket. */
 export async function latestRelease(): Promise<string> {
   try { const [r] = await releases(); try { box()?.setItem(LAST, r); } catch { /* full or forbidden */ } return r; }
   catch (e) { const r = box()?.getItem(LAST); if (r) return r; throw e; }
@@ -46,8 +50,11 @@ export class LiveSource implements TileSource {
   async vector(theme: Theme, z: number, x: number, y: number) {
     for (;;) { const r = this.release; try { return await this.read(theme, z, x, y); } catch (e) { if (!(e instanceof HttpError && GONE.has(e.status)) || !(await this.move(r))) throw e; } }
   }
+  private archive(theme: Theme) { let p = this.archives.get(theme); if (!p) this.archives.set(theme, (p = new PMTiles(new Archive(`${BUCKET}/tiles/${this.release}/${theme}.pmtiles`, theme, (this.store ??= new Store(this.release)))))); return p; }
+  /** the tables of contents, before anybody asks for a tile */
+  async warm() { await Promise.all((['buildings', 'transportation', 'base'] as const).map((t) => this.archive(t).getHeader().catch(() => this.archives.delete(t)))); }
   private async read(theme: Theme, z: number, x: number, y: number) {
-    let p = this.archives.get(theme); if (!p) this.archives.set(theme, (p = new PMTiles(new Archive(`${BUCKET}/tiles/${this.release}/${theme}.pmtiles`, theme, (this.store ??= new Store(this.release))))));
+    const p = this.archive(theme);
     try { const t = await p.getZxy(z, x, y); return t ? (t.data as ArrayBuffer) : null; }
     catch (e) { if (this.archives.get(theme) === p) this.archives.delete(theme); throw e; } // the library remembers a failed answer for good: the next try needs a new reader
   }

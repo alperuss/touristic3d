@@ -1,6 +1,6 @@
 /**
- * Boats, birds and balloons on the real water of one block (or n=4 blocks).
- * ?lon=..&lat=..&country=..  at=KIND puts the camera next to the nearest boat of that kind (dist, high, side), at=gulls|pigeons|focus;  sim=SECONDS  sail=1 follows a ferry line with gulls
+ * Boats on the real water of one block (or n=4 blocks).
+ * ?lon=..&lat=..&country=..  at=KIND puts the camera next to the nearest boat of that kind (dist, high, side), at=focus;  sim=SECONDS  sail=1 follows a ferry line
  */
 import * as THREE from 'three';
 import type { BlockData } from '../src/contracts';

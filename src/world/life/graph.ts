@@ -12,13 +12,14 @@ export class LifeGraph {
     const i = Math.floor(x), j = Math.floor(z); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const n of this.nodeAt.get(this.h(i + u, j + v)) ?? []) if (Math.hypot(this.pos[n * 2] - x, this.pos[n * 2 + 1] - z) < 0.8) return n;
     const n = this.pos.length / 2; this.pos.push(x, z); const k = this.h(i, j), l = this.nodeAt.get(k); if (l) l.push(n); else this.nodeAt.set(k, [n]); return n;
   }
-  add(block: number, p: NetPart, keep: (i: number) => boolean) {
-    if (this.blocks.has(block)) return; const ids: number[] = []; const map = new Int32Array(p.node.length / 3).fill(-1), node = (i: number) => (map[i] < 0 ? (map[i] = this.node(p.node[i * 3], p.node[i * 3 + 2])) : map[i]);
+  add(block: number, p: NetPart, keep: (i: number) => boolean) { for (const _ of this.fill(block, p, keep)) void _; }
+  /** the same in pieces of a few milliseconds: a dense block has thousands of ways */
+  *fill(block: number, p: NetPart, keep: (i: number) => boolean): Generator<void> {
+    if (this.blocks.has(block)) return; const ids: number[] = []; this.blocks.set(block, ids); const map = new Int32Array(p.node.length / 3).fill(-1), node = (i: number) => (map[i] < 0 ? (map[i] = this.node(p.node[i * 3], p.node[i * 3 + 2])) : map[i]);
     for (let i = 0; i < p.a.length; i++) {
-      if (!keep(i) || p.len[i] < 0.5) continue; const line = new Polyline3(p.v.subarray(p.geo[i] * 3, p.geo[i + 1] * 3)); if (line.n < 2) continue; const m = line.at(line.length / 2), id = this.seq++, e: GEdge = { id, block, i, a: node(p.a[i]), b: node(p.b[i]), len: line.length, kind: p.kind[i], line, part: p, mx: m.x, mz: m.z };
+      if (i % 500 === 499) { yield; if (this.blocks.get(block) !== ids) return; } if (!keep(i) || p.len[i] < 0.5) continue; const line = new Polyline3(p.v.subarray(p.geo[i] * 3, p.geo[i + 1] * 3)); if (line.n < 2) continue; const m = line.at(line.length / 2), id = this.seq++, e: GEdge = { id, block, i, a: node(p.a[i]), b: node(p.b[i]), len: line.length, kind: p.kind[i], line, part: p, mx: m.x, mz: m.z };
       this.edges.set(id, e); ids.push(id); for (const n of [e.a, e.b]) { const l = this.at.get(n); if (l) l.push(id); else this.at.set(n, [id]); } const g = this.h(Math.floor(m.x / 100), Math.floor(m.z / 100)), l = this.grid.get(g); if (l) l.push(id); else this.grid.set(g, [id]);
     }
-    this.blocks.set(block, ids);
   }
   remove(block: number) { for (const id of this.blocks.get(block) ?? []) { const e = this.edges.get(id)!; this.edges.delete(id); for (const n of [e.a, e.b]) { const l = this.at.get(n)!; l.splice(l.indexOf(id), 1); } const l = this.grid.get(this.h(Math.floor(e.mx / 100), Math.floor(e.mz / 100))); if (l) l.splice(l.indexOf(id), 1); } this.blocks.delete(block); }
   around(n: number): readonly number[] { return this.at.get(n) ?? []; }

@@ -1,11 +1,11 @@
 /** ?view=line (one of each, side by side) | traffic ; kind=fishing (one boat at the origin) ; country=TH ; water=sea|wide|river|canal */
 import * as THREE from 'three';
 import { createStage } from './stage';
-import { BOATS, Boats, type BoatKind, type Water } from '../src/world/life/boats';
+import { BOATS, Boats, type BoatKind, type Water } from '../src/model/vehicles/boats';
 import { Polyline3 } from '../src/core/math';
 
 const s = createStage({ cam: [30, 12, 34], look: [0, 2, 0], ground: false }), q = s.q;
-const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1d5a6b, roughness: 0.18 })); water.receiveShadow = true; s.scene.add(water);
+const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x5aa6ba })); water.receiveShadow = true; s.scene.add(water);
 const kind = q.get('kind') as BoatKind | null, circle = (r: number, x = 0, z = 0, n = 64) => { const p: number[] = []; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; p.push(x + Math.sin(a) * r, 0, z - Math.cos(a) * r * 0.6); } return new Polyline3(p); };
 let boats: Boats;
 if (kind) boats = q.has('run') ? new Boats({ loops: [{ path: new Polyline3([0, 0, 500, 0, 0, -500]), water: 'sea', count: 1, mix: { [kind]: 1 } }], seed: 4 }) : new Boats({ loops: [], moored: [{ x: 0, z: 0, heading: 0, kind }], seed: Number(q.get('seed') ?? 4) });

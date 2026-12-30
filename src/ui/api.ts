@@ -43,6 +43,8 @@ export interface AppActions {
   searchCities(q: string): Promise<City[]>;
   /** Loads that part of the world. Report progress with UiHandle.loading, then call UiHandle.area, then resolve. */
   goTo(target: City | LonLat): Promise<void>;
+  /** The visitor points at this suggestion (pointer over it, arrow keys, first of the list): the app may fetch it ahead. Costs nothing when called often. */
+  prime?(target: City): void;
   /**
    * Browser geolocation; the UI calls it only after an explicit tap. When no area is loaded, or the position lies outside
    * of it, the app loads that part of the world first (as goTo does). null = refused or not available.
@@ -78,6 +80,8 @@ export interface AppActions {
   // --- settings
   setHour(hour: number): void; setQuality(q: Quality | 'auto'): void; setMuted(m: boolean): void; setLang(l: Lang): void;
   setLabels(on: boolean): void;                        // names floating in the 3D view
+  /** the start page is open: the little scene (src/model/diorama.ts) plays in the canvas instead of the city. Called again with the same value it does nothing */
+  home?(on: boolean): void;
   /** Panels changed size. Optional; shift the projection centre (camera.setViewOffset) so the subject stays visible. */
   setInsets?(i: Insets): void;
 }
@@ -104,13 +108,16 @@ export interface AreaInfo {
   hasTransit: boolean;
 }
 
-export type Problem = 'offline' | 'webgl' | 'load';
+/** 'gpu': the graphics card stopped although it worked before (retry = start again; the UI switches to the light setting first) ; 'webgl': 3D never worked here */
+export type Problem = 'offline' | 'webgl' | 'gpu' | 'load';
 
 /** What the app tells the UI. */
 export interface UiHandle {
   loading(fraction: number, stage: LoadStage, name?: string): void; // `name` of the place being built, when the app knows better than the UI
   area(info: AreaInfo): void;                          // the area is ready (or changed): leaves the landing screen
   /** more blocks are being fetched while the visitor moves around; a small line, never a blocking screen */
+  /** the name of the town came after the city was opened (it is looked up in a long list) */
+  town?(c: City): void;
   streaming(active: boolean): void;
   setMode(mode: AppMode): void;
   playback(p: Playback): void;                         // every frame during a journey; the UI throttles itself. p may be one reused object
@@ -120,7 +127,9 @@ export interface UiHandle {
   /** the trip that was just started cannot be played: back to the list, without it and with a kind word why */
   unplayable(route: RouteOption): void;
   hint(key: TextKey, params?: Record<string, string | number>): void; // transient message
-  problem(kind: Problem, retry?: () => void): void;    // blocking message on the poster
+  problem(kind: Problem, retry?: () => void): void;    // blocking message on the start page
+  /** the little scene behind the start page: which of its five steps plays (0 walk, 1 wait, 2 board, 3 ride, 4 arrive) and how far, 0..1. Every frame while it is in the picture */
+  story(step: number, k: number): void;
   setHour(hour: number): void;
   /** the app changed the level itself. While the visitor's choice is 'auto' the settings keep showing 'auto'. */
   setQuality(q: Quality | 'auto'): void;

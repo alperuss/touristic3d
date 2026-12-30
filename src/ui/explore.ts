@@ -1,4 +1,4 @@
-/** City plate, start and destination fields with suggestions, the must-see list, and the card of one sight or stop. */
+/** City name, start and destination fields with suggestions, the must-see list, and the card of one sight or stop. */
 import type { Place } from '../contracts';
 import type { Description, Endpoint } from './api';
 import { GROUPS, badge, catTile, cityName, endIcon, endName, groupOf, legible, lineOf, localName, nameOf, position, stopName, type Ctx } from './ctx';
@@ -44,7 +44,7 @@ export class Explore {
       return h('div', { class: 'fld', 'data-f': f }, h('i', f === 'from' ? 'ring' : 'pin'), h('input', { type: 'text', 'data-field': f, id: `t3-${f}`, role: 'combobox', 'aria-label': label, 'aria-autocomplete': 'list', 'aria-controls': 't3-found', 'aria-expanded': 'false', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search', placeholder: label, value: endName(c, e) }), h('button', { class: 'sq clear', a: 'clear', p: f, 'aria-label': `${i.t('clear')}: ${label}`, hidden: !e }, icon('close', 16)));
     };
     const country = i.country(a.country), region = legible(c, a.city?.region, a.country);
-    fillEl(this.p.head, h('div', 'plate city', h('div', 'city-t', h('h1', { class: (cityName(c, a).length > 14 ? 'long' : '') || null }, cityName(c, a)), h('p', null, h('span', null, a.city ? country : region ?? ''), h('span', { dir: 'ltr' }, i.coords(a.lat, a.lon)))), h('button', { class: 'btn on-blue small', a: 'changeCity' }, icon('suitcase', 18), h('span', null, i.t('changeCity')))),
+    fillEl(this.p.head, h('div', 'city', h('div', 'city-t', h('h1', { class: (cityName(c, a).length > 14 ? 'long' : '') || null }, cityName(c, a)), h('p', null, a.city ? country : region ?? '')), h('button', { class: 'btn', a: 'changeCity' }, h('span', null, i.t('changeCity')))),
       h('form', { class: 'ends', role: 'search', onsubmit: null }, row('from'), row('to'), h('button', { class: 'sq swap', a: 'swap', 'aria-label': i.t('swap'), title: i.t('swap') }, icon('swap', 20))));
     this.p.head.querySelector('form')!.addEventListener('submit', (e) => e.preventDefault());
   }
@@ -127,7 +127,7 @@ export class Explore {
   private drawCard() {
     const { c } = this, { i } = c, p = this.card!, loc = localName(c, p), start = position(c, c.s.from), d = start ? Math.hypot(start.x - p.x, start.z - p.z) : 0, end: Endpoint = { kind: 'place', place: p }, a = c.s.area!, de = this.desc;
     fillEl(this.p.body, h('article', 'card', h('div', 'card-top', h('button', { class: 'sq', a: 'cardBack', 'aria-label': i.t('back') }, icon('back', 22, 'flip')), h('span', 'card-cat', i.t(p.cat)), h('span', 'grow'), h('span', 'card-rank', a.city && this.rank.has(p.id) ? i.t('rankIn', { n: this.rank.get(p.id)!, city: cityName(c, a) }) : '')),
-      h('div', 'card-name', catTile(p.cat, 60), h('h2', null, nameOf(c, p))),
+      h('div', 'card-name', catTile(p.cat, 52), h('h2', null, nameOf(c, p))),
       h('div', 'acts', h('button', { class: 'btn go', a: 'goTo', p: end }, icon('arrive', 22), i.t('takeMe')), h('button', { class: 'btn', a: 'startAt', p: end }, icon('start', 20), i.t('startHere')), h('button', { class: 'btn', a: 'look', p }, icon('eye', 20), i.t('lookAt'))),
       (loc || p.height || d > 30) && h('dl', 'facts', loc && [h('dt', null, i.t('localSigns')), h('dd', { dir: 'auto', class: 'signs' }, loc)], !!p.height && p.height >= 8 && h('dd', null, icon('tower', 18), i.t('heightM', { n: i.metres(p.height) })), d > 30 && h('dd', null, icon('distance', 18), i.t('distFrom', { d: i.dist(d) }))),
       de === 'wait' ? h('div', { class: 'ghost', role: 'status', 'aria-label': i.t('descLoading') }, h('i'), h('i'), h('i')) : de ? h('div', 'desc', h('p', { dir: 'auto' }, de.text), h('p', 'src', `${i.t('source')}: `, h('a', { href: safeUrl(de.url), target: '_blank', rel: 'noopener' }, de.source, icon('external', 13)), ', ', de.licenceUrl ? h('a', { href: safeUrl(de.licenceUrl), target: '_blank', rel: 'license noopener' }, de.licence) : de.licence)) : h('p', 'note', i.t('descNone'))));
@@ -135,7 +135,7 @@ export class Explore {
   private drawStop() {
     const { c } = this, { i } = c, e = this.stop!, lines = (e.lines ?? c.act.transit().stops[e.stop]?.lines ?? []).map((l) => lineOf(c, l)).filter((x) => x !== null);
     fillEl(this.p.body, h('article', 'card', h('div', 'card-top', h('button', { class: 'sq', a: 'cardBack', 'aria-label': i.t('back') }, icon('back', 22, 'flip')), h('span', 'card-cat', i.t('grpStops'))),
-      h('div', 'card-name', h('span', { class: 'tile', style: 'width:60px;height:60px;background:#1f4e9e' }, icon(endIcon(e), 36)), h('h2', { dir: 'auto' }, stopName(c, e.stop, e.name))),
+      h('div', 'card-name', h('span', { class: 'tile', style: 'width:52px;height:52px' }, icon(endIcon(e), 30)), h('h2', { dir: 'auto' }, stopName(c, e.stop, e.name))),
       h('div', 'acts', h('button', { class: 'btn go', a: 'goTo', p: e }, icon('arrive', 22), i.t('takeMe')), h('button', { class: 'btn', a: 'startAt', p: e }, icon('start', 20), i.t('startHere'))),
       lines.length > 0 && [h('h3', null, i.t('linesHere')), h('ul', 'lines', lines.slice(0, 24).map((l) => h('li', null, badge(c, l, l.mode), h('span', { dir: 'auto' }, nameOf(c, { name: l.name, names: { en: l.nameEn } })))))]));
   }

@@ -6,10 +6,10 @@ import type { Quality } from '../contracts';
 import type { Device } from './device';
 
 export const ORDER: Quality[] = ['low', 'medium', 'high', 'ultra'];
-/** a phone starts low, a laptop in the middle, a big desktop high: going up later looks better than a stuttering first minute */
-export function guess(d: Device): Quality { return d.phone || d.lean ? 'low' : d.touch ? (d.cores >= 8 ? 'medium' : 'low') : d.cores >= 12 && d.memory >= 8 ? 'high' : 'medium'; }
-/** the level that is never left upwards by itself */
-export const ceiling = (d: Device): Quality => (d.phone || d.lean ? 'medium' : 'high');
+/** The levels look the same; they differ in how far the city reaches, in pixels, in shadows and in the number of people. Phones start low, everybody else in the middle: it runs everywhere, and a big machine climbs by itself. */
+export function guess(d: Device): Quality { return d.phone || d.lean || d.shaky ? 'low' : 'medium'; }
+/** the level that is never left upwards by itself: quick pictures say nothing about the memory a phone has left */
+export const ceiling = (d: Device): Quality => (d.phone || d.lean || d.shaky ? 'low' : d.touch || d.cores < 8 ? 'medium' : 'high');
 
 /**
  * Two things keep it from swinging: a step up that had to be taken back doubles the wait before the next one, and a display that simply
@@ -41,6 +41,6 @@ export class Pacer {
     return null;
   }
 }
-/** device pixels per CSS pixel: never more than `cap`, and never more pixels than the level can fill; a phone is sharp with 1.5 */
-export function pixelRatio(q: Quality, dpr: number, w: number, h: number): number { const [cap, mp] = PIXELS[q]; return Math.min(dpr || 1, cap, Math.max(1, Math.sqrt((mp * 1e6) / Math.max(1, w * h)))); }
-const PIXELS: Record<Quality, [cap: number, megapixels: number]> = { low: [1.5, 1.2], medium: [1.75, 2.7], high: [2, 4.8], ultra: [2, 9] };
+/** device pixels per CSS pixel: never more than `cap`, and never more pixels than the level can fill (each takes some 40 bytes of graphics memory); a phone is sharp with 1.5 */
+export function pixelRatio(q: Quality, dpr: number, w: number, h: number, shaky = 0): number { if (shaky) return Math.min(dpr || 1, shaky > 1 ? 0.8 : 1); const [cap, mp] = PIXELS[q]; return Math.min(dpr || 1, cap, Math.max(1, Math.sqrt((mp * 1e6) / Math.max(1, w * h)))); }
+const PIXELS: Record<Quality, [cap: number, megapixels: number]> = { low: [1.5, 1.2], medium: [1.5, 2.3], high: [2, 4.5], ultra: [2, 6] };

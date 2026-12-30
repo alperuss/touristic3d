@@ -1,1 +1,1 @@
-import { run } from './rail'; run('funicular');
+import { run } from './vehicle'; run('funicular');

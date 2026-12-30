@@ -38,50 +38,9 @@ interface Slot { mesh: THREE.InstancedMesh; fx: THREE.InstancedBufferAttribute; 
 const NEAR = 48, FAR = 260, SIGNS = 150, BAND = 0.12, REACH = 900, LAYERS = 24, F_NEAR = [-2, -1, NEAR * (1 - BAND), NEAR] as const, F_MID = [NEAR * (1 - BAND), NEAR, FAR * 0.93, FAR] as const;
 const WHITE_LIGHT = linear(0xffe9c8);
 
-// --- holes for the stairs in the ground ---------------------------------------------------
-const MAX_HOLES = 6, holes = Array.from({ length: MAX_HOLES }, () => new THREE.Vector4(1e9, 1e9, 1, 0)), holeSize = Array.from({ length: MAX_HOLES }, () => new THREE.Vector4()); let cut = false;
-/** a rectangle left open: r to the right of x, z and f ahead, looking along h */
-export interface Opening { x: number; z: number; h: number; r0: number; r1: number; f0: number; f1: number }
-const extra = { list: [] as Opening[], version: 0 };
-/** more openings in the ground, for the underpasses on the traveller's way */
-export function openGround(list: Opening[]): void { extra.list = list; extra.version++; }
-/**
- * Lets the ground material leave metro stairs and ferry pontoons open. Call it once per ground material, before its first use. Without it a
- * depth-only lid hides the ground instead, which looks the same except that people on the stairs sink into the pavement.
- */
-export function cutGround(mat: THREE.Material): void {
-  cut = true; const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
-  mat.onBeforeCompile = (s, r) => {
-    prev.call(mat, s, r); s.uniforms.uHole = { value: holes }; s.uniforms.uHoleSize = { value: holeSize };
-    s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform vec4 uHole[ ${MAX_HOLES} ]; uniform vec4 uHoleSize[ ${MAX_HOLES} ];\nvoid main() {\n for ( int i = 0; i < ${MAX_HOLES}; i ++ ) { vec2 q = vFogW.xz - uHole[ i ].xy; q = vec2( q.x * uHole[ i ].z + q.y * uHole[ i ].w, q.x * uHole[ i ].w - q.y * uHole[ i ].z ); if ( q.x > uHoleSize[ i ].x && q.x < uHoleSize[ i ].y && q.y > uHoleSize[ i ].z && q.y < uHoleSize[ i ].w ) discard; }`);
-  };
-  mat.customProgramCacheKey = () => `${key}-holes`; mat.needsUpdate = true;
-}
-
-/** Heading in which the stairs of a metro entrance go down, and whether there is room for stairs at all. */
-export function entranceHeading(a: { x: number; z: number; node: number }, to: { x: number; z: number }, c: StopsContext): { heading: number; room: boolean } {
-  const n = c.nets, aim = headingOf(to.x - a.x, to.z - a.z); if (!n) return { heading: aim, room: true };
-  const W = n.walk; let steps: number | null = null; if (a.node >= 0 && a.node < W.nodes) W.each(a.node, (e, _v, fwd) => { if (steps === null && W.ekind[e] === Walk.Steps) steps = W.heading(e * 2 + (fwd ? 0 : 1), false); });
-  const w = n.nearestWalk(a.x, a.z, 12), base = steps ?? (w ? W.heading(w.edge * 2, false) : aim); let best = base, cost = Infinity;
-  // mapped stairs keep their direction unless they would come out in the middle of the carriageway: roads are wider here than the gap between mapped lines
-  for (const [i, h] of [base, base + Math.PI, base + Math.PI / 2, base - Math.PI / 2].entries()) {
-    let bad = steps !== null ? (i ? 3 : 0) : i > 1 ? 1.5 : 0; const s = Math.sin(h), q = Math.cos(h); for (const f of [0.6, 2.6, 4.8, 6.8]) for (const l of [-1.4, 0, 1.4]) if (!roomAt(c, a.x + s * f + q * l, a.z - q * f + s * l)) bad++;
-    for (const f of [1.5, 3.5, 5.5]) if (n.nearestWalk(a.x + s * f, a.z - q * f, 1.7, (e) => W.ekind[e] === Walk.Steps && W.degree(W.to[e * 2]) > 1 && W.degree(W.to[e * 2 + 1]) > 1)) bad += 2; // not through other steps of the square
-    bad += (1 - Math.cos(h - aim)) * 0.4; if (bad < cost) { cost = bad; best = h; }
-  }
-  return { heading: best, room: steps !== null || cost < 4 };
-}
-/** room for a lift to the left of the stairs */
-const liftRoom = (a: { x: number; z: number }, h: number, c: StopsContext) => [1.6, 3.4, 5].every((l) => roomAt(c, a.x + Math.sin(h) * 1.3 - Math.cos(h) * l, a.z - Math.cos(h) * 1.3 - Math.sin(h) * l));
-/** The street stairs next to (x, z) as they are built below, and the side on which people walk past them (metres to the right, negative = left). */
-export function streetStairs(s: Pick<TransitStop, 'x' | 'z' | 'access'>, x: number, z: number, c: StopsContext): NonNullable<StopAccess['stairs']> | null {
-  let i = 0; s.access.forEach((a, k) => { if (Math.hypot(a.x - x, a.z - z) < Math.hypot(s.access[i].x - x, s.access[i].z - z)) i = k; }); const a = s.access[i]; if (!a) return null; if (a.stairs) return a.stairs; const { heading: h, room } = entranceHeading(a, s, c);
-  const left = i === 0 && liftRoom(a, h, c) ? -4.7 : -2.15, free = (l: number) => [-1, 1.5, 4, 6.5, 8].filter((f) => roomAt(c, a.x + Math.sin(h) * f + Math.cos(h) * l, a.z - Math.cos(h) * f + Math.sin(h) * l)).length; return (a.stairs = { heading: h, room, pass: free(3.2) + (left < -3 ? 1 : 0) > free(left) ? 3.2 : left });
-}
-/** neither wall nor carriageway */
-function roomAt(c: StopsContext, x: number, z: number): boolean {
-  if (c.blocked?.(x, z)) return false; const D = c.nets?.drive; if (!D) return true; const e = D.nearest(x, z, 11, undefined, 0); return !e || e.d > c.nets!.drive.half[e.edge] - 0.1;
-}
+import { cutGround, openGround, openings as extra, setHoles, type Opening } from '../../model/street/ground';
+import { entranceHeading, liftRoom, roomAt, streetStairs } from '../../model/street/plan';
+export { cutGround, openGround, entranceHeading, streetStairs, type Opening };
 
 export class Stops implements WorldPart {
   readonly object = new THREE.Group();
@@ -219,7 +178,7 @@ export class Stops implements WorldPart {
   private refresh(scale: number) {
     this.init(); const cam = this.last, want = new Map<string, { m: Model; role: Role; geo: THREE.BufferGeometry; mid: boolean; list: { s: Spot; layer: number }[] }>(), lights: number[] = [], pits: Spot[] = [], used = new Set<string>(); let lampKey = '';
     const all = this.spots.map((s) => ({ s, d: (Math.hypot(s.x - cam.x, s.y - cam.y, s.z - cam.z) * s.k) / scale })).filter((q) => q.d < FAR).sort((a, b) => a.d - b.d); this.signs!.begin();
-    const add = (s: Spot, m: Model, mid: boolean, roles: Role[], layer: number) => { for (const [role, geo] of m.parts) { if (!roles.includes(role) || (role === 'lid' && cut)) continue; const id = `${s.key}:${mid ? 'm' : 'n'}:${role}`; let w = want.get(id); if (!w) want.set(id, (w = { m, role, geo, mid, list: [] })); w.list.push({ s, layer }); } };
+    const add = (s: Spot, m: Model, mid: boolean, roles: Role[], layer: number) => { for (const [role, geo] of m.parts) { if (!roles.includes(role) || role === 'lid') continue; const id = `${s.key}:${mid ? 'm' : 'n'}:${role}`; let w = want.get(id); if (!w) want.set(id, (w = { m, role, geo, mid, list: [] })); w.list.push({ s, layer }); } };
     for (const { s, d } of all) {
       const near = d < NEAR ? this.model(s, false) : null, needMid = d > NEAR * (1 - BAND) || !near, mid = needMid ? this.model(s, true) : null, main = near ?? mid; if (!main) continue; if (near) used.add(s.key + ':n'); if (needMid) used.add(s.key + ':m');
       const layer = d < SIGNS ? this.signs!.layer(s.sign, () => this.info(s.stop)) : -1; add(s, main, main === mid, layer < 0 ? ['glass'] : ['glass', 'signs'], layer); if (near) add(s, near, false, ['solid', 'pit', 'lid'], 0); if (mid && (d > NEAR * (1 - BAND) || !near)) add(s, mid, true, ['solid'], 0);
@@ -233,14 +192,14 @@ export class Stops implements WorldPart {
     }
     for (const [id, s] of this.slots) if (!want.has(id)) { s.mesh.visible = false; const k = id.slice(0, id.lastIndexOf(':')); if (!used.has(k) && !this.models.get(k)) { this.drop(s); this.slots.delete(id); } }
     if (this.models.size > 60) for (const [k, m] of this.models) if (m && !used.has(k)) { for (const [r, g] of m.parts) { const id = `${k}:${r}`, s = this.slots.get(id); if (s) { this.drop(s); this.slots.delete(id); } g.dispose(); } this.models.delete(k); }
-    const cuts = [...extra.list.map((q) => ({ q, d: Math.hypot(q.x - cam.x, q.z - cam.z) })), ...pits.map((p) => ({ q: p.hole!, d: Math.hypot(p.x - cam.x, p.z - cam.z) }))].sort((a, b) => a.d - b.d); holes.forEach((h, i) => { const q = cuts[i]?.q; if (q) { h.set(q.x, q.z, Math.cos(q.h), Math.sin(q.h)); holeSize[i].set(q.r0, q.r1, q.f0, q.f1); } else h.set(1e9, 1e9, 1, 0); });
+    setHoles(cam.x, cam.z, pits.map((p) => p.hole!));
     if (lampKey !== this.lampKey) { this.lampKey = lampKey; if (this.lamps) { this.object.remove(this.lamps); this.lamps.geometry.dispose(); } this.lamps = lights.length ? lampLights(new Float32Array(lights)) : null; if (this.lamps) this.object.add(this.lamps); }
     this.cam.value.set(cam.x, cam.y, cam.z, scale); if (lights.length % LAMP_STRIDE) console.warn('stop lights: wrong stride');
   }
   private slot(id: string, geo: THREE.BufferGeometry, role: Role, mid: boolean, need: number): Slot {
     let s = this.slots.get(id); if (s && s.cap >= need) return s; if (s) this.drop(s); const cap = Math.max(need, need > 1 ? 8 : 1), g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a); g.setIndex(geo.index); g.boundingSphere = geo.boundingSphere;
     const fx = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); g.setAttribute('iFx', fx); const mesh = new THREE.InstancedMesh(g, role === 'solid' && mid ? this.mid! : this.mats![role], cap); mesh.name = `stop:${id}`;
-    if (role === 'solid') { mesh.castShadow = true; mesh.customDepthMaterial = this.depth![mid ? 1 : 0]; } mesh.receiveShadow = role !== 'glass' && role !== 'lid'; mesh.renderOrder = role === 'glass' ? 2 : role === 'lid' ? -29 : role === 'pit' && !cut ? -30 : 0;
+    if (role === 'solid') { mesh.castShadow = true; mesh.customDepthMaterial = this.depth![mid ? 1 : 0]; } mesh.receiveShadow = role !== 'glass' && role !== 'lid'; mesh.renderOrder = role === 'glass' ? 2 : role === 'lid' ? -29 : 0;
     this.object.add(mesh); s = { mesh, fx, cap }; this.slots.set(id, s); return s;
   }
   private drop(s: Slot) { this.object.remove(s.mesh); s.mesh.dispose(); freeShared(s.mesh.geometry, ['iFx']); }
@@ -253,7 +212,7 @@ export class Stops implements WorldPart {
   }
   dispose() {
     for (const s of this.slots.values()) this.drop(s); this.slots.clear(); for (const m of this.models.values()) m?.parts.forEach((p) => p[1].dispose()); this.models.clear(); if (this.lamps) { this.lamps.geometry.dispose(); this.object.remove(this.lamps); this.lamps = null; }
-    this.signs?.dispose(); if (this.mats) for (const m of [...Object.values(this.mats), this.mid!, ...this.depth!]) m.dispose(); this.mats = null; holes.forEach((h) => h.set(1e9, 1e9, 1, 0)); this.lampKey = ''; this.last.x = 1e9; clearings.list = []; clearings.version++;
+    this.signs?.dispose(); if (this.mats) for (const m of [...Object.values(this.mats), this.mid!, ...this.depth!]) m.dispose(); this.mats = null; setHoles(1e9, 1e9, []); this.lampKey = ''; this.last.x = 1e9; clearings.list = []; clearings.version++;
   }
 }
 /** range factor for the shader fade; a level that stands in for the other one while that is still loading must not fade */

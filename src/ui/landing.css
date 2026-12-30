@@ -1,97 +1,64 @@
-/* The travel poster. A paper frame, the sky, two skyline layers, the viaduct, and the words. */
-.t3 .land { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; overflow: hidden; color: var(--paper); background: var(--paper); }
-.t3 .poster { position: absolute; inset: 10px 10px calc(var(--credit) + 10px + var(--sb)); overflow: hidden; border-radius: 4px; background: var(--cobalt); --rh: clamp(150px, 42cqh, 460px); --vh: clamp(44px, 9.5cqh, 92px); }
-.t3 .psky, .t3 .psky svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.t3 .rib { position: absolute; left: 0; bottom: calc(var(--vh) * .8); display: flex; height: var(--rh); will-change: transform; }
-.t3 .rib svg { display: block; flex: none; height: 100%; }
-.t3 .rib.near svg { width: calc(var(--rh) * 3560 / 420); } .t3 .rib.far svg { width: calc(var(--rh) * 2800 / 420); }
-.t3 .rib.near { transform: translateX(calc(var(--rh) * -1.8)); } .t3 .rib.far { transform: translateX(calc(var(--rh) * -.3)); }
-.t3 .via { position: absolute; inset: auto 0 0; height: var(--vh); background-size: calc(var(--vh) * 120 / 90) 100%; background-position: 0 0; }
-.t3 .train { position: absolute; bottom: calc(var(--vh) * .945); left: 7%; width: calc(var(--rh) * .66); transition: left 2.4s cubic-bezier(.5, 0, .2, 1); }
-.t3 .train svg { display: block; width: 100%; }
-/* while a city is being built the train is under way and the world passes behind it */
-.t3 .poster.run .rib.near { animation: t3-near 70s linear infinite; } .t3 .poster.run .rib.far { animation: t3-far 160s linear infinite; }
-.t3 .poster.run .via { animation: t3-via 1.7s linear infinite; }
-.t3 .poster.run .train { left: 36%; }
-@keyframes t3-near { from { transform: translateX(calc(var(--rh) * -1.8)); } to { transform: translateX(calc(var(--rh) * (-1.8 - 3560 / 420))); } }
-@keyframes t3-far { from { transform: translateX(calc(var(--rh) * -.3)); } to { transform: translateX(calc(var(--rh) * (-.3 - 2800 / 420))); } }
-@keyframes t3-via { to { background-position: calc(var(--vh) * -120 / 90) 0; } }
+/* Start page: the words on the left, the little scene behind them (or a still picture of it), the five steps along the bottom. */
+.t3 .land { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; overflow: hidden; --pad: clamp(24px, 4.2vw, 68px); }
+/* until the scene plays, and wherever it cannot */
+.t3 .still { position: absolute; inset: 0; background: #eaf0f4 url('/start.jpg') 50% 50% / cover no-repeat; transition: opacity .9s; } .t3[dir='rtl'] .still { transform: scaleX(-1); }
+.t3 .land.live .still { opacity: 0; }
+.t3 .fade { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(243 247 250 / .96) 0, rgb(243 247 250 / .86) 27%, rgb(243 247 250 / 0) 54%), linear-gradient(0deg, rgb(243 247 250 / .97) 0, rgb(243 247 250 / .8) 84px, rgb(243 247 250 / 0) 190px), linear-gradient(180deg, rgb(243 247 250 / .8) 0, rgb(243 247 250 / 0) 120px); }
+.t3[dir='rtl'] .fade { background: linear-gradient(270deg, rgb(243 247 250 / .96) 0, rgb(243 247 250 / .86) 27%, rgb(243 247 250 / 0) 54%), linear-gradient(0deg, rgb(243 247 250 / .97) 0, rgb(243 247 250 / .8) 84px, rgb(243 247 250 / 0) 190px), linear-gradient(180deg, rgb(243 247 250 / .8) 0, rgb(243 247 250 / 0) 120px); }
 
-.t3 .land-top { position: relative; display: flex; align-items: center; gap: 12px; padding: calc(26px + var(--st)) calc(34px + var(--sr)) 0 calc(34px + var(--sl)); z-index: 2; }
+.t3 .land-top { position: relative; display: flex; align-items: center; gap: 12px; padding: calc(22px + var(--st)) calc(var(--pad) + var(--sr)) 0 calc(var(--pad) + var(--sl)); z-index: 2; }
 .t3 .brand { display: inline-flex; align-items: center; gap: 10px; }
-.t3 .mark { width: 38px; height: 38px; flex: none; }
-.t3 .word { font: 700 29px/1 var(--display); letter-spacing: .005em; }
-.t3 .word b { font-weight: 900; margin-inline-start: 1px; }
-.t3 .land .mark { width: 42px; height: 42px; }
-.t3 .land .word { font-size: 33px; }
+.t3 .mark { width: 36px; height: 36px; flex: none; }
+.t3 .word { font: 600 23px/1 var(--display); letter-spacing: -.02em; } .t3 .word b { font-weight: 600; color: var(--royal-2); }
 
-.t3 .land-body { position: relative; z-index: 1; width: min(760px, 100%); padding: clamp(14px, 4.4cqh, 44px) calc(34px + var(--sr)) 0 calc(34px + var(--sl)); }
-.t3 .land h1 { font: 900 clamp(46px, 12.4cqh, 106px)/.86 var(--display); text-transform: uppercase; letter-spacing: -.005em; text-wrap: balance; }
-.t3 .land h1.small { font-size: clamp(38px, 9.4cqh, 78px); }
-.t3:is(:lang(ja), :lang(zh), :lang(ar)) .land h1 { font-size: clamp(32px, 8cqh, 64px); line-height: 1.15; font-weight: 800; } .t3:is(:lang(ja), :lang(zh), :lang(ar)) { font-synthesis: weight; /* most systems have one weight of these scripts */ word-break: auto-phrase; } .t3:is(:lang(ja), :lang(zh)) .land h1 { text-wrap: wrap; }
-.t3 .land .lead { margin-top: 12px; max-width: 54ch; font-size: 16px; line-height: 1.42; font-weight: 500; text-wrap: pretty; }
-.t3 .combo { position: relative; display: flex; gap: 10px; margin-top: 16px; } .t3 .combo .btn { flex: none; min-height: 58px; } .t3 .combo .opts { inset-inline-end: 0; }
-.t3 .field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 18px; border-radius: 8px; background: var(--paper); color: var(--deep); }
-.t3 .field input { flex: 1; width: 100%; height: 100%; border: 0; background: none; font-size: 19px; font-weight: 550; color: var(--ink); }
-.t3 .field input::placeholder { color: #66717e; opacity: 1; }
-.t3 .field:focus-within { outline: 4px solid var(--coral); outline-offset: 0; }
-.t3 .field input:focus-visible { outline: none; }
-.t3 .combo .opts { position: absolute; inset: calc(100% + 6px) 0 auto; max-height: min(330px, 44cqh); overflow: auto; border-radius: 8px; background: var(--paper); color: var(--ink); box-shadow: var(--lift); padding: 6px; z-index: 3; }
-.t3 .land-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-.t3 .land .btn.on-blue { background: var(--cobalt); }
-.t3 .land .btn.on-blue:hover { background: var(--paper); }
-/* luggage tags */
-.t3 .tags { display: flex; flex-wrap: wrap; gap: 8px 6px; margin-top: 12px; }
-.t3 .tag { position: relative; min-height: 38px; padding: 6px 14px 5px 30px; background: var(--paper); color: var(--deep); font: 750 19px/1.1 var(--display); clip-path: polygon(11px 0, 100% 0, 100% 100%, 11px 100%, 0 calc(100% - 11px), 0 11px); }
-.t3[dir='rtl'] .tag { padding: 6px 30px 5px 14px; clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 11px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%); }
-.t3 .tag::before { content: ''; position: absolute; inset-inline-start: 11px; top: calc(50% - 4.5px); width: 9px; height: 9px; border-radius: 50%; background: var(--cobalt); }
-.t3 .tag:hover { background: var(--coral); color: #fff; } .t3 .tag:focus-visible { outline: 0; background: var(--coral-d); color: #fff; }
-.t3:is(:lang(ja), :lang(zh), :lang(ar)) .tag { font-size: 15px; }
+.t3 .land-body { position: relative; z-index: 1; margin-block: auto; width: min(620px, 100%); max-width: calc(46% + 60px); box-sizing: content-box; padding: clamp(10px, 3cqh, 34px) calc(var(--pad) + var(--sr)) clamp(10px, 3cqh, 30px) calc(var(--pad) + var(--sl)); }
+.t3 .land h1 { font: 600 clamp(36px, min(4.5vw, 8.6cqh), 66px)/1.05 var(--display); letter-spacing: -.025em; text-wrap: balance; }
+.t3 .land h1.small { font-size: clamp(30px, 3.2vw, 46px); }
+.t3:is(:lang(ja), :lang(zh), :lang(ar)) .land h1 { font-size: clamp(32px, 3.9vw, 56px); line-height: 1.22; } .t3:is(:lang(ja), :lang(zh)) .land h1 { text-wrap: wrap; }
+.t3 .land .lead { margin-top: 16px; max-width: 44ch; font-size: 17.5px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; } .t3 .land .way { color: var(--ink); font-weight: 600; }
+.t3 .combo { position: relative; display: flex; gap: 10px; margin-top: clamp(16px, 3cqh, 28px); } .t3 .combo .btn { flex: none; min-height: 56px; border-radius: 28px; }
+.t3 .field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 8px 0 20px; border-radius: 28px; background: #fff; box-shadow: 0 0 0 1.5px rgb(11 27 77 / .16), 0 10px 30px rgb(11 27 77 / .12); } .t3[dir='rtl'] .field { padding: 0 20px 0 8px; } .t3 .field > .ic { color: var(--royal-2); }
+.t3 .field input { flex: 1; width: 100%; height: 100%; border: 0; background: none; font-size: 17px; font-weight: 500; }
+.t3 .field input::placeholder { color: #5d6a8a; opacity: 1; }
+.t3 .field:focus-within { box-shadow: 0 0 0 2px var(--royal-2), 0 10px 30px rgb(11 27 77 / .14); }
+.t3 .field input:focus-visible { outline: none; box-shadow: none; }
+.t3 .combo .opts { position: absolute; inset: calc(100% + 8px) 0 auto; max-height: min(330px, 40cqh); overflow: auto; border-radius: 18px; background: #fff; box-shadow: var(--lift); padding: 8px; z-index: 3; }
+.t3 .land-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 
-/* example trips: tickets that play at one tap */
-.t3 .demos { margin-top: 14px; } .t3 .demos h2 { font: 650 15px/1.3 var(--text); }
-.t3 .demo-l { display: flex; gap: 8px; margin-top: 7px; }
-.t3 .demo { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 7px 10px 7px 8px; border-radius: 8px; background: var(--paper); color: var(--deep); text-align: start; box-shadow: 0 3px 0 rgb(20 32 46 / .28); }
-.t3 .demo-i { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 6px; background: var(--deep); color: var(--paper); }
-.t3 .demo-t { flex: 1; min-width: 0; } .t3 .demo-t small { display: block; font-size: 12.5px; line-height: 1.25; color: var(--ink-2); }
-.t3 .demo-t b { display: block; font: 750 18px/1.12 var(--display); } .t3 .demo-t :is(b span, small) { display: block; padding-top: 3px; margin-top: -3px; /* the dot of a capital İ */ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .t3 .demo-t b .ic { display: inline-block; vertical-align: -1px; margin-inline-end: 4px; }
-.t3 .demo-p { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--coral-d); color: #fff; }
-.t3 .demo:hover { background: #fff; } .t3 .demo:hover .demo-p { background: var(--deep); } .t3 .demo:focus-visible { outline: 4px solid var(--coral); outline-offset: 0; }
-.t3:is(:lang(ja), :lang(zh), :lang(ar)) .demo-t b { font-size: 14.5px; line-height: 1.25; }
-.t3 .land .way { font-size: 18px; font-weight: 650; }
+/* one row of cities, one of trips to watch */
+.t3 .land h2 { font: 600 13.5px/1.3 var(--text); color: var(--ink-2); }
+.t3 .pops { margin-top: clamp(14px, 2.8cqh, 26px); } .t3 .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+.t3 .tag { min-height: 38px; padding: 7px 15px; border-radius: 20px; background: rgb(255 255 255 / .86); box-shadow: 0 0 0 1px rgb(11 27 77 / .12); font-size: 14.5px; font-weight: 500; line-height: 1.3; }
+.t3 .tag:hover { background: var(--ink); color: #fff; } .t3 .tag:focus-visible { border-radius: 20px; }
+.t3 .demo-l { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 5px; }
+.t3 .demo { display: flex; align-items: center; gap: 10px; min-height: 40px; max-width: 100%; padding: 4px 14px 4px 0; border-radius: 20px; font-size: 15px; } .t3[dir='rtl'] .demo { padding: 4px 0 4px 14px; }
+.t3 .demo-p { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--royal); color: #fff; } .t3 .demo:hover .demo-p { background: #0b34b8; }
+.t3 .demo-t { min-width: 0; display: flex; align-items: center; gap: 6px; } .t3 .demo-t > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .t3 .demo-t .ic { overflow: visible; color: var(--ink-2); } .t3 .demo-t small { flex: none; font-size: 14px; color: var(--ink-2); } .t3 .demo-t b { font-weight: 600; } .t3 .demo:hover b { text-decoration: underline; text-underline-offset: .2em; }
 
-/* the sign above the carriage door: progress as stations of a line */
-.t3 .strip-sign { margin-top: 20px; max-width: 640px; padding: 16px 22px 14px; border-radius: 8px; background: var(--paper); color: var(--ink); }
-.t3 .strip-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font: 750 25px/1.1 var(--display); }
-.t3 .strip-head .pct { font-weight: 800; font-variant-numeric: tabular-nums; }
-.t3 .strip-sign .track { position: relative; height: 8px; margin: 19px 10% 0; background: var(--rule); }
-.t3 .strip-sign .fill { position: absolute; inset: 0; background: var(--coral); transform: scaleX(0); transform-origin: 0 50%; transition: transform .35s linear; }
-.t3[dir='rtl'] .strip-sign .fill { transform-origin: 100% 50%; }
-.t3 .strip-sign ol { display: flex; margin-top: -15px; }
-.t3 .strip-sign li { position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; font-size: 13px; line-height: 1.2; text-align: center; color: var(--ink-2); }
-.t3 .strip-sign li::before { content: ''; width: 22px; height: 22px; margin-bottom: 7px; border-radius: 50%; border: 5px solid var(--rule); background: var(--paper); }
-.t3 .strip-sign li.done::before { border-color: var(--coral); background: var(--coral); } .t3 .strip-sign li.now::before { border-color: var(--coral); }
-.t3 .strip-sign li.now { color: var(--ink); font-weight: 700; }
-.t3 .trouble { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: start; font-size: 16px; }
-.t3 .trouble > .ic { color: var(--coral-d); } .t3 .trouble .land-row { grid-column: 2; }
+.t3 .land-steps { position: relative; z-index: 1; flex: none; padding: 0 calc(var(--pad) + var(--sr)) calc(var(--credit) + 18px + var(--sb)) calc(var(--pad) + var(--sl)); max-width: 1500px; } .t3 .land:not([data-state='search']) .land-steps { visibility: hidden; }
+
+/* a city is being built, or something went wrong: one white card */
+.t3 .build { margin-top: 22px; padding: 22px 24px 20px; border-radius: var(--r); background: #fff; box-shadow: var(--lift); }
+.t3 .build-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 16px; font-size: 16px; font-weight: 600; } .t3 .build-h .pct { font: 600 24px/1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.t3 .build .step { gap: 0; } .t3 .build .step > span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); } .t3 .build .step > i { height: 5px; background: var(--tint-2); } .t3 .build .step > i::before { transition: transform .35s linear; }
+.t3 .build p.fine { margin-top: 14px; padding: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+.t3 .trouble { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: start; font-size: 16px; line-height: 1.5; }
+.t3 .trouble > .ic { padding: 8px; width: 44px; height: 44px; border-radius: 50%; background: var(--amber-l); color: #8a5a00; } .t3 .trouble .land-row { grid-column: 1 / -1; }
 
 @media (max-width: 719px) {
-  .t3 .poster { inset: 6px 6px calc(var(--credit) + 6px + var(--sb)); --rh: clamp(120px, 33cqh, 300px); --vh: clamp(36px, 8cqh, 64px); }
-  .t3 .land-top { padding: calc(16px + var(--st)) 18px 0; } .t3 .land .mark { width: 34px; height: 34px; } .t3 .land .word { font-size: 27px; }
-  .t3 .land-top .pickbox { padding: 0 10px; } .t3 .land-top .pickbox select { max-width: 112px; }
-  .t3 .land-body { padding: clamp(10px, 3.4cqh, 34px) 18px 0; }
-  .t3 .land h1 { font-size: clamp(42px, 15.6vw, 76px); } .t3 .land h1.small { font-size: clamp(36px, 12vw, 58px); }
-  .t3 .land .lead { font-size: 15px; margin-top: 10px; }
-  .t3 .combo { margin-top: 14px; flex-wrap: wrap; } .t3 .field { flex: 1 0 100%; } .t3 .combo .btn { flex: 1; min-height: 46px; } .t3 .combo .opts { inset-block-start: 60px; } .t3 .field { height: 54px; padding: 0 14px; } .t3 .field input { font-size: 17px; }
-  .t3 .demos { margin-top: 12px; } .t3 .demo-l { overflow-x: auto; margin: 6px -18px 0; padding: 1px 18px 5px; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 18px; } .t3 .demo { flex: 0 0 min(276px, 78vw); scroll-snap-align: start; min-height: 58px; }
-  .t3 .tags { flex-wrap: nowrap; overflow-x: auto; margin: 12px -18px 0; padding: 3px 18px; scrollbar-width: none; } .t3 .tag { flex: none; min-height: 44px; }
-  .t3 .strip-sign { padding: 14px 12px; } .t3 .strip-sign li span { display: none; } .t3 .strip-sign li::before { margin-bottom: 0; } .t3 .strip-head { padding: 0 6px; }
-  .t3 .rib.near { transform: translateX(calc(var(--rh) * -2.95)); }
+  .t3 .land { --pad: 18px; } .t3 .still { background-image: url('/start-s.jpg'); background-position: 50% 0; background-size: 100% auto; }
+  .t3 .fade, .t3[dir='rtl'] .fade { background: linear-gradient(0deg, rgb(247 249 252 / .98) 0, rgb(247 249 252 / .96) 45%, rgb(247 249 252 / .82) 54%, rgb(247 249 252 / 0) 70%), linear-gradient(180deg, rgb(243 247 250 / .85) 0, rgb(243 247 250 / 0) 90px); }
+  .t3 .land-top { padding-top: calc(12px + var(--st)); } .t3 .mark { width: 30px; height: 30px; } .t3 .word { font-size: 19px; } .t3 .land-top .pickbox { padding: 0 12px; min-height: 40px; font-size: 14px; } .t3 .land-top .pickbox select { max-width: 104px; }
+  .t3 .land-body { width: auto; max-width: none; margin-block: auto 0; padding-block: 8px 16px; } .t3 .land h1 { font-size: clamp(31px, 9.4vw, 42px); } .t3 .land h1.small { font-size: clamp(26px, 7.6vw, 34px); } .t3:is(:lang(ja), :lang(zh), :lang(ar)) .land h1 { font-size: clamp(27px, 8vw, 36px); }
+  .t3 .land .lead { margin-top: 9px; font-size: 15.5px; line-height: 1.42; }
+  .t3 .combo { margin-top: 14px; gap: 8px; } .t3 .field { height: 52px; padding-inline-start: 16px; } .t3 .combo .btn { width: 52px; min-height: 52px; padding: 0; } .t3 .combo .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .t3 .pops { margin-top: 14px; } .t3 :is(.tags, .demo-l) { flex-flow: row nowrap; overflow-x: auto; margin-inline: calc(var(--pad) * -1); padding: 2px var(--pad); scrollbar-width: none; margin-top: 6px; } .t3 .tag { flex: none; min-height: 44px; border-radius: 22px; } .t3 .demo-l { gap: 8px; } .t3 .demo { flex: none; min-height: 44px; } .t3 .demo-t small { display: none; }
+  .t3 .land-steps { padding-bottom: calc(var(--credit) + 12px + var(--sb)); }
+  .t3 .build { margin-top: 14px; padding: 18px; }
+  /* the keyboard takes half of the screen: field and answers go to the top, on plain paper */
+  .t3 .land.typing .land-body { margin-block: 0 auto; } .t3 .land.typing :is(h1, .lead, .trips, .land-row) { display: none; } .t3 .land.typing .tags { flex-wrap: wrap; } .t3 .land.typing .land-steps { visibility: hidden; } .t3 .land.typing .fade { background: var(--paper); } .t3 .land.typing .combo .opts { max-height: 60cqh; }
 }
-/* one row of cities where the words would grow over the skyline */
-@media (min-width: 720px) and (max-height: 860px) { .t3 .land-body .tags { max-height: 38px; overflow: hidden; } }
-@media (max-width: 719px), (max-height: 520px) { .t3 .psky .clouds { display: none; } } /* they would drift behind the words */
-@media (max-width: 719px) { .t3:is(:lang(ja), :lang(zh), :lang(ar)) .land h1 { font-size: clamp(32px, 11.5vw, 64px); } }
-@media (max-width: 719px) and (max-height: 700px) { .t3 .land .land-body:has(.combo) .lead { display: none; } }
-@media (max-height: 520px) and (min-width: 720px) { .t3 .land-body:has(.combo) .lead, .t3 .land-body .tags { display: none; } .t3 .land-body { width: 72%; } .t3 .land-body:has(.combo) { padding-top: 6px; } .t3 .land h1 { font-size: 40px; } .t3 .demos, .t3 .combo { margin-top: 10px; } .t3 .demo { min-height: 52px; padding: 4px 8px 4px 12px; } .t3 .demo-i { display: none; } .t3 .combo .btn, .t3 .field { min-height: 48px; height: 48px; } .t3 .land-top { padding-top: 18px; } }
-@media (prefers-reduced-motion: reduce) { .t3 .poster.run .train { left: 7%; } }
+@media (max-width: 719px) and (max-height: 720px) { .t3 .land .land-body:has(.combo) .lead { display: none; } }
+@media (max-width: 719px) and (max-height: 600px) { .t3 .pops.trips { display: none; } }
+@media (min-width: 720px) and (max-height: 800px) { .t3 .land-body .tags { max-height: 40px; padding: 1px; overflow: hidden; } }
+@media (min-width: 720px) and (max-height: 560px) { .t3 .pops { display: none; } .t3 .land .lead { font-size: 15px; margin-top: 8px; } .t3 .land-top { padding-top: 14px; } }

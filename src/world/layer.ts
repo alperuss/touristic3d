@@ -18,6 +18,8 @@ export interface TileLayer {
   build(cell: CellData, lod: number): Promise<THREE.Object3D | null>;
   /** free geometry created by build (shared materials stay) */
   release(obj: THREE.Object3D): void;
+  /** comes up out of the ground when a cell is seen for the first time (the root object is moved, nothing else) */ readonly rises?: boolean;
+  /** from this lod on the picture of the first look stays when the complete data arrive: nobody would see a difference from there */ readonly stays?: number;
   update?(f: FrameInfo): void;
   /** the city is left: free workers, materials and models */
   dispose?(): void;

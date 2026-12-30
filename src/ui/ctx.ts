@@ -32,7 +32,7 @@ export interface Ctx {
 
 export const MODE_KEY: Record<Mode | 'walk', TextKey> = { walk: 'mWalk', bus: 'mBus', trolleybus: 'mTrolleybus', tram: 'mTram', metro: 'mMetro', rail: 'mRail', funicular: 'mFunicular', monorail: 'mMonorail', ferry: 'mFerry', taxi: 'mTaxi' };
 /** used when a line has no colour of its own in the data */
-const MODE_COLOR: Record<Mode, string> = { bus: '#1f4e9e', trolleybus: '#157673', tram: '#b23a26', metro: '#12315f', rail: '#4a5563', funicular: '#7a5138', monorail: '#5d4a86', ferry: '#157673', taxi: '#f2b91d' };
+const MODE_COLOR: Record<Mode, string> = { bus: '#1746cc', trolleybus: '#0c717b', tram: '#00218e', metro: '#0b1b4d', rail: '#46557a', funicular: '#7d5a26', monorail: '#5d4a86', ferry: '#0c717b', taxi: '#f0ae30' };
 
 type Named = { name: string; names?: Partial<Record<Lang, string>> };
 /** scripts a reader of that language can read; everybody else gets the English name when there is one */
@@ -75,7 +75,7 @@ export interface Paint { bg: string; fg: string; light: boolean /* needs a dark 
 export function paint(line: Pick<TransitLine, 'color' | 'textColor'> | null | undefined, mode: Mode = 'bus'): Paint {
   const bg = okHex(line?.color) ? line!.color : MODE_COLOR[mode], L = lum(bg);
   const contrast = (f: string) => { const b = lum(f); return (Math.max(L, b) + 0.05) / (Math.min(L, b) + 0.05); };
-  const own = line?.textColor, fg = okHex(own) && contrast(own) >= 3 ? own : contrast('#ffffff') >= 3 ? '#ffffff' : '#14202e';
+  const own = line?.textColor, fg = okHex(own) && contrast(own) >= 3 ? own : contrast('#ffffff') >= 3 ? '#ffffff' : '#0b1b4d';
   return { bg, fg, light: L > 0.62 };
 }
 export const lineOf = (c: Ctx, id: string | undefined) => (id ? c.act.transit().lines.find((l) => l.id === id) ?? null : null);
@@ -96,10 +96,8 @@ export const GROUPS: { key: TextKey; icon: IconName; cats: PlaceCat[] }[] = [
   { key: 'gTravel', icon: 'station', cats: ['station', 'airport', 'pier'] },
   { key: 'gOther', icon: 'other', cats: ['other'] },
 ];
-/** flat colour field behind the pictogram: one per group, all from the app palette */
-export const GROUP_COLOR: Record<string, string> = { gHistory: '#12315f', gWorship: '#157673', gMuseum: '#1f4e9e', gViews: '#a93322', gCity: '#7a5138', gNature: '#3b6b3f', gTravel: '#4a5563', gOther: '#4a5563' };
 export const groupOf = (cat: PlaceCat) => GROUPS.find((g) => g.cats.includes(cat)) ?? GROUPS[7];
-export const catTile = (cat: PlaceCat, size = 40) => h('span', { class: 'tile', style: `background:${GROUP_COLOR[groupOf(cat).key]};width:${size}px;height:${size}px` }, icon(cat, Math.round(size * 0.6)));
+export const catTile = (cat: PlaceCat, size = 40) => h('span', { class: 'tile', style: `width:${size}px;height:${size}px` }, icon(cat, Math.round(size * 0.56)));
 
 /** start of the trip in area metres, to show distances in the list */
 export function position(c: Ctx, e: Endpoint | null): { x: number; z: number } | null {

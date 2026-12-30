@@ -5,6 +5,8 @@ export type Attrs = Record<string, unknown> & {
 };
 
 const payload = new WeakMap<Element, unknown>();
+/** what the control under `e` would hand over, if its action is `a` */
+export function payloadAt<T>(e: EventTarget | null, a: string): T | undefined { const b = (e as Element | null)?.closest?.(`[data-a="${a}"]`); return b ? (payload.get(b) as T) : undefined; }
 
 function put(e: Element, kids: Kid[]) {
   for (const k of kids) {

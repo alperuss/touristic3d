@@ -5,17 +5,20 @@ export const en = {
   north: 'N', south: 'S', east: 'E', west: 'W',
 
   // --- landing
-  tagline: 'See the way before you go', demoTitle: 'Or watch a trip right now',
-  landTitle: 'Where are you going?',
-  landSub: 'Pick a city, pick a sight, and walk the whole way in 3D before you leave: the pavement, the stop, the ride, the last corner.',
+  tagline: 'See the way before you go', demoTitle: 'Or watch a trip',
+  landTitle: 'See the way before you go',
+  landSub: 'Pick a city and a sight, then play the whole trip in a 3D model: the walk, the stop, the ride, the last corner.',
   cityLabel: 'City or town', cityPh: 'Search any city or town', cityNone: 'No town called “{q}” was found.', cityErr: 'City search is not reachable right now.',
   packNote: 'This preview holds {n} cities. The full version works all over the world.',
-  useLocation: 'Use my location', locating: 'Finding you…', popular: 'Often visited', backTo: 'Back to {city}',
+  useLocation: 'Use my location', locating: 'Finding you…', popular: 'Popular cities', backTo: 'Back to {city}',
   settingUp: 'Setting up {city}', buildingHere: 'Setting up your surroundings',
   stData: 'Map data', stWorld: 'Streets and buildings', stTransit: 'Stops and lines', stFinish: 'Last touches', stReady: 'Ready',
   buildNote: 'The city is being built on your device from open map data. Large cities take a little longer.',
+  // --- steps of a trip, and a graphics card that stopped
+  sWalk: 'Walk', sToStop: 'To the stop', sWait: 'Wait', sBoard: 'Board', sRide: 'Ride', sChange: 'Change', sArrive: 'Arrive',
+  problemGpuTitle: 'The picture has stopped', problemGpu: 'Your graphics card took a break. That happens when it has a lot to do. Nothing is lost: start again in the light setting and it should run smoothly.', retryLight: 'Start again, light setting', problemWebglTitle: '3D does not start here',
   problemTitle: 'We could not get there', problemOffline: 'There seems to be no internet connection. The map data is loaded live, so it is needed here.',
-  problemWebgl: 'This browser cannot show 3D graphics (WebGL 2). Please try a current version of Chrome, Edge, Firefox or Safari.',
+  problemWebgl: 'This browser does not offer 3D graphics (WebGL 2). Please try a current Chrome, Edge, Firefox or Safari, or turn on hardware acceleration in the browser settings.',
   problemLoad: 'This part of the world could not be loaded. Please try again in a moment.', otherCity: 'Choose another city',
 
   // --- explore
@@ -64,16 +67,16 @@ export const en = {
   tipTaxiMeter: 'Check that the meter is running when you set off.', tipTaxiShow: 'Show this to the driver: {n}', tipWorship: 'A place of worship: cover shoulders and knees, keep your voice low.', tipMosque: 'Visiting a mosque: shoes off, shoulders and knees covered, a scarf for women.',
 
   // --- arrival
-  arrived: 'You have arrived', stamp: 'ARRIVED', recapTime: 'Travel time', recapWalk: 'On foot', recapClimb: 'Uphill', recapStops: 'Stops passed', wayBack: 'Way back', anotherPlace: 'Another sight', playAgain: 'Play again',
+  arrived: 'You have arrived', recapTime: 'Travel time', recapWalk: 'On foot', recapClimb: 'Uphill', recapStops: 'Stops passed', wayBack: 'Way back', anotherPlace: 'Another sight', playAgain: 'Play again',
 
   // --- settings
-  language: 'Language', quality: 'Picture quality', qAuto: 'Automatic', qLow: 'Low', qMedium: 'Medium', qHigh: 'High', qUltra: 'Ultra', qNote: 'Automatic follows the speed of your device.',
+  language: 'Language', quality: 'Picture quality', qAuto: 'Automatic', qLow: 'Light', qMedium: 'Medium', qHigh: 'High', qUltra: 'Ultra', qNote: 'Automatic follows the speed of your device.',
   labels: 'Names in the 3D view', labelsNote: 'Sights, stops and streets', sound: 'Sound', soundNote: 'Street, vehicles, announcements', keys: 'Keyboard',
   kPlay: 'Play or pause', kSeek: '10 seconds back or forward', kLeg: 'Previous or next part', kCamera: 'Change camera', kSound: 'Sound', kEsc: 'Close or go back', space: 'Space',
 
   // --- about
   abIntro: 'Touristic3D rehearses a trip in a 3D model of the real city, anywhere in the world. The model is made on your device, live, from open map data.',
-  abOwn: 'All shapes, vehicles, people, textures, icons and sounds were made for this app. No photos, no satellite pictures, no brand liveries and no logos are used.',
+  abOwn: 'All shapes, vehicles, people, icons and sounds were made for this app. No photos, no satellite pictures, no brand liveries and no logos are used.',
   abEst: 'Travel times, waiting times and intervals are estimates. They are not live. Check with the operator before an important trip.',
   abAff: 'Touristic3D is independent. It is not connected with any transport operator, city or sight; names and line numbers only help you to find your way.',
   abPrivacyT: 'Privacy', abPrivacy: 'Your location is asked for only when you tap “Use my location”; the exact position stays on your device.',

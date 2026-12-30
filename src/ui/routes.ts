@@ -30,7 +30,7 @@ export class Routes {
   }
   render() {
     const { c } = this, { i } = c;
-    fillEl(this.p.head, h('div', 'plate ways', h('button', { class: 'sq', a: 'routesBack', 'aria-label': i.t('back') }, icon('back', 24, 'flip')), h('div', 'ways-t', h('h1', null, i.t('waysTitle')), h('p', null, h('span', { dir: 'auto' }, endName(c, c.s.from)), icon('back', 14, 'fwd'), h('span', { dir: 'auto' }, endName(c, c.s.to))))));
+    fillEl(this.p.head, h('div', 'ways', h('button', { class: 'sq', a: 'routesBack', 'aria-label': i.t('back') }, icon('back', 24, 'flip')), h('div', 'ways-t', h('h1', null, i.t('waysTitle')), h('p', null, h('span', { dir: 'auto' }, endName(c, c.s.from)), icon('back', 14, 'fwd'), h('span', { dir: 'auto' }, endName(c, c.s.to))))));
     this.draw(); if (isPhone()) { this.p.setLow(24 + this.p.head.offsetHeight + this.p.foot.offsetHeight); }
   }
   private draw() {

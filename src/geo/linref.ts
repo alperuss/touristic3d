@@ -38,7 +38,7 @@ export async function placeSegments(src: TileSource, frame: Frame, key: number, 
   const next = async (f: Feat, x: number, z: number) => { const [bx, by] = keyTile(BLOCK_Z, frame.blockAt(x, z)), T = await tile(BLOCK_Z - 1, bx >> 1, by >> 1); return T?.seg.has(f.id) || !bridged(f) ? T : tile(BLOCK_Z, bx, by); };
   // ask for the first ones at the same time, a queue of round trips would take seconds
   await Promise.all(todo.flatMap(({ f, part }) => { const l = f.parts[part], n = l.length; const [a, b] = ends(l, R); return [a ? null : next(f, l[0], l[1]), b ? null : next(f, l[n - 2], l[n - 1])]; }));
-  for (const { f, part, conns } of todo) {
+  await Promise.all(todo.map(async ({ f, part, conns }) => { // side by side: a metro line alone can need four tiles in a row
     const own = f.parts[part], L = lineLength(own), at = new Map(here); let line = Array.from(own), lead = 0, [start, end] = ends(own, R), fwd = !end, back = !start;
     for (let n = 0; n < MAX_TILES && (fwd || back) && !enough(anchors(line, conns, at, 4, start, end), L); n++) {
       for (const dir of [1, -1]) {
@@ -48,7 +48,7 @@ export async function placeSegments(src: TileSource, frame: Frame, key: number, 
         if (!grown) { if (dir > 0) fwd = false; else back = false; }
       }
     }
-    const c = anchors(line, conns, at, 4, start, end), a = c[0], b = c[c.length - 1]; if (!a || b.at - a.at < 1e-6) continue; const per = (b.at - a.at) / (b.s - a.s), clamp = (v: number) => Math.min(1, Math.max(0, v)), r0 = clamp(a.at + (lead - a.s) * per), r1 = clamp(a.at + (lead + L - a.s) * per); if (r1 > r0 && Number.isFinite(per)) out.set(`${f.id}#${part}`, [r0, r1]);
-  }
+    const c = anchors(line, conns, at, 4, start, end), a = c[0], b = c[c.length - 1]; if (!a || b.at - a.at < 1e-6) return; const per = (b.at - a.at) / (b.s - a.s), clamp = (v: number) => Math.min(1, Math.max(0, v)), r0 = clamp(a.at + (lead - a.s) * per), r1 = clamp(a.at + (lead + L - a.s) * per); if (r1 > r0 && Number.isFinite(per)) out.set(`${f.id}#${part}`, [r0, r1]);
+  }));
   return out;
 }

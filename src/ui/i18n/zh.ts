@@ -3,18 +3,21 @@ export const zh: Dict = {
   close: '关闭', back: '返回', cancel: '取消', retry: '重试', settings: '设置', about: '关于与许可', skip: '跳到搜索',
   north: '北', south: '南', east: '东', west: '西',
 
-  tagline: '出发之前，先看看路', demoTitle: '或者马上看一段旅程',
+  tagline: '出发之前，先看看路', demoTitle: '或者看一段行程',
 
-  landTitle: '你要去哪里？',
-  landSub: '选一座城市，选一个景点，出发前先用 3D 走完全程：人行道、车站、车程，直到最后一个街角。',
+  landTitle: '出发之前，先看看路',
+  landSub: '选一座城市和一个景点，在 3D 模型里播放整段行程：步行、车站、乘车，直到最后一个街角。',
   cityLabel: '城市或城镇', cityPh: '搜索世界各地的城市', cityNone: '没有找到名为“{q}”的地方。', cityErr: '城市搜索暂时无法连接。',
   packNote: '此预览版包含 {n} 座城市。完整版适用于全世界。',
   useLocation: '使用我的位置', locating: '正在确定位置…', popular: '热门城市', backTo: '返回{city}',
   settingUp: '正在搭建{city}', buildingHere: '正在搭建你的周边',
   stData: '地图数据', stWorld: '街道和建筑', stTransit: '车站和线路', stFinish: '最后修饰', stReady: '就绪',
   buildNote: '城市由开放地图数据在你的设备上实时搭建。大城市需要稍长时间。',
+  // --- steps of a trip, and a graphics card that stopped
+  sWalk: '步行', sToStop: '走到车站', sWait: '候车', sBoard: '上车', sRide: '乘车', sChange: '换乘', sArrive: '到达',
+  problemGpuTitle: '画面停住了', problemGpu: '显卡暂时休息了一下，负担太重时会这样。什么都没有丢失：用轻量设置重新开始，应该就能流畅运行。', retryLight: '用轻量设置重新开始', problemWebglTitle: '这里无法启动 3D',
   problemTitle: '没能到达那里', problemOffline: '似乎没有网络连接。地图数据是实时加载的，因此需要联网。',
-  problemWebgl: '此浏览器无法显示 3D 图形（WebGL 2）。请使用最新版的 Chrome、Edge、Firefox 或 Safari。',
+  problemWebgl: '此浏览器不提供 3D 图形（WebGL 2）。请使用最新版的 Chrome、Edge、Firefox 或 Safari，或在浏览器设置中开启硬件加速。',
   problemLoad: '无法加载世界的这一部分，请稍后重试。', otherCity: '选择其他城市',
 
   changeCity: '更换城市', openCountry: '郊野', fromLabel: '你在哪里？', toLabel: '你想去哪里？',
@@ -56,14 +59,14 @@ export const zh: Dict = {
   tipFerry: '外侧甲板视野最好。风大，记得带外套。', tipFunicular: '车厢端头视野最开阔。', tipWindow: '看看窗外，这是风景最好的一段。', tipExitSigns: '跟随写有你要去的街道名的出口指示牌。',
   tipTaxiMeter: '出发时确认计价器已打开。', tipTaxiShow: '给司机看这个：{n}', tipWorship: '这里是宗教场所：请遮住肩膀和膝盖，保持安静。', tipMosque: '参观清真寺：脱鞋，遮住肩膀和膝盖，女士请戴头巾。',
 
-  arrived: '你到了', stamp: '抵达', recapTime: '全程用时', recapWalk: '步行', recapClimb: '上坡', recapStops: '经过站数', wayBack: '返程', anotherPlace: '其他地方', playAgain: '再看一次',
+  arrived: '你到了', recapTime: '全程用时', recapWalk: '步行', recapClimb: '上坡', recapStops: '经过站数', wayBack: '返程', anotherPlace: '其他地方', playAgain: '再看一次',
 
-  language: '语言', quality: '画质', qAuto: '自动', qLow: '低', qMedium: '中', qHigh: '高', qUltra: '极高', qNote: '自动模式会适应设备速度。',
+  language: '语言', quality: '画质', qAuto: '自动', qLow: '轻量', qMedium: '中', qHigh: '高', qUltra: '极高', qNote: '自动模式会适应设备速度。',
   labels: '3D 视图中的名称', labelsNote: '景点、车站和街道', sound: '声音', soundNote: '街道、车辆、报站', keys: '键盘',
   kPlay: '播放或暂停', kSeek: '后退或前进 10 秒', kLeg: '上一段或下一段', kCamera: '切换视角', kSound: '声音', kEsc: '关闭或返回', space: '空格',
 
   abIntro: 'Touristic3D 让你在真实城市的 3D 模型中预演行程，世界各地都可以。模型由开放地图数据在你的设备上实时生成。',
-  abOwn: '所有形状、车辆、人物、材质、图标和声音都是为本应用制作的。不使用照片、卫星图像、企业涂装或标志。',
+  abOwn: '所有形状、车辆、人物、图标和声音都是为本应用制作的。不使用照片、卫星图像、企业涂装或标志。',
   abEst: '行程时间、等待时间和班次间隔都是估计值，并非实时信息。重要出行前请向运营方确认。',
   abAff: 'Touristic3D 是独立应用，与任何交通运营方、城市或景点均无关联。名称和线路编号仅用于帮助你认路。',
   abPrivacyT: '隐私', abPrivacy: '只有当你点按“使用我的位置”时，才会询问你的位置；确切位置只留在你的设备上。',

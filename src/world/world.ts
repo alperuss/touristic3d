@@ -3,30 +3,30 @@ import * as THREE from 'three';
 import { CELLS, CELL_Z, GRID, type AreaDef, type BlockData, type CellData, type NetBlock, type Quality } from '../contracts';
 import { Terrain } from '../geo/dem';
 import { Frame, keyTile, tileKey } from '../geo/frame';
-import type { SourceDef } from '../geo/worker';
 import { device } from '../app/device';
 import { BLOCK_Z } from '../contracts';
-import { BlockPool } from './blocks';
+import { clamp } from '../core/math';
+import type { BlockPool } from './blocks';
 import type { FrameInfo, TileLayer } from './layer';
 import { Obstacles } from './obstacles';
 
 export interface Focus { x: number; z: number; r: number /* blocks touching this circle are needed */; w: number /* lower = more urgent */ }
 interface LayerState { lod: number; obj: THREE.Object3D | null; busy: boolean; want: number }
-interface CellState { data: CellData; group: THREE.Group; layers: LayerState[]; block: number; dist: number; box: THREE.Box3 }
-export interface BlockHooks { add?(b: BlockData): void; remove?(key: number): void; nets?(n: NetBlock): void }
+interface CellState { data: CellData; group: THREE.Group; layers: LayerState[]; block: number; dist: number; box: THREE.Box3; /** its houses have come up */ risen?: boolean }
+export interface BlockHooks { add?(b: BlockData): void; remove?(key: number): void; nets?(n: NetBlock): void; /** houses and land of a block that is still on its way; `add` or `remove` follows */ early?(b: BlockData): void }
 
-const RADIUS: Record<Quality, number> = { low: 700, medium: 1100, high: 1600, ultra: 2300 };
-const KEEP: Record<Quality, number> = { low: 9, medium: 14, high: 22, ultra: 34 };
+const RADIUS: Record<Quality, number> = { low: 650, medium: 950, high: 1300, ultra: 2000 };
+const KEEP: Record<Quality, number> = { low: 8, medium: 12, high: 18, ultra: 30 };
 const HOLD = 30000; // ms: planning a trip reads the houses round every station, also where nobody looks
 const LODK: Record<Quality, number> = { low: 0.55, medium: 0.8, high: 1, ultra: 1.35 };
 
 export class World {
-  readonly group = new THREE.Group(); readonly frame: Frame; readonly terrain: Terrain; readonly obstacles = new Obstacles(); readonly pool: BlockPool; quality: Quality;
+  readonly group = new THREE.Group(); readonly frame: Frame; readonly terrain: Terrain; readonly obstacles = new Obstacles(); quality: Quality;
   private blocks = new Map<number, { data: BlockData; used: number; held: number /* somebody asked for it: not dropped before this time */ }>(); private cells = new Map<number, CellState>(); private netKeys = new Set<number>(); private failed = new Map<number, { t: number; n: number }>(); // blocks that could not be loaded: asked for again after a growing pause
   private focus: Focus[] = []; private clock = 0; private stamp = 0; private inflight = 0; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private look = new THREE.Vector3();
 
-  constructor(readonly area: AreaDef, source: SourceDef, private layers: TileLayer[], private hooks: BlockHooks, quality: Quality) {
-    this.quality = quality; this.frame = new Frame(area); this.terrain = new Terrain(this.frame); this.pool = new BlockPool(area, source); this.group.name = 'world'; window.addEventListener('online', this.back);
+  constructor(readonly area: AreaDef, readonly pool: BlockPool /* started for this area */, private layers: TileLayer[], private hooks: BlockHooks, quality: Quality) {
+    this.quality = quality; this.frame = new Frame(area); this.terrain = new Terrain(this.frame); this.group.name = 'world'; window.addEventListener('online', this.back);
   }
   /** the line is back: no need to wait for the pauses */
   private back = () => { this.failed.clear(); };
@@ -34,10 +34,11 @@ export class World {
   private fail(k: number, e: unknown) { this.failedAt = performance.now(); console.warn('block', k, e instanceof Error ? e.message : e); this.failed.set(k, { t: performance.now(), n: (this.failed.get(k)?.n ?? 0) + 1 }); }
   private asked = new Set<number>();
   private resting(k: number) { const f = this.failed.get(k); return !!f && performance.now() - f.t < Math.min(180000, 12000 * 2 ** f.n); }
-  get radius() { return RADIUS[this.quality]; }
+  get radius() { return device.shaky ? (device.shaky > 1 ? 320 : 480) : RADIUS[this.quality]; }
   /** a block of a dense quarter takes some seventy megabytes with all its geometry */
-  private get keep() { const n = KEEP[this.quality]; return device.lean ? Math.min(n, 6) : n; }
+  private get keep() { const n = KEEP[this.quality]; return device.lean || device.shaky ? Math.min(n, 6) : n; }
   has(key: number) { return this.blocks.has(key); }
+  /** at least its houses are there */ shown(key: number) { return this.blocks.has(key) || this.half.has(key); }
   blocksAround(x: number, z: number, r: number) { const k = this.frame.tilesAround(BLOCK_Z, x, z, r); return this.only ? k.filter(this.only) : k; }
   /** set when the map ends somewhere (packed cities): no other blocks are asked for */
   only: ((key: number) => boolean) | null = null;
@@ -47,30 +48,37 @@ export class World {
     const keys = [...new Set(points.flatMap((p) => this.blocksAround(p.x, p.z, p.r)))].filter((k) => !this.netKeys.has(k)); let n = 0; progress?.(0, keys.length);
     await Promise.all(keys.map(async (k) => { try { this.addNets(await this.pool.nets(k, -5)); } catch (e) { this.failedAt = performance.now(); console.warn('nets', k, e); } progress?.(++n, keys.length); }));
   }
-  /** full blocks; used for the first view and before a journey starts */
-  async needBlocks(keys: number[], progress?: (done: number, all: number) => void): Promise<void> {
+  /** full blocks; used for the first view and before a journey starts. With `early` their houses and land stand there as soon as they can, and `early` is told */
+  async needBlocks(keys: number[], progress?: (done: number, all: number) => void, early?: (key: number) => void): Promise<void> {
     const list = [...new Set(keys)].filter((k) => { const b = this.blocks.get(k); if (b) b.held = performance.now() + HOLD; return !b; }); let n = 0; progress?.(0, list.length); for (const k of list) this.awaited.set(k, (this.awaited.get(k) ?? 0) + 1);
-    await Promise.all(list.map(async (k, i) => { try { this.addBlock(await this.pool.block(k, -2 + i * 0.01)); } catch (e) { this.fail(k, e); } const w = this.awaited.get(k)! - 1; if (w) this.awaited.set(k, w); else this.awaited.delete(k); progress?.(++n, list.length); }));
+    await Promise.all(list.map(async (k, i) => { try { this.addBlock(await this.pool.block(k, -2 + i * 0.01, early && ((b) => { this.addEarly(b); early(k); }))); } catch (e) { this.fail(k, e); } const w = this.awaited.get(k)! - 1; if (w) this.awaited.set(k, w); else this.awaited.delete(k); progress?.(++n, list.length); }));
   }
   private awaited = new Map<number, number>(); // somebody waits for these, wherever the camera looks
   private addNets(n: NetBlock) { if (this.netKeys.has(n.key)) return; this.netKeys.add(n.key); this.hooks.nets?.(n); }
 
+  private half = new Map<number, BlockData>(); // houses and land are there, streets on their way
+  /** blocks around the first view whose streets are still missing */
+  get rough() { return this.half.size; }
+  private addEarly(b: BlockData) { if (this.dead || this.blocks.has(b.key) || this.half.has(b.key)) return; this.half.set(b.key, b); this.settle(b); this.hooks.early?.(b); }
   private addBlock(b: BlockData) {
-    if (this.blocks.has(b.key)) return; this.blocks.set(b.key, { data: b, used: ++this.stamp, held: this.awaited.has(b.key) ? performance.now() + HOLD : 0 });
+    if (this.dead || this.blocks.has(b.key)) return; this.blocks.set(b.key, { data: b, used: ++this.stamp, held: this.awaited.has(b.key) ? performance.now() + HOLD : 0 }); this.half.delete(b.key); this.settle(b); this.addNets(b.nets); this.hooks.add?.(b);
+  }
+  /** heights, walls and cells of a block; cells that stand there already keep their picture until the better one is built */
+  private settle(b: BlockData) {
     const [bx, by] = keyTile(BLOCK_Z, b.key), n = CELLS * GRID + 1, h = new Float32Array(n * n), g = GRID + 1;
     for (const c of b.cells) {
-      const [cx, cy] = keyTile(CELL_Z, c.key), ox = (cx - bx * CELLS) * GRID, oz = (cy - by * CELLS) * GRID;
-      for (let j = 0; j < g; j++) for (let i = 0; i < g; i++) h[(oz + j) * n + ox + i] = c.height[j * g + i];
-      let lo = Infinity, hi = -Infinity; for (const y of c.height) { if (y < lo) lo = y; if (y > hi) hi = y; }
-      const group = new THREE.Group(); group.name = `cell ${c.key}`; group.visible = false; this.group.add(group);
-      this.cells.set(c.key, { data: c, group, block: b.key, dist: Infinity, layers: this.layers.map(() => ({ lod: -1, obj: null, busy: false, want: -1 })), box: new THREE.Box3(new THREE.Vector3(c.cx - c.w / 2 - 20, lo - 15, c.cz - c.d / 2 - 20), new THREE.Vector3(c.cx + c.w / 2 + 20, hi + 330, c.cz + c.d / 2 + 20)) });
+      const [cx, cy] = keyTile(CELL_Z, c.key), ox = (cx - bx * CELLS) * GRID, oz = (cy - by * CELLS) * GRID, H = c.height; let lo = Infinity, hi = -Infinity;
+      for (let j = 0; j < g; j++) for (let i = 0, a = (oz + j) * n + ox, q = j * g; i < g; i++) { const y = H[q + i]; h[a + i] = y; if (y < lo) lo = y; if (y > hi) hi = y; }
+      const box = new THREE.Box3(new THREE.Vector3(c.cx - c.w / 2 - 20, lo - 15, c.cz - c.d / 2 - 20), new THREE.Vector3(c.cx + c.w / 2 + 20, hi + 330, c.cz + c.d / 2 + 20)), old = this.cells.get(c.key);
+      if (old) { old.data = c; old.box = box; old.layers.forEach((l, i) => { if (!l.obj || !this.stays(i, l.lod)) l.lod = -1; }); }
+      else { const group = new THREE.Group(); group.name = `cell ${c.key}`; group.visible = false; this.group.add(group); this.cells.set(c.key, { data: c, group, block: b.key, dist: Infinity, layers: this.layers.map(() => ({ lod: -1, obj: null, busy: false, want: -1 })), box }); }
       this.obstacles.add(c);
     }
-    this.terrain.add(b.key, this.frame.rect(BLOCK_Z, bx, by), h); this.addNets(b.nets); this.hooks.add?.(b);
+    this.terrain.add(b.key, this.frame.rect(BLOCK_Z, bx, by), h);
   }
   private dropBlock(key: number) {
-    const b = this.blocks.get(key); if (!b) return; this.blocks.delete(key); this.hooks.remove?.(key);
-    for (const c of b.data.cells) { const s = this.cells.get(c.key); if (!s) continue; s.layers.forEach((l, i) => { if (l.obj) this.layers[i].release(l.obj); l.obj = null; l.want = -2; }); this.group.remove(s.group); this.cells.delete(c.key); this.obstacles.remove(c.key); }
+    const b = this.blocks.get(key)?.data ?? this.half.get(key); if (!b) return; this.blocks.delete(key); this.half.delete(key); this.terrain.remove(key); this.hooks.remove?.(key);
+    for (const c of b.cells) { const s = this.cells.get(c.key); if (!s) continue; s.layers.forEach((l, i) => { if (l.obj) this.layers[i].release(l.obj); l.obj = null; l.want = -2; }); this.group.remove(s.group); this.cells.delete(c.key); this.obstacles.remove(c.key); }
   }
 
   setFocus(list: Focus[]) { this.focus = list; }
@@ -88,11 +96,11 @@ export class World {
         const l = s.layers[i]; let want = L.lods.length;
         for (let q = 0; q < L.lods.length; q++) { const r = L.lods[q].radius * k * (l.lod === q ? 1.15 : 1); if (s.dist <= r) { want = q; break; } }
         if (want >= L.lods.length) { if (l.obj && !l.busy) { s.group.remove(l.obj); L.release(l.obj); l.obj = null; l.lod = -1; } l.want = -1; return; }
-        l.want = want; if (l.lod !== want && !l.busy) todo.push({ s, i, prio: s.dist + (s.group.visible ? 0 : 400) + (l.obj ? 250 : 0) + i * 3 });
+        l.want = want; if (l.lod !== want && !l.busy) todo.push({ s, i, prio: s.dist + (s.group.visible ? 0 : 400) + (l.obj && l.lod >= 0 ? 250 : 0) + i * 3 });
       });
     }
     todo.sort((a, b) => a.prio - b.prio); const room = (this.quality === 'low' ? 3 : 6) - this.inflight; for (const t of todo.slice(0, Math.max(0, room))) void this.make(t.s, t.i);
-    for (const L of this.layers) L.update?.(f);
+    this.rise(f.dt); for (const L of this.layers) L.update?.(f);
   }
   /** number of cell parts that are still missing near the camera; 0 = the picture is complete */
   get missing() { let n = 0; for (const s of this.cells.values()) if (s.dist < 700) for (const l of s.layers) if (l.want >= 0 && !l.obj && l.lod !== l.want) n++; return n; }
@@ -100,16 +108,24 @@ export class World {
   /** the same for the cells around a point */
   missingAt(x: number, z: number, r: number) { let n = 0; for (const s of this.cells.values()) { const c = s.data; if (Math.abs(x - c.cx) - c.w / 2 > r || Math.abs(z - c.cz) - c.d / 2 > r) continue; for (const l of s.layers) if (l.want >= 0 && !l.obj && l.lod !== l.want) n++; } return n; }
 
+  private stays(i: number, lod: number) { return lod >= (this.layers[i].stays ?? Infinity); }
   private async make(s: CellState, i: number) {
-    const L = this.layers[i], l = s.layers[i], lod = l.want; l.busy = true; this.inflight++;
-    let obj: THREE.Object3D | null = null; try { obj = await L.build(s.data, lod); } catch (e) { console.warn(L.name, s.data.key, e); }
+    const L = this.layers[i], l = s.layers[i], lod = l.want, data = s.data, first = !l.obj && !s.risen; l.busy = true; this.inflight++;
+    let obj: THREE.Object3D | null = null; try { obj = await L.build(data, lod); } catch (e) { console.warn(L.name, data.key, e); }
     this.inflight--; l.busy = false;
-    if (!this.cells.has(s.data.key) || l.want === -2) { if (obj) L.release(obj); return; }
-    if (l.obj) { s.group.remove(l.obj); L.release(l.obj); } l.obj = obj; l.lod = lod; if (obj) s.group.add(obj);
+    if (this.cells.get(data.key) !== s || l.want === -2) { if (obj) L.release(obj); return; }
+    const up = l.obj && this.rising.find((r) => r.obj === l.obj); if (l.obj) { s.group.remove(l.obj); L.release(l.obj); } l.obj = obj; l.lod = data === s.data || (obj && this.stays(i, lod)) ? lod : -1 /* the better data came meanwhile */; if (!obj) return; s.group.add(obj);
+    if (up) { up.obj = obj; up.y = obj.position.y; this.lift(up); } else if ((L.rises ?? L.name === 'buildings') && first && s.dist > 60) { let h = 0; const b = data.buildings; for (let k = 0; k < b.n; k++) if (b.height[k] > h) h = b.height[k]; if (h) { s.risen = true; this.rising.push({ obj, y: obj.position.y, h: h + 2, t: -clamp(s.dist / 1600, 0, 0.35) }); this.lift(this.rising[this.rising.length - 1]); } }
   }
+  /** Houses that have just been built come up out of the ground, the near ones first: a city that is being set up instead of one that pops in. */
+  private rising: { obj: THREE.Object3D; /** where it stands in the end */ y: number; h: number; t: number }[] = [];
+  private rise(dt: number) { if (this.rising.length) this.rising = this.rising.filter((r) => { r.t += Math.min(dt, 0.05) / 0.55; this.lift(r); return r.t < 1; }); }
+  private lift(r: { obj: THREE.Object3D; y: number; h: number; t: number }) { const k = 1 - clamp(r.t, 0, 1); r.obj.position.y = r.y - r.h * k * k * k; r.obj.updateMatrix(); r.obj.matrixWorldNeedsUpdate = true; }
 
-  /** the graphics card lost everything: parts whose arrays were freed after the upload are built again */
-  renew() { for (const s of this.cells.values()) s.layers.forEach((l, i) => { if (l.obj) { s.group.remove(l.obj); this.layers[i].release(l.obj); l.obj = null; } l.lod = -1; }); for (const b of this.blocks.values()) { this.hooks.remove?.(b.data.key); this.hooks.add?.(b.data); } }
+  /** the graphics card lost everything: whatever was drawn is given back at once, because its arrays were thrown away after the upload */
+  empty() { this.rising = []; for (const s of this.cells.values()) s.layers.forEach((l, i) => { if (l.obj) { s.group.remove(l.obj); this.layers[i].release(l.obj); l.obj = null; } l.lod = -1; }); for (const k of [...this.blocks.keys(), ...this.half.keys()]) this.hooks.remove?.(k); }
+  /** the card is back: the parts beside the cells (bridges, water, landmarks) are made again; the cells follow with the next `update`, the near ones first */
+  renew() { this.empty(); for (const b of this.blocks.values()) this.hooks.add?.(b.data); for (const b of this.half.values()) this.hooks.early?.(b); }
 
   private plan(f: FrameInfo) {
     const want = new Map<number, number>();
@@ -126,6 +142,7 @@ export class World {
   }
   cellData(x: number, z: number): CellData | undefined { return this.cells.get(this.frame.cellAt(x, z))?.data; }
   allCells(): Iterable<CellData> { return [...this.cells.values()].map((s) => s.data); }
-  dispose() { window.removeEventListener('online', this.back); this.pool.dispose(); for (const k of [...this.blocks.keys()]) this.dropBlock(k); for (const L of this.layers) L.dispose?.(); this.group.removeFromParent(); }
+  private dead = false;
+  dispose() { this.dead = true; window.removeEventListener('online', this.back); this.pool.stop(); this.rising = []; for (const k of [...this.blocks.keys(), ...this.half.keys()]) this.dropBlock(k); for (const L of this.layers) L.dispose?.(); this.group.removeFromParent(); }
 }
 export { tileKey };

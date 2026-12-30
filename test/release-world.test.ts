@@ -19,7 +19,7 @@ function png(h: (i: number, j: number) => number): ArrayBuffer {
   const part = (t: string, d: Buffer) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4, 'latin1'); d.copy(b, 8); return b; }, head = Buffer.alloc(13); head.writeUInt32BE(256, 0); head.writeUInt32BE(256, 4); head[8] = 8; head[9] = 2;
   const b = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(raw)), part('IEND', Buffer.alloc(0))]); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer;
 }
-const source = (h: number | ((x: number, y: number) => ArrayBuffer | null)): TileSource => { const flat = typeof h === 'number' ? png(() => h) : null; return { vector: async () => null, dem: async (_z: number, x: number, y: number) => flat?.slice(0) ?? (h as (x: number, y: number) => ArrayBuffer | null)(x, y) } as unknown as TileSource; };
+const source = (h: number | ((x: number, y: number) => ArrayBuffer | null)): TileSource => { const flat = typeof h === 'number' ? png(() => h) : null; return { vector: async () => null, dem: async (z: number, x: number, y: number) => flat?.slice(0) ?? (z === 14 ? (h as (x: number, y: number) => ArrayBuffer | null)(x, y) : null /* a map that only has the level of the blocks */) } as unknown as TileSource; };
 const at = (lon: number, lat: number, cc: string) => { const area = makeArea(lon, lat, 0, cc), frame = new Frame(area), key = frame.blockAt(0, 0), [x, y] = keyTile(14, key), r = frame.rect(14, x, y); return { area, frame, key, r }; };
 const plate = (r: { x0: number; x1: number; z0: number; z1: number }, x1 = r.x1 + 3000) => [[r.x0 - 3000, r.z0 - 3000, x1, r.z0 - 3000, x1, r.z1 + 3000, r.x0 - 3000, r.z1 + 3000]];
 
@@ -34,6 +34,10 @@ describe('land below the oceans', () => {
   it('counts heights at the Caspian from its own surface, and nowhere else', async () => {
     const t = async (lon: number, lat: number) => { const { key } = at(lon, lat, ''), [x, y] = keyTile(14, key); return (await demTile(source(-26), 14, x, y))![30000]; };
     expect(await t(49.84, 40.37)).toBeCloseTo(2, 3); expect(await t(48.03, 46.35)).toBeCloseTo(2, 3); for (const q of [[35.5, 31.5], [41.6, 41.6], [4.48, 51.92], [50.6, 26.2]] as const) expect(await t(q[0], q[1])).toBe(-26);
+  });
+  it('reads the same heights from a level less, without a step between the tiles', async () => {
+    const p = at(6.86, 45.92, 'FR'), level = (z: number): TileSource => ({ vector: async () => null, dem: async (q: number, x: number, y: number) => (q === z ? png((i, j) => ((x * 256 + i + 0.5) * 2 ** (14 - z)) % 4096 / 4 + ((y * 256 + j + 0.5) * 2 ** (14 - z)) % 4096 / 8) : null) }) as unknown as TileSource;
+    const [a, b] = await Promise.all([13, 14].map((z) => buildDem(level(z), p.frame, p.key, [], []))); let far = 0; for (let i = 0; i < a.land.length; i++) far = Math.max(far, Math.abs(a.land[i] - b.land[i])); expect(far).toBeLessThan(0.6);
   });
   it('does not carry a cliff out over the sea', async () => {
     const p = at(114.17, 22.29, 'HK'), m = (p.r.x0 + p.r.x1) / 2, [bx] = keyTile(14, p.key), s = source((x) => png((i) => (x < bx || (x === bx && i < 128) ? 0 : 60))), d = await buildDem(s, p.frame, p.key, [plate(p.r, m)], []), n = d.n, row = (n >> 1) * n;

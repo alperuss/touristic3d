@@ -7,12 +7,13 @@ import { coarse, pieces, weld } from '../src/world/coarse';
 function play(p: Pacer, s: number, ms: (p: Pacer) => number, from = 0) { const log: string[] = []; let t = from; while (t < from + s) { const d = ms(p) / 1000; t += d; const c = p.step(d, t); if (c) log.push(`${p.level} ${p.scale.toFixed(2)}`); } return { log, t }; }
 
 describe('picture quality by itself', () => {
-  it('starts low on a phone, in the middle on a laptop, high on a big desktop', () => {
-    expect(guess(judge(true, 390, 6))).toBe('low'); expect(guess(judge(true, 412, 8, 8))).toBe('low'); expect(guess(judge(true, 1024, 8, 8))).toBe('medium'); expect(guess(judge(false, 900, 8, 8))).toBe('medium'); expect(guess(judge(false, 1440, 16, 8))).toBe('high'); expect(guess(judge(false, 768, 2, 2))).toBe('low');
-    expect(ceiling(judge(true, 390, 6))).toBe('medium'); expect(ceiling(judge(false, 900, 8, 8))).toBe('high');
+  it('starts low on a phone, in the middle everywhere else', () => {
+    expect(guess(judge(true, 390, 6))).toBe('low'); expect(guess(judge(true, 412, 8, 8))).toBe('low'); expect(guess(judge(true, 1024, 8, 8))).toBe('medium'); expect(guess(judge(false, 900, 8, 8))).toBe('medium'); expect(guess(judge(false, 1440, 16, 8))).toBe('medium'); expect(guess(judge(false, 768, 2, 2))).toBe('low');
+    expect(ceiling(judge(true, 390, 6))).toBe('low'); expect(ceiling(judge(false, 900, 4, 8))).toBe('medium'); expect(ceiling(judge(false, 900, 8, 8))).toBe('high');
   });
+  it('a card that gave up once gets the lightest level and stays there', () => { const d = { ...judge(false, 1440, 16, 32), shaky: 1 }; expect(guess(d)).toBe('low'); expect(ceiling(d)).toBe('low'); expect(pixelRatio('high', 2, 1440, 800, 1)).toBe(1); expect(pixelRatio('high', 2, 1440, 800, 2)).toBeLessThan(1); });
   it('gives a phone sharp letters but never more pixels than it can fill', () => {
-    expect(pixelRatio('low', 3, 390, 844)).toBe(1.5); expect(pixelRatio('medium', 3, 390, 844)).toBe(1.75); expect(pixelRatio('low', 1, 1920, 950)).toBe(1); expect(pixelRatio('low', 2, 1440, 800)).toBeLessThan(1.1); expect(pixelRatio('high', 2, 1440, 800)).toBe(2);
+    expect(pixelRatio('low', 3, 390, 844)).toBe(1.5); expect(pixelRatio('medium', 3, 390, 844)).toBe(1.5); expect(pixelRatio('low', 1, 1920, 950)).toBe(1); expect(pixelRatio('low', 2, 1440, 800)).toBeLessThan(1.1); expect(pixelRatio('medium', 2, 1440, 800)).toBeLessThanOrEqual(1.5); expect(pixelRatio('high', 2, 1440, 800)).toBeGreaterThan(1.9);
   });
   it('climbs step by step on a quick device and stops at the ceiling', () => { const p = new Pacer('low', 'high'), { log } = play(p, 120, () => 16.7); expect(log).toEqual(['medium 1.00', 'high 1.00']); });
   it('a phone stops at medium', () => { const p = new Pacer('low', 'medium'); play(p, 300, () => 16.7); expect(p.level).toBe('medium'); });

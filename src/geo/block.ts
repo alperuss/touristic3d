@@ -45,4 +45,10 @@ export function buildBlockFrom(ctx: BlockContext, laps?: Record<string, number>)
   }));
   lap('cells'); return { key: ctx.key, cells, nets, bridges: g.bridges, rails: g.rails, shrines: b.shrines };
 }
+/** What can be shown before the streets are there: land, water, parks and houses. The complete block replaces it cell by cell. */
+export function buildEarly(ctx: BlockContext): BlockData {
+  const g = guard('ground', () => buildGround(ctx).cells, () => new Map<number, GroundCell>()), b = guard('buildings', () => buildBuildings(ctx, styleOf(ctx.area)), () => ({ cells: new Map<number, CellData['buildings']>(), shrines: [] as ShrineDef[], stats: null as never }));
+  return { key: ctx.key, nets: { key: ctx.key, walk: emptyPart(), drive: { ...emptyPart(), oneway: u8(), half: new Float32Array(), lanes: u8(), speed: u8(), bus: u8() }, rail: { ...emptyPart(), under: u8() } }, bridges: [], rails: [], shrines: b.shrines,
+    cells: cellRects(ctx).map(({ key, r, cx, cz }, i): CellData => ({ early: true, key, cx, cz, w: r.x1 - r.x0, d: r.z1 - r.z0, height: cellHeights(ctx.dem, i % 4, i >> 2), buildings: b.cells.get(key) ?? emptyBuildings(), ...(g.get(key) ?? emptyGround()), trees: new Float32Array(), props: new Float32Array() })) };
+}
 export async function buildBlock(src: TileSource, area: AreaDef, key: number): Promise<BlockData> { return buildBlockFrom(await loadContext(src, area, key)); }

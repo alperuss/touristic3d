@@ -5,8 +5,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#fbf8f1",
-  "theme_color": "#1f4e9e",
+  "background_color": "#f3f7fa",
+  "theme_color": "#f3f7fa",
   "categories": ["travel", "navigation"],
   "icons": [
     { "src": "icon.svg", "type": "image/svg+xml", "sizes": "any" },

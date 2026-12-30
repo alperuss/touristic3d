@@ -34,13 +34,14 @@ export function gradeTerrain(ctx: BlockContext): void {
   for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { // the correction fades out towards the border and never drowns a quay
     const i = z * n + x, k = Math.min(1, Math.min(x, z, n - 1 - x, n - 1 - z) / 3) * (dem.pin[i] ? 0 : 1); way[i] = cap[i] > 0 ? 1 : 0; hi[i] = cap[i] > 0 ? Math.min(16, cap[i] + 1.1 * dem.doubt[i]) * k : 0; lo[i] = Math.max(-hi[i], Math.min(0, dem.water[i] + 0.6 - H[i]));
   }
+  const moved = new Int16Array(N); // round in which a node last moved: a way whose nodes have come to rest need not be looked at again
   for (let round = 0; round < 140; round++) {
     let worst = 0; const back = round & 1;
     for (let c = 0; c < m; c++) {
-      const o = (back ? m - 1 - c : c) * 6; let s = 0, q = 0; for (let k = o; k < o + 6; k++) { const i = I[k]; s += W[k] * (H[i] + D[i]); }
+      const o = (back ? m - 1 - c : c) * 6; if (round > 1 && moved[I[o]] < round - 1 && moved[I[o + 1]] < round - 1 && moved[I[o + 2]] < round - 1 && moved[I[o + 3]] < round - 1 && moved[I[o + 4]] < round - 1 && moved[I[o + 5]] < round - 1) continue; let s = 0, q = 0; for (let k = o; k < o + 6; k++) { const i = I[k]; s += W[k] * (H[i] + D[i]); }
       const over = s > 0 ? s - lim[o / 6] : s + lim[o / 6]; if (s > 0 ? over <= 0.01 : over >= -0.01) continue;
       for (let k = o; k < o + 6; k++) { const i = I[k]; if (hi[i] > 0) q += W[k] * W[k]; } if (q < 1e-4) continue; const f = (over / Math.max(q, 0.25)) * 0.7;
-      for (let k = o; k < o + 6; k++) { const i = I[k]; if (!(hi[i] > 0)) continue; const d = Math.min(hi[i], Math.max(lo[i], D[i] - f * W[k])); worst = Math.max(worst, Math.abs(d - D[i])); D[i] = d; }
+      for (let k = o; k < o + 6; k++) { const i = I[k]; if (!(hi[i] > 0)) continue; const d = Math.min(hi[i], Math.max(lo[i], D[i] - f * W[k])); if (d === D[i]) continue; worst = Math.max(worst, Math.abs(d - D[i])); D[i] = d; moved[i] = round; }
     }
     if (worst < 0.02) break;
   }

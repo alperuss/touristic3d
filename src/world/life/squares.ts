@@ -9,10 +9,12 @@ const G = 2, key = (x: number, z: number) => (Math.floor(x / G) + 50000) * 10000
 export class Squares {
   private paved = new Set<number>(); private blocks = new Map<number, { keys: number[]; open: Float32Array }>(); private list: Folk[] = []; private r = rng(97); private here = 0; private seen = { x: 1e9, z: 0, n: -1 };
   constructor(private world: SquareGround) {}
-  addBlock(id: number, cells: readonly CellData[]) {
-    if (this.blocks.has(id)) return; const keys: number[] = [], pts: number[] = [], open: number[] = [];
+  addBlock(id: number, cells: readonly CellData[]) { for (const _ of this.fill(id, cells)) void _; }
+  /** the same cell by cell: large squares are thousands of lattice points */
+  *fill(id: number, cells: readonly CellData[]): Generator<void> {
+    if (this.blocks.has(id)) return; const keys: number[] = [], pts: number[] = [], open: number[] = [], mine = { keys, open: new Float32Array(0) }; this.blocks.set(id, mine);
     for (const c of cells) {
-      const g = c.ground, v = g.v; if (!g.index.length) continue;
+      if (c !== cells[0]) { yield; if (this.blocks.get(id) !== mine) return; } const g = c.ground, v = g.v; if (!g.index.length) continue;
       for (let i = g.range[Mat.Plaza]; i + 2 < g.range[Mat.Plaza + 1]; i += 3) { // lattice points inside each paved triangle
         const [a, b, d] = [g.index[i] * 2, g.index[i + 1] * 2, g.index[i + 2] * 2], ax = v[a] + c.cx, az = v[a + 1] + c.cz, bx = v[b] + c.cx, bz = v[b + 1] + c.cz, dx = v[d] + c.cx, dz = v[d + 1] + c.cz, D = (bx - ax) * (dz - az) - (dx - ax) * (bz - az); if (Math.abs(D) < 0.05) continue;
         for (let x = Math.ceil(Math.min(ax, bx, dx) / G - 0.5) * G + G / 2; x <= Math.max(ax, bx, dx); x += G) for (let z = Math.ceil(Math.min(az, bz, dz) / G - 0.5) * G + G / 2; z <= Math.max(az, bz, dz); z += G) { const u = ((x - ax) * (dz - az) - (dx - ax) * (z - az)) / D, w = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / D; if (u < 0 || w < 0 || u + w > 1) continue; const k = key(x, z); if (!this.paved.has(k)) { this.paved.add(k); keys.push(k); pts.push(x, z); } }
@@ -20,7 +22,7 @@ export class Squares {
     }
     // only the wide parts: a walking street has its own people
     for (let i = 0; i < pts.length; i += 2) { const x = pts[i], z = pts[i + 1]; if (this.on(x - 7, z) && this.on(x + 7, z) && this.on(x, z - 7) && this.on(x, z + 7)) open.push(x, z); }
-    this.blocks.set(id, { keys, open: new Float32Array(open) }); this.seen.n = -1;
+    mine.open = new Float32Array(open); this.seen.n = -1;
   }
   removeBlock(id: number) { const b = this.blocks.get(id); if (!b) return; for (const k of b.keys) this.paved.delete(k); this.blocks.delete(id); this.seen.n = -1; }
   private on(x: number, z: number) { return this.paved.has(key(x, z)); }

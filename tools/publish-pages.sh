@@ -20,7 +20,7 @@ cat > "$S/404.html" <<EOF
 <body><p>This page does not exist. <a href="$URL">Touristic3D</a></p></body></html>
 EOF
 # what must never be missing in public: the licences of the data, the software and the fonts
-for f in world/LICENSE.txt world/licences/ODbL-1.0.txt licences.txt fonts/OFL-overpass.txt fonts/OFL-alumni-sans.txt; do test -s "$S/$f" || { echo "missing: $f"; exit 1; }; done
+for f in world/LICENSE.txt world/licences/ODbL-1.0.txt licences.txt fonts/OFL-sora.txt fonts/OFL-inter.txt; do test -s "$S/$f" || { echo "missing: $f"; exit 1; }; done
 echo "$(find "$S" -type f | wc -l) files, $(du -sh "$S" | cut -f1), from $(git rev-parse --short HEAD)"
 [ "${1:-}" = --dry ] && exit 0
 export GIT_INDEX_FILE=$OUT/index

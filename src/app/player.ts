@@ -1,15 +1,15 @@
 /** Plays a Timeline: moves the traveller, the vehicle and the station halls, and describes the moment for camera, sound and UI. */
 import * as THREE from 'three';
 import { MODE_VEHICLE, mirrored, type JourneyFrame, type Mode, type RouteOption, type StopPose, type TransitData, type TransitStop, type Vec3, type VehicleKind } from '../contracts';
-import type { VehicleOptions } from '../actors/vehicles/base';
+import type { VehicleOptions } from '../model/vehicles/base';
 import type { Polyline3 } from '../core/math';
 import { clamp, damp, lerp } from '../core/math';
 import type { StyleProfile } from '../core/style';
 import type { RigSubject } from '../camera/rig';
 import { Timeline, type JourneyEvent, type StreetStairs } from '../journey/timeline';
 import { VEHICLES } from '../contracts';
-import { Passages } from '../world/props/passage';
-import { clearings, clearWays } from '../world/props/pool';
+import { Passages } from '../model/street/passage';
+import { clearings, clearWays } from '../model/street/ground';
 import { makeStation, makeTunnel, makeTraveller, makeVehicle, stationAnchors, type StationModel, type TravellerModel, type VehicleModel } from './actors';
 
 export interface PlayerDeps { scene: THREE.Scene; transit: TransitData; style: StyleProfile; driveLeft: boolean; ground(x: number, z: number): number; target?: Vec3; sight?: { tall?: number; size?: number } /* metres of what stands at target */; /** the station entrance at x, z */ stairs?(stop: StopPose, x: number, z: number): StreetStairs | null; onEvent(e: JourneyEvent): void; onEnd(): void }
@@ -91,9 +91,9 @@ export class JourneyPlayer {
   private halls(f: JourneyFrame) {
     const T = this.timeline, a = f.avatar, near = f.underground || f.phase === 'descend' || f.phase === 'wait' || f.phase === 'ride' || f.phase === 'dwell'; if (!T.stations.length) return;
     T.stations.forEach((q, i) => {
-      const d = Math.hypot(q.x - a.x, q.z - a.z), want = near && (f.station === i || (f.leg === q.leg && d < 420)); let s = this.stations.get(i);
+      const d = Math.hypot(q.x - a.x, q.z - a.z), use = near && (f.station === i || (f.leg === q.leg && d < 420)), want = use || d < 170 /* built while the traveller still walks there: below ground nothing else is on the picture */; let s = this.stations.get(i);
       if (want && !s) { const line = this.d.transit.lines.find((l) => l.id === q.line)!, l = T.legs[q.leg], pat = line.patterns.find((p) => p.id === l.pattern)!, k = `s${i}`; if (this.pending.has(k)) return; this.pending.add(k); void makeStation({ name: this.d.transit.stops[q.stop].name, lineRef: line.ref, color: line.color, textColor: line.textColor, stops: pat.stops.map((x) => this.d.transit.stops[x].name), length: VEHICLES[MODE_VEHICLE[line.mode]].length + 14, style: this.d.style }).then((m) => { this.pending.delete(k); if (this.dead) return m.dispose?.(); m.group.position.set(q.x, q.y, q.z); m.group.rotation.y = -q.heading; this.stations.set(i, m); this.group.add(m.group); }); }
-      else if (s) { s.group.visible = want && f.underground; if (d > 1500) { this.group.remove(s.group); s.dispose?.(); this.stations.delete(i); s = undefined; } }
+      else if (s) { s.group.visible = use && f.underground; if (d > 1500) { this.group.remove(s.group); s.dispose?.(); this.stations.delete(i); s = undefined; } }
     });
     const vf = f.vehicle; if (!vf || !f.underground) { for (const t of this.tunnels.values()) t.visible = false; return; }
     const leg = T.legs.findIndex((l, i) => l.kind === 'ride' && this.rideIndex(i) === vf.path), pat = this.line(leg)?.patterns.find((p) => p.id === T.legs[leg].pattern); if (!pat) return; const path = T.paths[vf.path], half = (VEHICLES[vf.kind].length + 14) / 2, stops = T.stations.filter((q) => q.path === vf.path).map((q) => q.s), S = 240, i0 = Math.floor((vf.s - 200) / S), i1 = Math.floor((vf.s + 420) / S), on = new Set<string>();

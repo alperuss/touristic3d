@@ -3,18 +3,21 @@ export const tr: Dict = {
   close: 'Kapat', back: 'Geri', cancel: 'Vazgeç', retry: 'Yeniden dene', settings: 'Ayarlar', about: 'Hakkında ve lisanslar', skip: 'Aramaya geç',
   north: 'K', south: 'G', east: 'D', west: 'B',
 
-  tagline: 'Yola çıkmadan önce yolu gör', demoTitle: 'Ya da hemen bir yolculuk izle',
+  tagline: 'Yola çıkmadan önce yolu gör', demoTitle: 'Ya da örnek bir yolculuk izle',
 
-  landTitle: 'Nereye gidiyorsun?',
-  landSub: 'Bir şehir seç, bir yer seç; yola çıkmadan bütün yolu 3D olarak yürü: kaldırım, durak, yolculuk, son köşe.',
+  landTitle: 'Gitmeden önce yolu gör',
+  landSub: 'Bir şehir ve bir yer seç, sonra yolculuğun tamamını 3D modelde oynat: yürüyüş, durak, araç ve son köşe.',
   cityLabel: 'Şehir veya kasaba', cityPh: 'Şehir veya kasaba ara', cityNone: '“{q}” adında bir yer bulunamadı.', cityErr: 'Şehir araması şu anda yanıt vermiyor.',
   packNote: 'Bu önizlemede {n} şehir var. Tam sürüm dünyanın her yerinde çalışır.',
-  useLocation: 'Konumumu kullan', locating: 'Konumun bulunuyor…', popular: 'Sık gidilenler', backTo: '{city} haritasına dön',
+  useLocation: 'Konumumu kullan', locating: 'Konumun bulunuyor…', popular: 'Sevilen şehirler', backTo: '{city} haritasına dön',
   settingUp: '{city} hazırlanıyor', buildingHere: 'Çevren hazırlanıyor',
   stData: 'Harita verisi', stWorld: 'Sokaklar ve binalar', stTransit: 'Duraklar ve hatlar', stFinish: 'Son dokunuşlar', stReady: 'Hazır',
   buildNote: 'Şehir, açık harita verisinden doğrudan senin cihazında kuruluyor. Büyük şehirler biraz daha uzun sürer.',
+  // --- steps of a trip, and a graphics card that stopped
+  sWalk: 'Yürüyüş', sToStop: 'Durağa yürüyüş', sWait: 'Bekleme', sBoard: 'Biniş', sRide: 'Yolculuk', sChange: 'Aktarma', sArrive: 'Varış',
+  problemGpuTitle: 'Görüntü durdu', problemGpu: 'Ekran kartın kısa bir mola verdi. Çok yüklenince böyle olabiliyor. Kaybolan bir şey yok: hafif ayarda yeniden başlat, büyük ihtimalle sorunsuz çalışır.', retryLight: 'Hafif ayarda yeniden başlat', problemWebglTitle: '3D burada açılmıyor',
   problemTitle: 'Oraya ulaşamadık', problemOffline: 'İnternet bağlantısı yok gibi görünüyor. Harita verisi canlı yüklendiği için bağlantı gerekiyor.',
-  problemWebgl: 'Bu tarayıcı 3D grafik (WebGL 2) gösteremiyor. Chrome, Edge, Firefox veya Safari’nin güncel bir sürümünü dene.',
+  problemWebgl: 'Bu tarayıcı 3D grafik (WebGL 2) sunmuyor. Güncel bir Chrome, Edge, Firefox veya Safari dene ya da tarayıcı ayarlarından donanım hızlandırmayı aç.',
   problemLoad: 'Dünyanın bu bölümü yüklenemedi. Birazdan yeniden dene.', otherCity: 'Başka şehir seç',
 
   changeCity: 'Şehri değiştir', openCountry: 'Kırsal alan', fromLabel: 'Neredesin?', toLabel: 'Nereye gitmek istersin?',
@@ -56,14 +59,14 @@ export const tr: Dict = {
   tipFerry: 'En güzel manzara açık güvertede. Rüzgâra karşı bir hırka al.', tipFunicular: 'En geniş manzara vagonun ucunda.', tipWindow: 'Pencereden dışarı bak, yolun en güzel yeri burası.', tipExitSigns: 'Gideceğin sokağın adını taşıyan çıkış tabelasını izle.',
   tipTaxiMeter: 'Yola çıkarken taksimetrenin açık olduğuna bak.', tipTaxiShow: 'Şoföre bunu göster: {n}', tipWorship: 'Burası bir ibadet yeri: omuz ve dizler kapalı olsun, sessiz ol.', tipMosque: 'Camiye girerken ayakkabını çıkar; omuz ve dizler kapalı olsun, kadınlar başörtüsü takar.',
 
-  arrived: 'Vardın', stamp: 'VARDIN', recapTime: 'Yol süresi', recapWalk: 'Yürüyüş', recapClimb: 'Yokuş', recapStops: 'Geçilen durak', wayBack: 'Dönüş yolu', anotherPlace: 'Başka yer', playAgain: 'Yeniden oynat',
+  arrived: 'Vardın', recapTime: 'Yol süresi', recapWalk: 'Yürüyüş', recapClimb: 'Yokuş', recapStops: 'Geçilen durak', wayBack: 'Dönüş yolu', anotherPlace: 'Başka yer', playAgain: 'Yeniden oynat',
 
-  language: 'Dil', quality: 'Görüntü kalitesi', qAuto: 'Otomatik', qLow: 'Düşük', qMedium: 'Orta', qHigh: 'Yüksek', qUltra: 'En yüksek', qNote: 'Otomatik, cihazının hızına göre ayarlar.',
+  language: 'Dil', quality: 'Görüntü kalitesi', qAuto: 'Otomatik', qLow: 'Hafif', qMedium: 'Orta', qHigh: 'Yüksek', qUltra: 'En yüksek', qNote: 'Otomatik seçilince kalite cihazının hızına uyar.',
   labels: '3D görünümde adlar', labelsNote: 'Gezi yerleri, duraklar ve sokaklar', sound: 'Ses', soundNote: 'Sokak, araçlar, anonslar', keys: 'Klavye',
   kPlay: 'Oynat veya duraklat', kSeek: '10 saniye geri veya ileri', kLeg: 'Önceki veya sonraki bölüm', kCamera: 'Kamerayı değiştir', kSound: 'Ses', kEsc: 'Kapat veya geri dön', space: 'Boşluk',
 
   abIntro: 'Touristic3D, dünyanın herhangi bir yerinde, gerçek şehrin 3D modelinde bir yolculuğun provasını yapar. Model, açık harita verisinden canlı olarak senin cihazında kurulur.',
-  abOwn: 'Bütün şekiller, araçlar, insanlar, dokular, simgeler ve sesler bu uygulama için üretildi. Fotoğraf, uydu görüntüsü, marka renkleri veya logo kullanılmaz.',
+  abOwn: 'Bütün şekiller, araçlar, insanlar, simgeler ve sesler bu uygulama için üretildi. Fotoğraf, uydu görüntüsü, marka renkleri veya logo kullanılmaz.',
   abEst: 'Yol süreleri, bekleme süreleri ve sefer aralıkları tahminidir; canlı değildir. Önemli bir yolculuktan önce işletmeciye danış.',
   abAff: 'Touristic3D bağımsızdır. Hiçbir ulaşım işletmesi, belediye veya gezi yeriyle bağlantısı yoktur; adlar ve hat numaraları yalnızca yolunu bulman içindir.',
   abPrivacyT: 'Gizlilik', abPrivacy: 'Konumun yalnızca “Konumumu kullan” düğmesine dokunduğunda sorulur; tam konumun cihazında kalır.',

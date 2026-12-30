@@ -3,18 +3,21 @@ export const es: Dict = {
   close: 'Cerrar', back: 'Atrás', cancel: 'Cancelar', retry: 'Reintentar', settings: 'Ajustes', about: 'Acerca de y licencias', skip: 'Ir a la búsqueda',
   north: 'N', south: 'S', east: 'E', west: 'O',
 
-  tagline: 'Mira el camino antes de salir', demoTitle: 'O mira un viaje ahora mismo',
+  tagline: 'Mira el camino antes de salir', demoTitle: 'O mira un viaje',
 
-  landTitle: '¿Adónde vas?',
-  landSub: 'Elige una ciudad, elige un lugar y recorre todo el camino en 3D antes de salir: la acera, la parada, el viaje, la última esquina.',
+  landTitle: 'Mira el camino antes de salir',
+  landSub: 'Elige una ciudad y un lugar y reproduce todo el viaje en una maqueta 3D: el paseo, la parada, el trayecto, la última esquina.',
   cityLabel: 'Ciudad o pueblo', cityPh: 'Busca una ciudad o un pueblo', cityNone: 'No hay ningún lugar llamado «{q}».', cityErr: 'La búsqueda de ciudades no responde ahora mismo.',
   packNote: 'Esta vista previa incluye {n} ciudades. La versión completa funciona en todo el mundo.',
-  useLocation: 'Usar mi ubicación', locating: 'Buscando tu ubicación…', popular: 'Muy visitadas', backTo: 'Volver a {city}',
+  useLocation: 'Usar mi ubicación', locating: 'Buscando tu ubicación…', popular: 'Ciudades populares', backTo: 'Volver a {city}',
   settingUp: 'Preparando {city}', buildingHere: 'Preparando tus alrededores',
   stData: 'Datos del mapa', stWorld: 'Calles y edificios', stTransit: 'Paradas y líneas', stFinish: 'Últimos toques', stReady: 'Listo',
   buildNote: 'La ciudad se construye en tu dispositivo con datos de mapas abiertos. Las ciudades grandes tardan un poco más.',
+  // --- steps of a trip, and a graphics card that stopped
+  sWalk: 'A pie', sToStop: 'A la parada', sWait: 'Espera', sBoard: 'Subida', sRide: 'Viaje', sChange: 'Transbordo', sArrive: 'Llegada',
+  problemGpuTitle: 'La imagen se ha parado', problemGpu: 'Tu tarjeta gráfica se ha tomado un descanso. Pasa cuando tiene mucho trabajo. No se ha perdido nada: empieza de nuevo con el ajuste ligero y debería ir fluido.', retryLight: 'Empezar en ajuste ligero', problemWebglTitle: 'El 3D no arranca aquí',
   problemTitle: 'No hemos podido llegar', problemOffline: 'Parece que no hay conexión a internet. Los datos del mapa se cargan en directo, así que hace falta.',
-  problemWebgl: 'Este navegador no puede mostrar gráficos 3D (WebGL 2). Prueba una versión actual de Chrome, Edge, Firefox o Safari.',
+  problemWebgl: 'Este navegador no ofrece gráficos 3D (WebGL 2). Prueba una versión actual de Chrome, Edge, Firefox o Safari, o activa la aceleración por hardware en los ajustes del navegador.',
   problemLoad: 'No se ha podido cargar esta parte del mundo. Inténtalo de nuevo en un momento.', otherCity: 'Elegir otra ciudad',
 
   changeCity: 'Cambiar de ciudad', openCountry: 'Campo abierto', fromLabel: '¿Dónde estás?', toLabel: '¿Adónde quieres ir?',
@@ -56,14 +59,14 @@ export const es: Dict = {
   tipFerry: 'La mejor vista está en la cubierta exterior. Lleva una chaqueta, hace viento.', tipFunicular: 'La vista más amplia está en el extremo del vagón.', tipWindow: 'Mira por la ventana, esta es la parte bonita.', tipExitSigns: 'Sigue la salida que lleva el nombre de tu calle.',
   tipTaxiMeter: 'Comprueba que el taxímetro esté en marcha al salir.', tipTaxiShow: 'Enséñale esto al conductor: {n}', tipWorship: 'Es un lugar de culto: hombros y rodillas cubiertos, voz baja.', tipMosque: 'En una mezquita: sin zapatos, hombros y rodillas cubiertos, pañuelo para las mujeres.',
 
-  arrived: 'Has llegado', stamp: 'LLEGADA', recapTime: 'Duración', recapWalk: 'A pie', recapClimb: 'Subida', recapStops: 'Paradas', wayBack: 'Camino de vuelta', anotherPlace: 'Otro lugar', playAgain: 'Ver otra vez',
+  arrived: 'Has llegado', recapTime: 'Duración', recapWalk: 'A pie', recapClimb: 'Subida', recapStops: 'Paradas', wayBack: 'Camino de vuelta', anotherPlace: 'Otro lugar', playAgain: 'Ver otra vez',
 
-  language: 'Idioma', quality: 'Calidad de imagen', qAuto: 'Automática', qLow: 'Baja', qMedium: 'Media', qHigh: 'Alta', qUltra: 'Máxima', qNote: 'La automática se adapta a la velocidad de tu dispositivo.',
+  language: 'Idioma', quality: 'Calidad de imagen', qAuto: 'Automática', qLow: 'Ligera', qMedium: 'Media', qHigh: 'Alta', qUltra: 'Máxima', qNote: 'La automática se adapta a la velocidad de tu dispositivo.',
   labels: 'Nombres en la vista 3D', labelsNote: 'Lugares, paradas y calles', sound: 'Sonido', soundNote: 'Calle, vehículos, avisos', keys: 'Teclado',
   kPlay: 'Reproducir o pausar', kSeek: '10 segundos atrás o adelante', kLeg: 'Tramo anterior o siguiente', kCamera: 'Cambiar de cámara', kSound: 'Sonido', kEsc: 'Cerrar o volver', space: 'Espacio',
 
   abIntro: 'Touristic3D ensaya un viaje en un modelo 3D de la ciudad real, en cualquier parte del mundo. El modelo se crea en directo en tu dispositivo con datos de mapas abiertos.',
-  abOwn: 'Todas las formas, vehículos, personas, texturas, iconos y sonidos se han hecho para esta aplicación. No se usan fotos, imágenes de satélite, colores de marca ni logotipos.',
+  abOwn: 'Todas las formas, vehículos, personas, iconos y sonidos se han hecho para esta aplicación. No se usan fotos, imágenes de satélite, colores de marca ni logotipos.',
   abEst: 'Los tiempos de viaje, las esperas y las frecuencias son estimaciones, no datos en directo. Consulta al operador antes de un viaje importante.',
   abAff: 'Touristic3D es independiente. No tiene relación con ningún operador de transporte, ciudad o lugar; los nombres y números de línea solo sirven para orientarte.',
   abPrivacyT: 'Privacidad', abPrivacy: 'Solo se pide tu ubicación cuando tocas «Usar mi ubicación»; la posición exacta se queda en tu dispositivo.',

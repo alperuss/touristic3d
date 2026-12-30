@@ -4,7 +4,7 @@
 
 [Türkçe](#türkçe) · [English](#english)
 
-![Kırmızı sırt çantalı bir gezgin durakta bekliyor, tramvay geliyor / A tram arrives at a stop where a traveller with a red backpack is waiting](public/og.jpg)
+![Sade bir 3D şehir maketinde mavi bir tramvay köşeyi dönüyor / A blue tram rides round a street corner in a clean 3D model of a city](public/og.jpg)
 
 <sub>Uygulamadan bir görüntü / A picture from the app. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.</sub>
 
