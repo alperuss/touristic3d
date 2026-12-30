@@ -18,12 +18,12 @@ export class Bridges implements BlockPart {
   private ground: THREE.MeshStandardMaterial; private decals: THREE.MeshStandardMaterial;
   constructor(country: string, lat = 45, lon = NaN) { this.look = lookFor(country, lat, lon); const u = lookUniforms(this.look); this.ground = groundMaterial(u); this.decals = decalMaterial(u); this.old = STONE.has(country); this.object.name = 'bridges'; }
   async add(b: BlockData): Promise<void> {
-    if (this.blocks.has(b.key)) return; this.blocks.set(b.key, null); const n = b.nets, walk = n?.walk ?? null, drive = n?.drive ?? null;
+    if (this.blocks.has(b.key)) return; const g = new THREE.Group(); this.blocks.set(b.key, g); const n = b.nets, walk = n?.walk ?? null, drive = n?.drive ?? null;
     const d = await run('lines', { ...blockInput(b, blockBox(b)), rails: b.rails, bridges: b.bridges, walk: walk && { a: walk.a, kind: walk.kind, geo: walk.geo, v: walk.v }, drive: drive && { a: drive.a, kind: drive.kind, geo: drive.geo, v: drive.v, half: drive.half, lanes: drive.lanes, oneway: drive.oneway }, roads: drive && { a: drive.a, kind: drive.kind, geo: drive.geo, v: drive.v, half: drive.half } }, this.look, this.old);
-    if (!this.blocks.has(b.key)) return; const g = new THREE.Group(), q = blockBox(b); g.name = `lines ${b.key}`; g.position.set(q.cx, 0, q.cz);
+    if (this.blocks.get(b.key) !== g /* gone meanwhile, and perhaps asked for again */) return; const q = blockBox(b); g.name = `lines ${b.key}`; g.position.set(q.cx, 0, q.cz);
     const put = (m: Cut | null, mat: THREE.Material, name: string, cast: boolean, more?: (o: THREE.Mesh) => void) => { if (m) for (const { geo, cuts } of geometriesOf(m)) { const o = new THREE.Mesh(geo, mat); o.name = name; o.receiveShadow = true; o.castShadow = cast; levels(o, cuts, [180, 600, 1500], COARSE.lines); more?.(o); g.add(o); } }, solid = (o: THREE.Mesh) => { o.customDepthMaterial = structureDepth(); }, flat = (o: THREE.Mesh) => { o.renderOrder = -11; };
     put(d.ground, this.ground, 'tracks and decks', true); put(d.solid, structureMaterial(), 'rails and bridge parts', true, solid);
-    put(d.wear, this.decals, 'wear', false, flat); put(d.lanes, this.decals, 'lane lines', false, flat); this.blocks.set(b.key, g); this.object.add(g);
+    put(d.wear, this.decals, 'wear', false, flat); put(d.lanes, this.decals, 'lane lines', false, flat); this.object.add(g);
   }
   /** paint and wear only exist near the eye */
   update(f: { camera: THREE.Camera }) {

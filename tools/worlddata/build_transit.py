@@ -1151,7 +1151,7 @@ def stage_pack(work, out, limit=300_000):
         for k in range(4): split(mine, z + 1, 2 * x + k % 2, 2 * y + k // 2)
     split(range(len(pp)), 0, 0, 0)
     index.sort()
-    json.dump(dict(version=1, source="OpenStreetMap contributors (ODbL), planet of 2026-12-24, stops via Overture Maps", modes=MODES, langs=LANGS, shards=index), open(f"{out}/index.json", "w"), separators=(",", ":"), ensure_ascii=False)
+    json.dump(dict(version=1, source="(c) OpenStreetMap contributors, planet of 2026-12-24, stops via Overture Maps; licence ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), all sources in LICENSE.txt", modes=MODES, langs=LANGS, shards=index), open(f"{out}/index.json", "w"), separators=(",", ":"), ensure_ascii=False)
     shutil.rmtree(final, ignore_errors=True); shutil.copytree(out, final)
     tot = sum(s[0] for s in shards); log("shards", len(shards), f"{tot/1e6:.1f} MB, largest", max(shards)[0], "stops in shards", sum(s[1] for s in shards), "patterns", sum(s[2] for s in shards), "of", len(pp))
     log("bytes by column", dict(zip("counts names lon lat nameref xnames xref flags lstrings lines patterns refs enames eref".split(), (colsum / 1e6).round(2).tolist())))

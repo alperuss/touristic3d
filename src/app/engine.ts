@@ -17,7 +17,7 @@ const DETAIL: Record<Quality, number> = { low: 0.5, medium: 0.75, high: 1, ultra
 
 export class Engine {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(45, 1, 0.3, 60000); env: Env; quality: Quality; auto = true;
-  time = 0; private last = 0; private pace: Pacer; private warmup: Warmup; private w = 0; private h = 0; private insets = { top: 0, right: 0, bottom: 0, left: 0 }; private off = new THREE.Vector2(); private shift = new THREE.Vector2(); onQuality?: (q: Quality) => void; /** a lost context is back, but empty */ onRestored?: () => void;
+  time = 0; private last = 0; private pace: Pacer; private warmup: Warmup; private w = 0; private h = 0; private insets = { top: 0, right: 0, bottom: 0, left: 0 }; private off = new THREE.Vector2(); private shift = new THREE.Vector2(); onQuality?: (q: Quality) => void; /** a lost context is back, but empty */ onRestored?: () => void; /** it did not come back */ onLost?: () => void;
   constructor(readonly canvas: HTMLCanvasElement, private frame: (dt: number) => void, quality?: Quality) {
     this.quality = quality ?? guess(device); this.auto = !quality; this.pace = new Pacer(this.quality, ceiling(device));
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, reversedDepthBuffer: !FLAT, powerPreference: 'high-performance', preserveDrawingBuffer: new URLSearchParams(location.search).has('shot') });
@@ -25,8 +25,8 @@ export class Engine {
     this.warmup = new Warmup(this.renderer, this.scene, this.camera);
     this.env = new Env(this.scene, { lat: 41, lon: 29, tz: 2, shadowMap: SHADOW[this.quality] }); this.resize(); new ResizeObserver(() => { this.resize(); if (this.last) this.renderer.render(this.scene, this.camera); }).observe(canvas.parentElement!);
     // phones take the graphics memory away from pages in the background; three.js uploads everything again when it comes back
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = window.setTimeout(() => location.reload(), 6000); });
-    canvas.addEventListener('webglcontextrestored', () => { clearTimeout(this.lost); this.warmup.reset(); this.onRestored?.(); this.env.relight(); this.calm(); this.resize(); });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = window.setTimeout(() => this.onLost?.(), 6000); });
+    canvas.addEventListener('webglcontextrestored', () => { clearTimeout(this.lost); this.warmup.reset(); this.onRestored?.(); this.calm(); this.resize(); });
     document.addEventListener('visibilitychange', () => this.calm());
   }
   private lost = 0;
@@ -35,7 +35,7 @@ export class Engine {
   /** resolves when everything new can be drawn, or after `ms`: vehicle and traveller should not pop up after the start */
   async compiled(ms: number) { const t = performance.now(); do await new Promise((r) => setTimeout(r, 60)); while (this.compiling && performance.now() - t < ms); }
   /** new place on Earth: same clock, other sun */
-  relocate(lat: number, lon: number, country?: string) { const h = this.env.hour; this.env.dispose(); this.scene.remove(this.env.group); this.env = new Env(this.scene, { lat, lon, tz: clockOffset(country, lat, lon), shadowMap: SHADOW[this.quality] }); this.env.setHour(h); }
+  relocate(lat: number, lon: number, country?: string) { const h = this.env.hour; this.env.dispose(); this.scene.remove(this.env.group); this.env = new Env(this.scene, { lat, lon, tz: clockOffset(country, lat, lon), day: lat < -36 ? 322 : undefined /* late spring there as well: in May the morning is still dark in Ushuaia */, shadowMap: SHADOW[this.quality] }); this.env.setHour(h); }
   start() { this.renderer.setAnimationLoop((t) => this.tick(t)); }
   setQuality(q: Quality | 'auto') { this.auto = q === 'auto'; this.level(q === 'auto' ? guess(device) : q); this.pace.reset(this.quality); this.resize(); }
   private level(n: Quality) { if (n === this.quality) return; this.quality = n; const s = this.env.sun.shadow; if (s.mapSize.x !== SHADOW[n]) { s.mapSize.set(SHADOW[n], SHADOW[n]); s.map?.dispose(); s.map = null as never; } this.onQuality?.(n); }

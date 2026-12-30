@@ -5,7 +5,7 @@
  */
 import type { Lang, Place } from '../contracts';
 
-export interface Description { text: string; source: string; url: string; licence: string; lang: Lang }
+export interface Description { text: string; source: string; url: string; licence: string; licenceUrl: string; lang: Lang }
 type Target = Pick<Place, 'id' | 'name' | 'names' | 'lon' | 'lat' | 'wikidata'>;
 
 const TIMEOUT = 5000, MAX = 280, RETRY_AFTER = 60_000;
@@ -38,7 +38,7 @@ async function load(p: Target, lang: Lang): Promise<Description | null> {
     const u = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${q}&props=descriptions%7Csitelinks&languages=${langs.join('%7C')}&sitefilter=${langs.map((l) => `${l}wiki`).join('%7C')}&format=json&origin=*`;
     e = (await json<{ entities?: Record<string, Entity> }>(u))?.entities?.[q];
   }
-  const fact = (l: Lang): Description | null => { const v = e?.descriptions?.[l]?.value; return v && v.length > 8 ? { text: v[0].toLocaleUpperCase(l) + v.slice(1), source: 'Wikidata', url: `https://www.wikidata.org/wiki/${q}`, licence: 'CC0 1.0', lang: l } : null; };
+  const fact = (l: Lang): Description | null => { const v = e?.descriptions?.[l]?.value; return v && v.length > 8 ? { text: v[0].toLocaleUpperCase(l) + v.slice(1), source: 'Wikidata', url: `https://www.wikidata.org/wiki/${q}`, licence: 'CC0 1.0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/', lang: l } : null; };
   for (const l of langs) {
     const title = e?.sitelinks?.[`${l}wiki`]?.title;
     const d = title ? await summary(l, title) : e?.sitelinks ? null : await byName(p, l);
@@ -53,7 +53,7 @@ async function summary(l: Lang, title: string, near?: Target): Promise<Descripti
   if (!s?.extract || s.type !== 'standard') return null;
   if (near && (!s.coordinates || metres(near, s.coordinates) > 1500)) return null; // same name, other town
   const text = shorten(s.extract, l); if (text.length < 20) return null;
-  return { text, source: `Wikipedia: ${s.title ?? title}${text === s.extract.trim() ? '' : ' (shortened)'}`, url: s.content_urls?.desktop?.page ?? `https://${l}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`, licence: 'CC BY-SA 4.0', lang: l };
+  return { text, source: `Wikipedia: ${s.title ?? title}${text === s.extract.trim() ? '' : ' (shortened)'}`, url: s.content_urls?.desktop?.page ?? `https://${l}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`, licence: 'CC BY-SA 4.0', licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/', lang: l };
 }
 
 /** No (usable) Wikidata id: try the article with the same name, then articles about something within 300 m with a matching title. */

@@ -2,6 +2,7 @@ import type { AreaDef, Lang, Mode, TransitData, TransitLine, TransitPattern, Tra
 import { inflate } from '../core/pack';
 import { romanize } from '../core/romanize';
 import type { Frame, Rect } from './frame';
+import { fetchFile } from './store';
 
 /**
  * Reader of public/world/transit: the public transport lines of the planet in quadtree shards.
@@ -136,11 +137,7 @@ export class TransitWorld {
   private readonly cache = new Map<string, Promise<Shard>>();
   private readonly base: string;
   /** `read` replaces fetch, e.g. with the file system in Node. */
-  constructor(base: string, private readonly read: (url: string) => Promise<ArrayBuffer> = async (url) => {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-    return r.arrayBuffer();
-  }) { this.base = base.endsWith('/') ? base : `${base}/`; }
+  constructor(base: string, private readonly read: (url: string) => Promise<ArrayBuffer> = fetchFile) { this.base = base.endsWith('/') ? base : `${base}/`; }
 
   private getIndex(): Promise<Index> {
     return this.index ??= this.read(`${this.base}index.json`).then((b) => JSON.parse(new TextDecoder().decode(b)) as Index).catch((e: unknown) => { this.index = null; throw e; });
@@ -162,14 +159,15 @@ export class TransitWorld {
   async load(area: AreaDef, frame: Frame, bbox: Rect): Promise<TransitData> {
     const ix = await this.getIndex();
     const lon0 = frame.lon(bbox.x0), lon1 = frame.lon(bbox.x1), lat0 = frame.lat(bbox.z1), lat1 = frame.lat(bbox.z0);
-    const files = ix.shards.filter((s) => s[1] < lon1 && s[3] > lon0 && s[2] < lat1 && s[4] > lat0);
+    const over = lon1 > 180 ? -360 : lon0 < -180 ? 360 : 0; // the part of the box beyond the date line
+    const files = ix.shards.filter((s) => ((s[1] < lon1 && s[3] > lon0) || (over !== 0 && s[1] < lon1 + over && s[3] > lon0 + over)) && s[2] < lat1 && s[4] > lat0);
     const parts = await Promise.all(files.map((f) => this.shard(f[0], ix.langs)));
-    const a = lon0 * 1e5, b = lon1 * 1e5, c = lat0 * 1e5, d = lat1 * 1e5;
+    const a = lon0 * 1e5, b = lon1 * 1e5, c = lat0 * 1e5, d = lat1 * 1e5, o = over * 1e5;
 
     const stops: TransitStop[] = [], stopAt = new Map<string, number>(), lines = new Map<number, TransitLine>(), seen = new Set<string>();
     for (const s of parts) {
       const n = s.lon.length, inside = new Uint8Array(n), local = new Int32Array(n).fill(-1);
-      for (let i = 0; i < n; i++) inside[i] = s.lon[i]! >= a && s.lon[i]! <= b && s.lat[i]! >= c && s.lat[i]! <= d ? 1 : 0;
+      for (let i = 0; i < n; i++) inside[i] = ((s.lon[i]! >= a && s.lon[i]! <= b) || (o !== 0 && s.lon[i]! >= a + o && s.lon[i]! <= b + o)) && s.lat[i]! >= c && s.lat[i]! <= d ? 1 : 0;
       const stop = (i: number): number => {
         if (local[i]! >= 0) return local[i]!;
         const mode = ix.modes[s.mode[i]!]!, id = `${GROUP[mode]}${(s.lon[i]! + 18000000).toString(36)}.${(s.lat[i]! + 9000000).toString(36)}`;

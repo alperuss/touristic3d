@@ -66,7 +66,7 @@ export class Explore {
 
   // --- suggestions ---
   private key(e: KeyboardEvent) {
-    const t = e.target as HTMLElement; if (!t.dataset.field) return;
+    const t = e.target as HTMLElement; if (!t.dataset.field || e.isComposing) return; // see Landing.key
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!this.found.length) return; e.preventDefault(); e.stopPropagation(); this.cursor = (this.cursor + (e.key === 'ArrowDown' ? 1 : -1) + this.found.length) % this.found.length; this.results(); this.p.body.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }
     else if (e.key === 'Enter') { e.preventDefault(); const x = this.found[Math.max(0, this.cursor)]; if (x && (this.q.trim() || this.cursor >= 0)) this.choose(x); else this.eager = !x && this.status === 'busy'; }
   }

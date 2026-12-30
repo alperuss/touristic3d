@@ -98,6 +98,7 @@ export interface AreaInfo {
   city: Pick<City, 'name' | 'names' | 'region'> | null;  // null = open country, the UI shows the country or the coordinates
   country: string;                                       // ISO 3166-1 alpha-2, '' unknown. Also decides left/right hand traffic in the tips
   lon: number; lat: number;
+  /** around the visitor's own position: the address of the page keeps it vague */ own?: boolean;
   sights: Place[];
   /** false = no public transport data here: the UI explains why only walking and taxi are offered */
   hasTransit: boolean;

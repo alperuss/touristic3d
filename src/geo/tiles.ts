@@ -20,31 +20,47 @@ export interface TileSource {
 }
 
 const LAST = 't3d.release'; // the map of the last visit still works when the listing cannot be reached
+/** every release in the bucket, newest first */
+async function releases(): Promise<string[]> {
+  const t = new TextDecoder().decode((await retry(() => download(`${BUCKET}/?list-type=2&prefix=tiles/&delimiter=/`), 2)).b), all = [...t.matchAll(/<Prefix>tiles\/([^/<]+)\/<\/Prefix>/g)].map((m) => m[1]).sort().reverse(); if (!all.length) throw new Error('no Overture tile release found'); return all;
+}
+const box = () => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
 /** Newest release present in the bucket (they are replaced monthly, so nothing may be hard-coded). */
 export async function latestRelease(): Promise<string> {
-  const box = typeof localStorage === 'undefined' ? null : (() => { try { return localStorage; } catch { return null; } })();
-  try {
-    const t = new TextDecoder().decode((await retry(() => download(`${BUCKET}/?list-type=2&prefix=tiles/&delimiter=/`), 2)).b), all = [...t.matchAll(/<Prefix>tiles\/([^/<]+)\/<\/Prefix>/g)].map((m) => m[1]).sort(); if (!all.length) throw new Error('no Overture tile release found');
-    const r = all[all.length - 1]; try { box?.setItem(LAST, r); } catch { /* full or forbidden */ } return r;
-  } catch (e) { const r = box?.getItem(LAST); if (r) return r; throw e; }
+  try { const [r] = await releases(); try { box()?.setItem(LAST, r); } catch { /* full or forbidden */ } return r; }
+  catch (e) { const r = box()?.getItem(LAST); if (r) return r; throw e; }
 }
 
 /** one archive, read in ranges through the store */
 class Archive implements Source {
   constructor(private url: string, private name: string, private store: Store) {}
   getKey() { return this.url; }
-  async getBytes(offset: number, length: number) { const b = await this.store.bytes(`${this.name}/${offset}-${length}`, async () => (await download(this.url, { range: `bytes=${offset}-${offset + length - 1}` })).b); return { data: b! }; } // a release never changes: no need to compare versions
+  async getBytes(offset: number, length: number) { const b = await this.store.bytes(`${this.name}/${offset}-${length}`, async () => (await retry(() => download(this.url, { range: `bytes=${offset}-${offset + length - 1}` }))).b); return { data: b! }; } // a release never changes: no need to compare versions
 }
+/** answers for an archive that is not there (any more) or got other contents */
+const GONE = new Set([403, 404, 410, 416]);
 export class LiveSource implements TileSource {
-  private archives = new Map<Theme, PMTiles>(); private store?: Store; private hills = new Store('t3d-dem', false);
-  constructor(readonly release: string) {}
+  private archives = new Map<Theme, PMTiles>(); private store?: Store; private hills = new Store('t3d-dem', false); private bad = new Set<string>(); private again = false; private moving?: Promise<boolean>;
+  /** `flat`: the terrain server cannot be reached, so there is a city without hills instead of none */
+  constructor(public release: string, private flat = false) {}
   async vector(theme: Theme, z: number, x: number, y: number) {
-    let p = this.archives.get(theme);
-    if (!p) this.archives.set(theme, (p = new PMTiles(new Archive(`${BUCKET}/tiles/${this.release}/${theme}.pmtiles`, theme, (this.store ??= new Store(this.release))))));
-    const t = await retry(() => p!.getZxy(z, x, y));
-    return t ? (t.data as ArrayBuffer) : null;
+    for (;;) { const r = this.release; try { return await this.read(theme, z, x, y); } catch (e) { if (!(e instanceof HttpError && GONE.has(e.status)) || !(await this.move(r))) throw e; } }
   }
-  dem(z: number, x: number, y: number) {
+  private async read(theme: Theme, z: number, x: number, y: number) {
+    let p = this.archives.get(theme); if (!p) this.archives.set(theme, (p = new PMTiles(new Archive(`${BUCKET}/tiles/${this.release}/${theme}.pmtiles`, theme, (this.store ??= new Store(this.release))))));
+    try { const t = await p.getZxy(z, x, y); return t ? (t.data as ArrayBuffer) : null; }
+    catch (e) { if (this.archives.get(theme) === p) this.archives.delete(theme); throw e; } // the library remembers a failed answer for good: the next try needs a new reader
+  }
+  /** Releases are deleted after a month or two, also under a page that stays open, and a brand-new one may still be on its way into the bucket: go on with the newest other one. */
+  private move(from: string): Promise<boolean> {
+    if (this.release !== from) return Promise.resolve(true);
+    return (this.moving ??= (async () => {
+      this.bad.add(from); const all = await releases(), next = all.find((r) => !this.bad.has(r)) ?? (all.includes(from) && !this.again ? from : undefined); if (!next) return false;
+      if (next === from) { this.again = true; await this.store?.drop(); } /* the only one there is: then what was kept of it is wrong */ console.warn(`map ${from} is gone, using ${next}`); this.archives.clear(); this.store = undefined; this.release = next; return true;
+    })().catch(() => false).finally(() => { this.moving = undefined; }));
+  }
+  async dem(z: number, x: number, y: number) {
+    if (this.flat) return null;
     return this.hills.bytes(`${z}/${x}/${y}`, () => retry(async () => { try { return (await download(`${DEM}/${z}/${x}/${y}.png`)).b; } catch (e) { if (e instanceof HttpError && (e.status === 404 || e.status === 403)) return null; throw e; } }));
   }
 }

@@ -14,11 +14,11 @@ export const blockBox = (b: BlockData): BlockBox => { let x0 = 1e9, x1 = -1e9, z
 interface Entry extends BlockBox { mesh: THREE.Mesh | null; tex: THREE.DataTexture | null; map: ShoreMap; shore: Float32Array; beach: Uint8Array }
 /** Seas, lakes, rivers and canals: one mesh per block, one shader. */
 export class Water implements BlockPart {
-  readonly object = new THREE.Group(); readonly uniforms: ReturnType<typeof waterUniforms>; private blocks = new Map<number, Entry | null>();
+  readonly object = new THREE.Group(); readonly uniforms: ReturnType<typeof waterUniforms>; private blocks = new Map<number, Entry | null>(); private turns = new Map<number, object>() /* a block can go and come back while its first water is still being made */;
   constructor(lat = 45) { this.uniforms = waterUniforms(lat); this.object.name = 'water'; }
   async add(b: BlockData): Promise<void> {
-    if (this.blocks.has(b.key)) return; this.blocks.set(b.key, null); const cells = b.cells.filter((c) => c.water.index.length || c.shore.length); if (!cells.length) return;
-    const box = blockBox(b), d = await run('water', cells.map(cellInput), box.cx, box.cz, box.w, box.d); if (!this.blocks.has(b.key)) return;
+    if (this.blocks.has(b.key)) return; this.blocks.set(b.key, null); const turn = {}; this.turns.set(b.key, turn); const cells = b.cells.filter((c) => c.water.index.length || c.shore.length); if (!cells.length) return;
+    const box = blockBox(b), d = await run('water', cells.map(cellInput), box.cx, box.cz, box.w, box.d); if (this.turns.get(b.key) !== turn) return;
     const me: Entry = { ...box, mesh: null, tex: null, map: d.map, shore: d.shore, beach: d.beach };
     // shores just across the border count too, for both sides
     for (const o of this.blocks.values()) if (o && Math.abs(o.cx - me.cx) < (o.w + me.w) / 2 + 5 && Math.abs(o.cz - me.cz) < (o.d + me.d) / 2 + 5) { this.merge(me, o); this.merge(o, me); }
@@ -36,5 +36,5 @@ export class Water implements BlockPart {
   addBlock(b: BlockData) { return this.add(b); }
   removeBlock(key: number) { this.remove(key); }
   dispose() { for (const k of [...this.blocks.keys()]) this.remove(k); this.object.removeFromParent(); }
-  remove(key: number) { const b = this.blocks.get(key); if (b?.mesh) { b.mesh.geometry.dispose(); (b.mesh.material as THREE.Material).dispose(); b.tex?.dispose(); this.object.remove(b.mesh); } this.blocks.delete(key); }
+  remove(key: number) { const b = this.blocks.get(key); if (b?.mesh) { b.mesh.geometry.dispose(); (b.mesh.material as THREE.Material).dispose(); b.tex?.dispose(); this.object.remove(b.mesh); } this.blocks.delete(key); this.turns.delete(key); }
 }

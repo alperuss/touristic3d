@@ -9,10 +9,8 @@
 import * as THREE from 'three';
 import { extend } from '../../../core/env';
 
-export const enum K {
-  Plaster, Ashlar, Brick, Rubble, Pantile, Slate, Lead, Copper, Gold, Clapboard, Timber, Glass, Stained, Dark, Glazed, Marble,
-  Lattice, Door, Paving, Shingle, Carved, Ablaq, Mud, Sebka, Rock, Iron, GTile, Scale, Mosaic, Rafters, Bands, Weathered,
-}
+import { K } from './kinds';
+export { K } from './kinds';
 
 const PARS = /* glsl */`
 flat varying vec4 vM; varying vec2 vS; varying vec3 vH; /* height above the ground, height of the building, up component of the normal */

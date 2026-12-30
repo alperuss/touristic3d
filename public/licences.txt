@@ -368,7 +368,7 @@ pmtiles 4.5.0
 Licence: BSD-3-Clause
 https://github.com/protomaps/pmtiles
 
-Copyright (c) the authors of pmtiles (https://github.com/protomaps/pmtiles)
+Copyright 2021 Protomaps LLC
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
 

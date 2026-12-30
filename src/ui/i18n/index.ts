@@ -56,7 +56,8 @@ export class I18n {
   /** elapsed time on the player: 4:07, 1:02:33 */
   clock(sec: number) { const s = Math.max(0, Math.floor(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`; }
   hour(h: number) { const m = Math.round(((h % 24) + 24) % 24 * 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
-  country(code: string) { if (!code) return ''; try { return this.region?.of(code) ?? code; } catch { return code; } }
+  /** The map data have codes of their own (XW, XG, XU ...) for areas that several states claim: the interface names none rather than "XW". */
+  country(code: string) { if (!code || (/^X[A-Z]$/.test(code) && code !== 'XK')) return ''; try { return this.region?.of(code) ?? code; } catch { return code; } }
   coords(lat: number, lon: number) { const half = (v: number, k: TextKey) => `\u2066${this.num(Math.abs(v), 2)}° ${this.t(k)}\u2069`; /* isolated, or Arabic letters swap the numbers */ return `${half(lat, lat < 0 ? 'south' : 'north')}  ${half(lon, lon < 0 ? 'west' : 'east')}`; }
 }
 

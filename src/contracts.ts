@@ -125,7 +125,7 @@ export interface Place {
   fame: number;                        // 0..100, from the number of languages the thing is named in
   wikidata?: string; country?: string; height?: number; size?: number; // metres
 }
-export interface City { name: string; names?: Partial<Record<Lang, string>>; country: string; region?: string; lon: number; lat: number; pop: number }
+export interface City { name: string; names?: Partial<Record<Lang, string>>; country: string; region?: string; lon: number; lat: number; pop: number; /** no town: an island, region or ancient site that is a place of its own, or a famous sight in the town `region` */ sort?: 'area' | PlaceCat }
 
 // ---------------------------------------------------------------------------------------
 // Vehicles. Single source of truth for dimensions, doors and seats. Local space: origin on the

@@ -15,7 +15,7 @@ import { lookFor } from './look';
 
 const none = new Float32Array(0);
 const REACH: Record<Quality, number> = { low: 15000, medium: 21000, high: 26000, ultra: 32000 }, HOUSES: Record<Quality, number> = { low: 0, medium: 4500, high: 7500, ultra: 10000 };
-interface Entry { key: number; patch: Patch | null; land: THREE.Mesh | null; tex: THREE.DataTexture | null; houses: THREE.Mesh[]; rect: { x0: number; z0: number; x1: number; z1: number }; busy: boolean; withHouses: boolean; tries: number }
+interface Entry { key: number; patch: Patch | null; land: THREE.Mesh | null; tex: THREE.DataTexture | null; houses: THREE.Mesh[]; rect: { x0: number; z0: number; x1: number; z1: number }; busy: boolean; withHouses: boolean; tries: number; rest: number /* not asked for again before this time */ }
 
 /**
  * The land beyond the loaded blocks out to the horizon: real relief, real coastlines and land cover, towns with coarse houses,
@@ -52,10 +52,10 @@ export class Backdrop implements WorldPart {
 
   private dist(e: Entry, x: number, z: number) { const r = e.rect; return Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1)); }
   private plan(x: number, z: number, reach: number, room = 3) {
-    for (const k of this.frame.tilesAround(FAR_Z, x, z, reach)) if (!this.patches.has(k)) { const [tx, ty] = keyTile(FAR_Z, k); this.patches.set(k, { key: k, patch: null, land: null, tex: null, houses: [], rect: this.frame.rect(FAR_Z, tx, ty), busy: false, withHouses: false, tries: 0 }); }
+    for (const k of this.frame.tilesAround(FAR_Z, x, z, reach)) if (!this.patches.has(k)) { const [tx, ty] = keyTile(FAR_Z, k); this.patches.set(k, { key: k, patch: null, land: null, tex: null, houses: [], rect: this.frame.rect(FAR_Z, tx, ty), busy: false, withHouses: false, tries: 0, rest: 0 }); }
     const list = [...this.patches.values()].map((e) => ({ e, d: this.dist(e, x, z) })).sort((a, b) => a.d - b.d), far = HOUSES[this.quality];
     for (const { e, d } of list) if (d > reach + 9000) { this.drop(e); this.patches.delete(e.key); }
-      else if (!e.busy && this.busy < room && e.tries < 3 && (!e.land || (!e.withHouses && d < far))) void this.build(e, d < far);
+      else if (!e.busy && this.busy < room && performance.now() >= e.rest && (!e.land || (!e.withHouses && d < far))) void this.build(e, d < far);
   }
   private tile(kind: 'dem' | 'base', x: number, y: number): Promise<ArrayBuffer | null> {
     const n = 2 ** FAR_Z, X = ((x % n) + n) % n, k = `${kind}${X}/${y}`; if (y < 0 || y >= n) return Promise.resolve(null); let p = this.tiles.get(k);
@@ -64,9 +64,9 @@ export class Backdrop implements WorldPart {
   private async build(e: Entry, houses: boolean) {
     e.busy = true; this.busy++; const [x, y] = keyTile(FAR_Z, e.key);
     try {
-      const [dem, base] = await Promise.all([Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => this.tile('dem', x + a, y + b).catch(() => null))), this.tile('base', x, y)]); if (this.dead || !this.patches.has(e.key)) return;
-      const p = await run('patch', { area: this.area, x, y, dem, base, houses, tall: this.tall }); if (this.dead || !this.patches.has(e.key)) return; this.drop(e); this.show(e, p); e.withHouses = houses;
-    } catch (err) { e.tries++; if (e.tries === 3) console.warn('far land', e.key, err); } finally { e.busy = false; this.busy--; }
+      const [dem, base] = await Promise.all([Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => this.tile('dem', x + a, y + b).catch(() => null))), this.tile('base', x, y)]); if (this.dead || this.patches.get(e.key) !== e /* dropped meanwhile, and perhaps asked for again */) return;
+      const p = await run('patch', { area: this.area, x, y, dem, base, houses, tall: this.tall }); if (this.dead || this.patches.get(e.key) !== e) return; this.drop(e); this.show(e, p); e.withHouses = houses;
+    } catch (err) { e.rest = performance.now() + Math.min(60000, 1500 * 4 ** e.tries++) /* the line may be back later */; if (e.tries === 3) console.warn('far land', e.key, err); } finally { e.busy = false; this.busy--; }
   }
   private show(e: Entry, p: Patch) {
     const [x, y] = keyTile(FAR_Z, e.key), g = new THREE.BufferGeometry(), cell = new THREE.Vector2((x * 32) & 255, (y * 32) & 255); e.patch = p;

@@ -23,14 +23,15 @@ const LODK: Record<Quality, number> = { low: 0.55, medium: 0.8, high: 1, ultra: 
 export class World {
   readonly group = new THREE.Group(); readonly frame: Frame; readonly terrain: Terrain; readonly obstacles = new Obstacles(); readonly pool: BlockPool; quality: Quality;
   private blocks = new Map<number, { data: BlockData; used: number; held: number /* somebody asked for it: not dropped before this time */ }>(); private cells = new Map<number, CellState>(); private netKeys = new Set<number>(); private failed = new Map<number, { t: number; n: number }>(); // blocks that could not be loaded: asked for again after a growing pause
-  private focus: Focus[] = []; private clock = 0; private stamp = 0; private inflight = 0; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4();
+  private focus: Focus[] = []; private clock = 0; private stamp = 0; private inflight = 0; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private look = new THREE.Vector3();
 
   constructor(readonly area: AreaDef, source: SourceDef, private layers: TileLayer[], private hooks: BlockHooks, quality: Quality) {
     this.quality = quality; this.frame = new Frame(area); this.terrain = new Terrain(this.frame); this.pool = new BlockPool(area, source); this.group.name = 'world'; window.addEventListener('online', this.back);
   }
   /** the line is back: no need to wait for the pauses */
   private back = () => { this.failed.clear(); };
-  private fail(k: number, e: unknown) { console.warn('block', k, e instanceof Error ? e.message : e); this.failed.set(k, { t: performance.now(), n: (this.failed.get(k)?.n ?? 0) + 1 }); }
+  /** when a block or its streets last failed to arrive */ failedAt = -1;
+  private fail(k: number, e: unknown) { this.failedAt = performance.now(); console.warn('block', k, e instanceof Error ? e.message : e); this.failed.set(k, { t: performance.now(), n: (this.failed.get(k)?.n ?? 0) + 1 }); }
   private asked = new Set<number>();
   private resting(k: number) { const f = this.failed.get(k); return !!f && performance.now() - f.t < Math.min(180000, 12000 * 2 ** f.n); }
   get radius() { return RADIUS[this.quality]; }
@@ -44,7 +45,7 @@ export class World {
   /** street networks only, much cheaper than the full block; resolves when everything around the points is there */
   async needNets(points: { x: number; z: number; r: number }[], progress?: (done: number, all: number) => void): Promise<void> {
     const keys = [...new Set(points.flatMap((p) => this.blocksAround(p.x, p.z, p.r)))].filter((k) => !this.netKeys.has(k)); let n = 0; progress?.(0, keys.length);
-    await Promise.all(keys.map(async (k) => { try { this.addNets(await this.pool.nets(k, -5)); } catch (e) { console.warn('nets', k, e); } progress?.(++n, keys.length); }));
+    await Promise.all(keys.map(async (k) => { try { this.addNets(await this.pool.nets(k, -5)); } catch (e) { this.failedAt = performance.now(); console.warn('nets', k, e); } progress?.(++n, keys.length); }));
   }
   /** full blocks; used for the first view and before a journey starts */
   async needBlocks(keys: number[], progress?: (done: number, all: number) => void): Promise<void> {
@@ -116,9 +117,11 @@ export class World {
       const [tx, ty] = keyTile(BLOCK_Z, k), q = this.frame.rect(BLOCK_Z, tx, ty), d = Math.hypot(Math.max(q.x0 - p.x, 0, p.x - q.x1), Math.max(q.z0 - p.z, 0, p.z - q.z1)), v = p.w * 1000 + d; if (v < (want.get(k) ?? Infinity)) want.set(k, v);
     }
     const list = [...want].sort((a, b) => a[1] - b[1]).slice(0, this.keep), keep = new Set(list.map((l) => l[0]));
+    // what lies behind the camera comes last: the first look at a city shall be complete soon
+    const c = f.camera.position, q = f.camera.getWorldDirection(this.look); for (const [k] of list) { const [tx, ty] = keyTile(BLOCK_Z, k), r = this.frame.rect(BLOCK_Z, tx, ty), v = want.get(k)!; if (v > 0 && v < 1000 && Math.max((r.x0 - c.x) * q.x, (r.x1 - c.x) * q.x) + Math.max((r.z0 - c.z) * q.z, (r.z1 - c.z) * q.z) < 0) want.set(k, v + 2000); }
     for (const [k] of list) { const b = this.blocks.get(k); if (b) b.used = ++this.stamp; }
     this.pool.prioritise((k, kind) => (kind === 'nets' ? -5 : this.awaited.has(k) ? -2 : keep.has(k) ? want.get(k)! : want.has(k) ? 1e6 : Infinity));
-    for (const [k, v] of list) if (!this.blocks.has(k) && !this.asked.has(k) && !this.resting(k)) { this.asked.add(k); this.pool.block(k, v).then((b) => { this.asked.delete(k); this.addBlock(b); }, (e: Error) => { this.asked.delete(k); if (e.message !== 'dropped') this.fail(k, e); }); }
+    for (const [k] of list) if (!this.blocks.has(k) && !this.asked.has(k) && !this.resting(k)) { this.asked.add(k); this.pool.block(k, want.get(k)!).then((b) => { this.asked.delete(k); this.addBlock(b); }, (e: Error) => { this.asked.delete(k); if (e.message !== 'dropped') this.fail(k, e); }); }
     const now = performance.now(); if (this.blocks.size > this.keep) for (const [k] of [...this.blocks].filter(([k, b]) => !keep.has(k) && b.held < now).sort((a, b) => a[1].used - b[1].used).slice(0, this.blocks.size - this.keep)) this.dropBlock(k);
   }
   cellData(x: number, z: number): CellData | undefined { return this.cells.get(this.frame.cellAt(x, z))?.data; }

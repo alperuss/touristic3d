@@ -16,6 +16,12 @@ Think of Istanbul, Paris, Rome, London, Tokyo, New York, Cairo, Bangkok, Rio, Sy
 (ODbL / CDLA / CC0) with attribution. Never add downloaded models, textures, photos, music, logos or liveries of real companies, or
 real shop names. Shop signs use generic words in the local language (`StyleProfile.shopWords`). Vehicles wear our own neutral livery
 plus the factual line number and colour. Libraries must be MIT/ISC/BSD/BSL-1.0/CC0; fonts OFL.
+Landmarks: a detailed model of its own only for works whose author died over 70 years ago and for buildings in the USA from before 1990;
+everything else stays a plain mass from the map. No operator's sign shape (no roundel), no operator's typeface, no trademarked outline.
+
+**What is public with it.** `public/world/` is a database derived from open data and offered under the ODbL: new sources, dates or hand-made changes go into `public/world/LICENSE.txt`.
+The credit on the map and in `src/ui/dialogs.ts` follows the attribution pages of the sources. Every server the browser contacts is named in the README and in "About" (`test/credits.test.ts` compares);
+no cookies, no visitor counting. The position of the visitor never enters an address exactly (`linkHash`).
 
 ## Layout
 | path | content |
@@ -59,9 +65,9 @@ iron green `#24463f`; cobalt `#1f4e9e`, turquoise `#1f9e9a`, coral red `#d8452e`
 Every object must survive the camera 2 m away: rounded edges, thickness, seams, believable small parts. Detail that cannot be seen from 60 m is dropped in the far LOD.
 
 ## Testing without a GPU
-`npx vite --port 5173` (already running), then `node tools/shot.mjs out.png "http://127.0.0.1:5173/dev/x.html?cam=8,3,9&look=0,1,0&hour=10&t=2" --w 960 --h 540`.
+`npx vite --port 5173`, then (needs Playwright) `node tools/shot.mjs out.png "http://127.0.0.1:5173/dev/x.html?cam=8,3,9&look=0,1,0&hour=10&t=2" --w 960 --h 540`.
 Software rendering works and is reasonably quick at that size. **Look at your screenshots** (Read the PNG) and iterate until it is good from near, far, day, dusk (hour=19.6) and night (hour=22).
-TypeScript scripts in Node: `npx tsx file.mts`. Put screenshots and scratch files in the scratchpad, never in the repo.
+TypeScript scripts in Node: `npx tsx file.mts`. Screenshots and scratch files do not belong in the repository.
 Useful test points (lon,lat,country): Istanbul 28.977,41.006,TR; Paris 2.295,48.858,FR; Rome 12.492,41.890,IT; London -0.1246,51.5007,GB; Barcelona 2.174,41.403,ES; Tokyo 139.796,35.711,JP;
 New York -73.985,40.758,US; Cairo 31.262,30.046,EG; Bangkok 100.491,13.750,TH; Rio -43.180,-22.970,BR; Amsterdam 4.891,52.373,NL; Santorini 25.431,36.418,GR; Rothenburg 10.179,49.377,DE.
 
@@ -71,3 +77,10 @@ New York -73.985,40.758,US; Cairo 31.262,30.046,EG; Bangkok 100.491,13.750,TH; R
 - **Freed copies:** `forget()` drops the arrays of a mesh once the graphics card has them, `forgetPixels()` does the same for textures. After a lost context `World.renew()` and `Scenery.renew()` build these parts again. Anything read later (ray casts, obstacles) must keep its own data.
 - **Which quality:** `app/device.ts` judges the device once (a phone is `lean`: two block workers, small caches), `app/pace.ts` holds the starting level, the pixel ratio and the automatic rule, without DOM or renderer (tests: `test/pace.test.ts`).
 - **Measured per picture, shadows included (Istanbul, New York):** high 1.6-2.3 M triangles / 210-360 draw calls, medium 1.0-1.7 M / 160-310, low 0.6-1.2 M / 130-220; the most calls in wide views from above. Tokyo at a railway: medium 2.3 M, low 1.5 M. Aims: 2 M / 260, 1.1 M / 180, 0.6 M / 120.
+
+## Bad days: servers, old browsers, updates
+
+- **Cannot start:** the first script in `index.html` runs before everything that can fail and is written in old syntax. Browsers without what the app needs (iOS before 16.4) get a message in English or Turkish instead of an empty page; a missing file of the app reloads the page once, then offers a button. `main.ts` calls `T3D_UP` when the interface stands.
+- **An update of the site** replaces all files, also under pages that are open. `app/version.ts` notices it (a part does not load, or a city does not) and loads the page again; the address brings the visitor back.
+- **Map releases** are deleted after a month or two and new ones fill up slowly. `LiveSource` goes on with the newest other release when an archive answers 403, 404, 410 or 416 (`test/source.test.ts`), in every worker by itself.
+- **No terrain server:** `SourceDef.flat`, a city without hills. **No map server:** a message with a retry button. Streets that did not arrive are never reported as "there is no way": see `World.failedAt`.

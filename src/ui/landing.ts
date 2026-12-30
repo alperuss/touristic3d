@@ -3,7 +3,7 @@ import type { City } from '../contracts';
 import type { LoadStage, Problem } from './api';
 import { DEMOS, POPULAR, type Demo } from './cities';
 import { cityName, legible, nameOf, type Ctx } from './ctx';
-import { modeIcon } from './icons';
+import { catIcon, modeIcon } from './icons';
 import { debounce, fillEl, h, setAttr, setText } from './dom';
 import { LANGS, fold, matchName, type TextKey } from './i18n';
 import { icon, logoMark } from './icons';
@@ -36,7 +36,7 @@ export class Landing {
   // --- states ---
   search() { this.eager = false; this.state = 'search'; this.trouble = null; this.q = ''; this.list = []; this.status = 'idle'; this.render(); this.focus(); }
   focus() { if (matchMedia('(pointer: fine)').matches) this.el.querySelector<HTMLInputElement>('#t3-city')?.focus({ preventScroll: true }); }
-  build(name: string, note = '') { this.state = 'build'; this.name = name; this.note = note; this.frac = this.shown = 0; this.stage = 'data'; this.render(); clearInterval(this.tick); let t = performance.now(); this.tick = window.setInterval(() => { const n = performance.now(), dt = Math.min(1, (n - t) / 1000); t = n; if (this.state !== 'build' || !this.el.isConnected) { clearInterval(this.tick); return; } this.creep(dt); }, 250); this.c.say(this.title()); }
+  build(name: string, note = '') { this.state = 'build'; this.name = name; this.note = note; this.frac = this.shown = 0; this.stage = 'data'; this.render(); clearInterval(this.tick); let t = performance.now(); this.tick = window.setInterval(() => { const n = performance.now(), dt = Math.min(1, (n - t) / 1000); t = n; if (this.state !== 'build' || this.el.hidden || !this.el.isConnected) { clearInterval(this.tick); return; } this.creep(dt); }, 250); this.c.say(this.title()); }
   progress(f: number, stage: LoadStage, name?: string) {
     if (this.state !== 'build') this.build(name ?? this.name); else if (name && name !== this.name) { this.name = name; this.render(); }
     this.frac = Math.max(0, Math.min(1, f)); if (stage !== this.stage) { this.stage = stage; this.c.say(this.c.i.t(STAGES.find((s) => s[0] === stage)![1])); } this.paint();
@@ -55,19 +55,19 @@ export class Landing {
   private instant() { const f = fold(this.q); this.list = f ? POPULAR.filter((x) => matchName(f, x.name, ...Object.values(x.names ?? {})) >= 2) : []; this.status = 'busy'; this.options(); }
   private async query() {
     const n = ++this.seq; this.status = 'busy';
-    try { const r = await this.c.act.searchCities(this.q.trim()); if (n !== this.seq || this.state !== 'search') return; this.list = r.slice(0, 8); this.status = 'done'; if (this.eager && this.list.length) { this.eager = false; this.choose(this.list[0]); return; } } catch { if (n !== this.seq) return; this.list = []; this.status = 'error'; }
+    try { const r = await this.c.act.searchCities(this.q.trim()); if (n !== this.seq || this.state !== 'search') return; this.list = r.slice(0, 8); this.status = 'done'; if (this.eager && this.list.length) { this.eager = false; this.choose(this.list[0]); return; } } catch { if (n !== this.seq) return; this.status = 'error'; /* the well-known cities of instant() stay */ }
     this.options();
   }
   private key(e: KeyboardEvent) {
-    if ((e.target as Element).id !== 't3-city') return;
+    if ((e.target as Element).id !== 't3-city' || e.isComposing) return; // Enter and the arrows belong to the Japanese or Chinese keyboard while it converts
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!this.list.length) return; e.preventDefault(); this.cursor = (this.cursor + (e.key === 'ArrowDown' ? 1 : -1) + this.list.length) % this.list.length; this.options(); }
-    else if (e.key === 'Enter') { const p = this.list[Math.max(0, this.cursor)]; e.preventDefault(); if (p) this.choose(p); else this.eager = this.status === 'busy'; }
+    else if (e.key === 'Enter') { const f = fold(this.q), p = this.cursor < 0 && this.status === 'busy' ? this.list.find((x) => matchName(f, x.name, ...Object.values(x.names ?? {})) === 4) /* "york" must not open New York because its answer is still on the way */ : this.list[Math.max(0, this.cursor)]; e.preventDefault(); if (p) this.choose(p); else this.eager = this.status === 'busy'; }
     else if (e.key === 'Escape' && this.q) { e.stopPropagation(); this.q = ''; (e.target as HTMLInputElement).value = ''; this.list = []; this.status = 'idle'; this.options(); }
   }
   private options() {
     const box = this.el.querySelector<HTMLElement>('#t3-cities'), inp = this.el.querySelector<HTMLInputElement>('#t3-city'); if (!box || !inp) return; const { i } = this.c;
     const none = this.status === 'done' && !this.list.length, open = this.list.length > 0 || none || this.status === 'error';
-    fillEl(box, this.list.map((p, k) => { const n = nameOf(this.c, p), loc = p.name !== n ? p.name : ''; return h('button', { class: 'opt', role: 'option', id: `t3-c${k}`, tabindex: -1, 'aria-selected': k === this.cursor, a: 'city', p }, icon('suitcase', 22), h('span', 'opt-t', h('b', null, n), h('small', null, [loc, legible(this.c, p.region, p.country), i.country(p.country)].filter(Boolean).join(', ')))); }),
+    fillEl(box, this.list.map((p, k) => { const n = nameOf(this.c, p), loc = p.name !== n && p.sort !== 'area' /* those have an English name, not a local one */ ? p.name : ''; return h('button', { class: 'opt', role: 'option', id: `t3-c${k}`, tabindex: -1, 'aria-selected': k === this.cursor, a: 'city', p }, icon(p.sort && p.sort !== 'area' ? catIcon(p.sort) : 'suitcase', 22), h('span', 'opt-t', h('b', null, n), h('small', null, [loc, legible(this.c, p.region, p.country), i.country(p.country)].filter(Boolean).join(', ')))); }),
       none && h('p', 'opt-note', i.t('cityNone', { q: this.q.trim() })), this.status === 'error' && h('p', 'opt-note', i.t('cityErr')));
     box.hidden = !open; setAttr(inp, 'aria-expanded', String(open)); setAttr(inp, 'aria-activedescendant', this.cursor >= 0 ? `t3-c${this.cursor}` : null);
   }

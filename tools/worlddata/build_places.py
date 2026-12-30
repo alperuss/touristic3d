@@ -4,14 +4,15 @@ Usage: python build_places.py RAW_DIR OUT_DIR [cities|sights|all|again]     ("ag
   RAW_DIR = output of fetch_places.py and fetch_buildings.py (*.parquet), fetch_osmtags.py (osmtags.txt.gz), fetch_outlines.py (outlines.txt.gz, points.txt.gz),
             optionally fetch_names.py (wikidata.json)
 
-cities.bin        gzip'd zpk, towns in country order, coordinates as delta varints; read by src/geo/places.ts
+cities.bin        gzip'd zpk, towns in country order, behind them the islands, regions and ancient sites of areas.py (meta.areas = how many), coordinates as delta varints; read by src/geo/places.ts.
+                  Names are cleaned and extra search words (NYC, Saigon, Kapadokya) added by townnames.py. "cities" alone takes a minute (RAW_DIR/seen.npz: the sights of the last full run); tools/check-search.mts tests the result.
 places/index.json {"tiles": [[z, x, y, n], ...]}: quadtree leaves; places/top.bin: the best known places on Earth
 places/z-x-y.bin  gzip'd zpk with the sights, stations, airports and piers of one leaf
 
 Sources: Overture Maps (OpenStreetMap part ODbL, places part CDLA-Permissive-2.0 / Apache-2.0), OSM tags (ODbL), Wikidata (CC0).
 """
 import gc, gzip, json, math, os, pickle, re, struct, sys, unicodedata
-import mustsee, sights
+import areas, mustsee, sights, townnames
 import numpy as np
 import pandas as pd
 import pyarrow as pa, pyarrow.compute as pc, pyarrow.parquet as pq
@@ -165,13 +166,21 @@ def town_table(raw, sights=None):
         if k and c >= regions.get(k, (-1,))[0]: regions[k] = (c, clean(x["names"]["primary"], pairs(x["names"]["common"])))
     out = []
     for i, x in zip(ix, r):
-        name, names = clean(x["names"]["primary"], pairs(x["names"]["common"])); cap = [c["subtype"] for c in x["capital_of_divisions"] or []]; p = int(pop[i])
-        if x["subtype"] != "locality": p = 0
-        w = 6.6 * math.log10(max(p, {"city": 40000, "town": 4000}.get(x["class"], 700)) / 500) + 7.6 * math.log2(1 + min(L[i], 260)) + (8 if "country" in cap else 2 if "region" in cap else 0) + min(10, famous[i] / 25)
+        com = pairs(x["names"]["common"]); name, names = clean(x["names"]["primary"], com); name, names, people = townnames.tidy(x["country"] or "", x["wikidata"], name, names); old = townnames.turkish(x["country"] or "", name, names, latin); cap = [c["subtype"] for c in x["capital_of_divisions"] or []]; p = people or int(pop[i]) * (pop[i] > 1); office = bool(townnames.OFFICE.search(x["names"]["primary"])) or townnames.register(x["country"], name, names)
+        if x["subtype"] != "locality": p = 1   # a quarter of the town in `region`; places.ts never takes it for the town a visitor is in
+        w = 6.1 * math.log10(max(p, {"city": 40000, "town": 4000}.get(x["class"], 700)) / 500) + 7 * math.log2(1 + min(L[i], 260)) + ((8 if p > 150000 else 4) if "country" in cap else 2 if "region" in cap else 0) + min(10, famous[i] / 25) - 10 * office
         reg = regions.get(x["region"] or "", (0, None))[1]
-        if x["subtype"] != "locality":   # a district: its town is more useful than its province
-            up = [h["name"] for h in (x["hierarchies"] or [[]])[0] if h["subtype"] == "locality"]; reg = (up[-1], {}) if up else reg
-        out.append(dict(name=name, names=names, L=int(L[i]), pop=p, wd=x["wikidata"], cc=x["country"] or "", lon=round(lon[i], 4), lat=round(lat[i], 4), w=w, region=reg, cap="country" in cap, cls=x["class"], sub=x["subtype"]))
+        up = [h["name"] for h in (x["hierarchies"] or [[]])[0][:None if x["subtype"] != "locality" else -1] if h["subtype"] == "locality"]
+        if x["subtype"] != "locality": reg = (up[-1], {}) if up else reg   # a district: its town is more useful than its province
+        if sights is not None and w >= 10 and x["subtype"] == "locality": j, d = g.at(lon[i], lat[i], 3.5); w += min(16, np.sort(np.maximum(0, f[j] - 50))[-10:].sum() / 15) if len(j) else 0   # of two towns with one name visitors mean the one with sights
+        out.append(dict(name=name, names=names, com=com, rules=x["names"].get("rules"), office=office, alt=[old] if old else [], L=int(L[i]), pop=p, wd=x["wikidata"], cc=x["country"] or "", lon=round(lon[i], 4), lat=round(lat[i], 4), w=w, region=reg, up=up[-1:], cap="country" in cap, cls=x["class"], sub=x["subtype"]))
+    # boroughs filed as towns: Manhattan and Kreuzberg belong to New York and Berlin
+    town = {}
+    for c in out:
+        if c["sub"] == "locality" and c["cls"] and c["pop"] > town.get((c["cc"], c["name"]), c)["pop"] * (((c["cc"], c["name"])) in town): town[c["cc"], c["name"]] = c
+    for c in out:
+        o = c["sub"] == "locality" and not c["cls"] and next((t for n in [*c["up"], c["region"] and c["region"][0]] if (t := town.get((c["cc"], n)))), None)
+        if o and o["pop"] > max(500000, 3 * c["pop"]) and abs(o["lat"] - c["lat"]) < 0.25 and abs(o["lon"] - c["lon"]) < 0.35: c.update(sub="borough", pop=1, region=(o["name"], {}))
     # the same town twice: same id, or (nearly) the same name a few km away
     out.sort(key=lambda c: -c["w"]); g = Near([c["lon"] for c in out], [c["lat"] for c in out], 0.2); drop = set(); keyf = [{fold(v) for v in [c["name"], *c["names"].values()]} for c in out]
     for a, c in enumerate(out):
@@ -181,18 +190,21 @@ def town_table(raw, sights=None):
             if b <= a or b in drop: continue
             o = out[b]; same = keyf[a] & keyf[b]
             part = o["pop"] and 0.4 < c["pop"] / o["pop"] < 2.5 and any(x.startswith(y + " ") for x in keyf[b] for y in keyf[a] if len(y) > 3)
-            if o["wd"] and o["wd"] == c["wd"] or same and dist < (12 if o["w"] < c["w"] - 5 else 6) or part and dist < 25: drop.add(b); c.setdefault("alt", []).extend(v for v in {o["name"], o["names"].get("en", "")} if v and fold(v) not in keyf[a]); c["pop"] = max(c["pop"], o["pop"] if o["sub"] == "locality" and dist < 8 else 0)
-    out = [c for i, c in enumerate(out) if i not in drop]
-    return out[:LIMIT]
+            if o["wd"] and o["wd"] == c["wd"] or same and dist < (12 if o["w"] < c["w"] - 5 else 6) or part and dist < 25: drop.add(b); c["alt"].extend(v for v in dict.fromkeys([o["name"], o["names"].get("en", ""), *o["alt"]]) if v and fold(v) not in keyf[a]); c["pop"] = max(c["pop"], o["pop"] if o["sub"] == c["sub"] == "locality" and dist < 8 else 0)
+    out = [c for i, c in enumerate(out) if i not in drop and not c["office"]][:LIMIT]; print("borrowed names removed:", townnames.borrowed(out))
+    known = {fold(v) for c in out if c["w"] >= 45 for v in (c["name"], c["names"].get("en"), c["names"].get("tr")) if v}   # 'Monaco' is Monaco, whatever Italians call Munich
+    for c in out: c["alt"] = townnames.aliases(c, c.pop("com"), c.pop("rules"), known)
+    return out
 
 
 def write_cities(cities, path):
-    cities = sorted(cities, key=lambda c: (c["cc"], round(c["lat"] * 2), c["lon"])); cc = sorted({c["cc"] for c in cities}); regs, ri = {}, []
+    """the towns in country order, behind them the islands, regions and ancient sites of areas.py (meta.areas = how many)"""
+    row = lambda c: (c["cc"], round(c["lat"] * 2), c["lon"]); more = areas.rows(); cities = sorted(cities, key=row) + sorted(more, key=row); cc = sorted({c["cc"] for c in cities}); regs, ri = {}, []
     for c in cities: k = c["region"][0] if c["region"] else ""; regs.setdefault(k, (len(regs), c["region"][1].get("en", "") if c["region"] else "")); ri.append(regs[k][0])
-    w = np.clip([c["w"] for c in cities], 0, 100); alt = ["\t".join(c.get("alt", [])[:4]) for c in cities]
-    n = zpk(path, {"n": len(cities), "countries": cc, "licence": "ODbL, (c) OpenStreetMap contributors, Overture Maps Foundation"}, {
+    w = np.clip([c["w"] for c in cities], 0, 110); alt = ["\t".join(c["alt"]) for c in cities]
+    n = zpk(path, {"n": len(cities), "areas": len(more), "countries": cc, "licence": "ODbL, (c) OpenStreetMap contributors, Overture Maps Foundation"}, {
         **name_columns([(c["name"], c["names"]) for c in cities]), "alt": lines(alt), "country": np.array([cc.index(c["cc"]) for c in cities], np.uint8 if len(cc) < 256 else np.uint16), "regions": lines(regs), "regions_en": lines([v[1] for v in regs.values()]),
-        "region": np.array(ri, np.uint16), "lon": deltas([round(c["lon"] * 1e4) for c in cities]), "lat": deltas([round(c["lat"] * 1e4) for c in cities]), "pop": varint([c["pop"] for c in cities]), "weight": np.round(w * 2.5).astype(np.uint8)})
+        "region": np.array(ri, np.uint16), "lon": deltas([round(c["lon"] * 1e4) for c in cities]), "lat": deltas([round(c["lat"] * 1e4) for c in cities]), "pop": varint([c["pop"] for c in cities]), "weight": np.round(w * 2.3).astype(np.uint8)})
     print(f"cities.bin: {len(cities)} towns, {n / 1e6:.2f} MB, {len(cc)} countries, {len(regs)} regions")
 
 
@@ -452,7 +464,7 @@ def write_sights(c, out, leaf=5000, zmax=13):
         for i in range(4): split(q[i], z + 1, 2 * x + i % 2, 2 * y + i // 2)
     split(c, 0, 0, 0)
     top = write_shard(f"{out}/top.bin", sorted((p for p in c if p["cat"] not in ("station", "pier") and not p.get("ad")), key=lambda p: -p["f"])[:4000])
-    with open(f"{out}/index.json", "w") as f: json.dump({"n": len(c), "licence": "ODbL, (c) OpenStreetMap contributors, Overture Maps Foundation; names: Wikidata (CC0)", "tiles": tiles}, f, separators=(",", ":"))
+    with open(f"{out}/index.json", "w") as f: json.dump({"n": len(c), "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors, Overture Maps Foundation; names: Wikidata (CC0); all sources in LICENSE.txt", "tiles": tiles}, f, separators=(",", ":"))
     print(f"places: {len(c)} in {len(tiles)} shards, {total / 1e6:.2f} MB, largest {big / 1e3:.0f} kB, top.bin {top / 1e3:.0f} kB")
 
 
@@ -468,7 +480,8 @@ if __name__ == "__main__":
         c = [p for p in c if p["cat"] in sights.HUB or p["f"] >= -1 and not (bad(p["name"]) or bad(p["names"].get("en", "")) or not p["wd"] and p["L"] < 3 and sights.NOTE.search(p["name"]))]
     if c: c = famous(raw, c)
     if c:   # over a million dictionaries: keep only what is written before the town table needs its memory
-        seen = {"lon": np.array([p["lon"] for p in c]), "lat": np.array([p["lat"] for p in c]), "fame": np.array([p["f"] if p["cat"] not in sights.HUB else 0 for p in c])}; c = choose(c); gc.collect()
+        seen = {"lon": np.array([p["lon"] for p in c]), "lat": np.array([p["lat"] for p in c]), "fame": np.array([p["f"] if p["cat"] not in sights.HUB else 0 for p in c])}; c = choose(c); gc.collect(); np.savez(f"{raw}/seen.npz", **seen)
+    elif os.path.exists(f"{raw}/seen.npz"): seen = dict(np.load(f"{raw}/seen.npz"))   # "cities" alone weighs villages with the sights of the last full run
     towns = town_table(raw, seen)
     if what != "sights": write_cities(towns, f"{out}/cities.bin")
     if c: countries(c, towns); write_sights(c, f"{out}/places")

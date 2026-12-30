@@ -13,7 +13,7 @@ const vec = (k: string, d: number[]) => new THREE.Vector3(...((q.get(k)?.split('
 export function createStage(o: { cam?: number[]; look?: number[]; ground?: boolean; hour?: number } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, reversedDepthBuffer: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Number(q.get('dpr') ?? 1)); renderer.setSize(innerWidth, innerHeight);
-  renderer.shadowMap.enabled = q.get('shadow') !== '0'; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.shadowMap.enabled = q.get('shadow') !== '0'; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping;
   document.body.style.margin = '0'; document.body.append(renderer.domElement);
   const scene = new THREE.Scene(), env = new Env(scene, { lat: 41.02, lon: 28.98, tz: 3, shadowMap: Number(q.get('shadow') ?? 2048) });
   env.setHour(Number(q.get('hour') ?? o.hour ?? 10));
@@ -21,7 +21,7 @@ export function createStage(o: { cam?: number[]; look?: number[]; ground?: boole
   camera.position.copy(vec('cam', o.cam ?? [10, 6, 14]));
   const controls = new OrbitControls(camera, renderer.domElement); controls.target.copy(vec('look', o.look ?? [0, 1, 0])); controls.update();
   if (q.get('ground') !== '0' && o.ground !== false) {
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8d8a83, roughness: 0.95 })); g.receiveShadow = true; scene.add(g);
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xb7c094 })); g.receiveShadow = true; scene.add(g);
   }
   const ticks: ((dt: number, t: number) => void)[] = [];
   let t = 0, last = performance.now(), manual = q.has('t');

@@ -24,7 +24,7 @@ export class BlockPool {
   private hire(i: number): Hand {
     let w: Hand; try { w = this.crashes > 5 ? new Local() : new Worker(new URL('../geo/worker.ts', import.meta.url), { type: 'module' }); } catch { w = new Local(); } w.onmessage = (e: MessageEvent<FromWorker>) => this.done(e.data);
     // a worker that could not start or died answers nobody: hand its jobs back and hire another one
-    w.onerror = (e) => { console.warn('block worker', e.message); const s = this.workers[i]; if (s?.w !== w) return; w.terminate(); const lost = [...this.flying].filter(([, f]) => f.w === i).map(([id]) => id); setTimeout(() => { if (this.workers[i]?.w !== w) return; if (this.crashes++ < 12) s.w = this.hire(i); for (const id of lost) this.done({ id, ok: false, error: 'the block worker stopped' }); }, 400); };
+    w.onerror = (e) => { console.warn('block worker', e.message); const s = this.workers[i]; if (s?.w !== w) return; w.terminate(); setTimeout(() => { if (this.workers[i]?.w !== w) return; const lost = [...this.flying].filter(([, f]) => f.w === i).map(([id]) => id); /* counted now: until here jobs still went to the dead one */ if (this.crashes++ < 12) s.w = this.hire(i); for (const id of lost) this.done({ id, ok: false, error: 'the block worker stopped' }); }, 400); };
     w.postMessage({ type: 'init', area: this.area, source: this.source, lean: device.lean } satisfies ToWorker); return w;
   }
   nets(key: number, prio = 0) { return this.ask(key, 'nets', prio) as Promise<NetBlock>; }
@@ -35,7 +35,7 @@ export class BlockPool {
     this.queue = this.queue.filter((j) => { if (j.prio !== Infinity) return true; this.open.delete(j.kind + j.key); j.reject(new Error('dropped')); return false; });
   }
   get pending() { return this.queue.length + this.flying.size; }
-  dispose() { for (const s of this.workers) s.w.terminate(); for (const j of this.queue) j.reject(new Error('dropped')); for (const f of this.flying.values()) f.job.reject(new Error('dropped')); this.queue = []; this.workers = []; this.flying.clear(); this.open.clear(); }
+  dispose() { for (const s of this.workers) s.w.terminate(); for (const j of this.open.values()) j.reject(new Error('dropped')); /* waiting, on their way or between two tries */ this.queue = []; this.workers = []; this.flying.clear(); this.open.clear(); }
 
   private ask(key: number, kind: Kind, prio: number): Promise<unknown> {
     const id = kind + key, o = this.open.get(id); if (o) { o.prio = Math.min(o.prio, prio); return o.promise; }

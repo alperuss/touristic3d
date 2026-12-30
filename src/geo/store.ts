@@ -7,7 +7,9 @@ const STALL = 12000; // ms without a single byte: the line is dead, better ask a
 
 export class Store {
   private cache: Promise<Cache | null>;
-  constructor(readonly name: string, tiles = true) { this.cache = open(tiles ? PREFIX + name : name); }
+  constructor(readonly name: string, private tiles = true) { this.cache = open(tiles ? PREFIX + name : name); }
+  /** forgets everything */
+  async drop() { try { await caches.delete(this.tiles ? PREFIX + this.name : this.name); } catch { /* there was none */ } }
   /** the stored bytes, or what `load` brings; null = there is no such tile */
   async bytes(key: string, load: () => Promise<ArrayBuffer | null>): Promise<ArrayBuffer | null> {
     const c = await this.cache; if (!c) return load(); const url = `https://tiles.invalid/${key}`, old = await read(c, url); if (old) return old.b;
@@ -46,4 +48,6 @@ export async function retry<T>(f: () => Promise<T>, n = 3): Promise<T> {
     if (!i && typeof navigator !== 'undefined' && navigator.onLine === false) await online(8000); await new Promise((r) => setTimeout(r, 300 * 2 ** i * (0.7 + Math.random() * 0.6)));
   }
 }
+/** a file of our own site: one lost request must not cost the sights or the lines of a city */
+export const fetchFile = async (url: string): Promise<ArrayBuffer> => (await retry(() => download(url))).b;
 const online = (ms: number) => new Promise<void>((r) => { const t = setTimeout(r, ms); globalThis.addEventListener?.('online', () => { clearTimeout(t); r(); }, { once: true }); });

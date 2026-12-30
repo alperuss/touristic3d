@@ -10,7 +10,7 @@ import { cityName, endName, nameOf, type Ctx, type Screen, type State } from './
 import { Dialogs } from './dialogs';
 import { Actions, fillEl, h, setAttr, store } from './dom';
 import { Explore } from './explore';
-import { I18n, detectLang, type TextKey } from './i18n';
+import { I18n, LANGS, detectLang, type TextKey } from './i18n';
 import { icon, sprite, swapIcon, type IconName } from './icons';
 import { Journey, hourSlider, isNight, syncHour } from './journey';
 import { Landing } from './landing';
@@ -25,7 +25,7 @@ export type { TextKey } from './i18n';
 const QUALITIES: (Quality | 'auto')[] = ['auto', 'low', 'medium', 'high', 'ultra'];
 
 export const createUi: CreateUi = (init) => {
-  const saved = store.get('lang') as Lang | null, act = init.actions, q0 = store.get('quality') as Quality | 'auto' | null;
+  const saved = LANGS.find(([l]) => l === store.get('lang'))?.[0] /* other pages of this server write into the same drawer */, act = init.actions, q0 = store.get('quality') as Quality | 'auto' | null;
   const root = h('div', 't3'), live = h('div', { class: 'sr', 'aria-live': 'polite', role: 'status' }), toastEl = h('div', { class: 'toast', role: 'status' }), pickBar = h('div', { class: 'pickbar plate', hidden: true }), tools = h('div', 'tools'), credit = h('footer', 'credit'), stream = h('i', { class: 'stream', 'aria-hidden': 'true' });
   const on = new Actions(root), off = new AbortController();
   const s: State = { screen: 'landing', area: null, from: null, to: null, routes: [], route: null, hour: init.hour, quality: q0 && QUALITIES.includes(q0) ? q0 : 'auto', labels: store.get('labels') !== '0', muted: store.get('muted') === '1', said: [], gone: null };
@@ -47,7 +47,11 @@ export const createUi: CreateUi = (init) => {
       picking = f; pickBar.hidden = false; fillEl(pickBar, icon('arrive', 24), h('p', null, h('b', null, c.i.t('pickHint')), h('small', null, c.i.t(f === 'from' ? 'fromLabel' : 'toLabel'))), h('button', { class: 'btn on-blue', a: 'pickCancel' }, c.i.t('cancel'))); root.classList.add('picking'); c.say(c.i.t('pickHint')); c.layout();
       act.pickOnMap().catch(() => null).then((e) => { if (picking !== f) return; endPick(); if (e) took(f, e); });
     },
-    locate(f) { const n = goSeq; wanted = true; target = null; act.locate().catch(() => null).then((e) => { if (n !== goSeq) return; if (!e) { c.toast(c.i.t('hintLocation'), 'warn'); return; } if (s.screen === 'landing') go('explore'); took(f, e); }); },
+    locate(f) {
+      const n = goSeq, was = s[f]; wanted = true; target = null; act.locate().then((e) => { // the answer takes up to twelve seconds: who has filled the field or set off meanwhile is left alone
+        if (n !== goSeq || s.screen === 'journey' || s.screen === 'arrived' || (s[f] && s[f] !== was)) return; if (!e) { c.toast(c.i.t('hintLocation'), 'warn'); return; } if (s.screen === 'landing') go('explore'); took(f, e);
+      }, () => { if (n !== goSeq) return; if (s.screen === 'landing' && landing.building) landing.problem(navigator.onLine === false ? 'offline' : 'load', () => c.locate(f)); else c.toast(c.i.t('hintLocation'), 'warn'); });
+    },
     layout() { if (layoutQueued) return; layoutQueued = true; requestAnimationFrame(() => { layoutQueued = false; const v = insets(), k = JSON.stringify(v); if (k !== lastInsets) { lastInsets = k; root.style.setProperty('--covered', `${v.bottom}px`); act.setInsets?.(v); } }); },
   };
   const panel = new Panel(c), explore = new Explore(c, panel), routes = new Routes(c, panel), journey = new Journey(c), arrival = new Arrival(c), landing = new Landing(c);
@@ -73,7 +77,7 @@ export const createUi: CreateUi = (init) => {
   /** address, history entry and window title of what is on screen now */
   function place() {
     const { from, to, area: a } = s, x = s.screen, level = x === 'landing' ? (landing.idle ? 0 : 1) : x === 'explore' ? 1 : x === 'routes' ? 2 : 3, both = from?.kind === 'place' && to?.kind === 'place' && level > 1;
-    trail.go(level, !level ? '' : x === 'landing' ? (target ? linkHash(target) : location.hash) : a ? linkHash({ lat: a.lat, lon: a.lon, trip: both ? [from.place.id, to.place.id] : undefined }) : '');
+    trail.go(level, !level ? '' : x === 'landing' ? (target ? linkHash(target) : location.hash) : a ? linkHash({ lat: a.lat, lon: a.lon, own: a.own, trip: both ? [from.place.id, to.place.id] : undefined }) : '');
     document.title = level > 1 && from && to ? `${endName(c, from)} → ${endName(c, to)} | Touristic3D` : level && (a || loadingCity) ? `${a ? cityName(c, a) : loadingCity} | Touristic3D` : `Touristic3D | ${c.i.t('tagline')}`;
   }
   /** back and forward buttons of the browser */
@@ -145,7 +149,7 @@ export const createUi: CreateUi = (init) => {
     streaming(v) { stream.classList.toggle('on', v); },
     setMode(m) { if (m !== s.screen && !(m === 'routes' && !s.routes.length)) go(m); },
     playback(p) { if (s.screen !== 'journey') return; if (p.t < lastT - 2) journey.seekedBack(); lastT = p.t; s.route = s.routes.includes(p.route) ? p.route : s.route ?? p.route; journey.playback(p); },
-    finished(r) { if (s.screen === 'arrived') return; go('arrived'); arrival.show(r); c.layout(); },
+    finished(r) { if (s.screen !== 'journey') return; /* another city is being opened already */ go('arrived'); arrival.show(r); c.layout(); },
     placeTapped(p) { if (picking || s.screen === 'journey' || s.screen === 'landing') return; if (s.screen !== 'explore') go('explore'); explore.openPlace(p, false); },
     stopTapped(e) { if (picking || s.screen === 'journey' || s.screen === 'landing') return; if (s.screen !== 'explore') go('explore'); explore.openStop(e); },
     unplayable(r) { if (s.screen !== 'journey') return; routes.drop(r); go('routes'); c.say(c.i.t(s.gone!)); },

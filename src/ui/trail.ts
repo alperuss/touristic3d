@@ -5,12 +5,12 @@
 import type { LonLat } from './api';
 
 /** #41.0082,28.9767 or #41.0082,28.9767/Q80541/Q91274 (start and destination by place id) */
-export interface Link extends LonLat { trip?: [string, string] }
+export interface Link extends LonLat { trip?: [string, string]; /** found by the visitor's own position: a shared address names the neighbourhood, not the front door */ own?: boolean }
 export function parseLink(hash: string): Link | null {
-  const m = /^#(-?[\d.]+),(-?[\d.]+)(?:\/([\w-]+)\/([\w-]+))?$/.exec(hash); if (!m) return null; const lat = Number(m[1]), lon = Number(m[2]);
+  const m = /^#(-?\d+(?:\.\d+)?)(?:,|%2c)(-?\d+(?:\.\d+)?)(?:\/([\w-]+)\/([\w-]+))?/i.exec(hash); if (!m) return null; /* messengers write %2C for the comma and take a full stop after the link along */ const lat = Number(m[1]), lon = Number(m[2]);
   return Math.abs(lat) <= 85 && Math.abs(lon) <= 180 ? { lat, lon, trip: m[3] ? [m[3], m[4]] : undefined } : null;
 }
-export const linkHash = (l: Link) => `#${l.lat.toFixed(4)},${l.lon.toFixed(4)}${l.trip ? `/${l.trip.join('/')}` : ''}`;
+export const linkHash = (l: Link) => `#${l.lat.toFixed(l.own ? 2 : 4)},${l.lon.toFixed(l.own ? 2 : 4)}${l.trip ? `/${l.trip.join('/')}` : ''}`;
 
 export class Trail {
   private readonly stack = [0]; private want = 0; private busy = 0; private url = '';

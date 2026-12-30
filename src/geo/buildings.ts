@@ -206,6 +206,7 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
   for (let i = 0; i < nOut; i++) { const b = all[i]; if (!b.dead) sur.built[sur.idx(b.x, b.z)] += b.area; }
   for (const p of ctx.places) { const c = String(p.p.basic_category ?? ''), x = p.parts[0][0], z = p.parts[0][1]; if (isRetail(c)) { retail.add(x, z); sur.retail[sur.idx(x, z)]++; continue; } if (/place_of_worship|religious_land/.test(c)) { const k = religionOf(c) ?? 'any'; let g = relig.get(k); if (!g) relig.set(k, (g = new PointGrid(20))); g.add(x, z); } if (/historic_site|monument/.test(c)) famous.add(x, z); }
   const cell = sur.g * sur.g, built = sur.box(sur.built, 3).map((v) => v / (49 * cell)), shops = sur.box(sur.retail, 3).map((v) => v / 1.2); // share of ground covered; retail places per hectare
+  const rim = borderDensity(all, nOut, ctx.places, R), around = (b: B): [number, number] => { if (b.border) return rim(b); const c = sur.idx(b.x, b.z); return [built[c], shops[c]]; };
   const luType = new BlockRaster(R, 8, 40);
   for (const f of ctx.landUse) if (f.type === 3) { const t = f.sub === 'medical' ? BType.Medical : f.sub === 'education' ? BType.Education : f.cls === 'industrial' ? BType.Industrial : f.sub === 'religious' ? BType.Religious : f.sub === 'military' ? BType.Military : f.cls === 'railway' ? BType.Transport : 0; if (t) luType.polygon(f.parts, t); }
 
@@ -247,7 +248,7 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
       if (b.type === BType.Generic || b.type === BType.Civic) { if (CASTLE.test(name)) b.type = BType.Castle; else if (b.type === BType.Generic) { const t = luType.at(b.x, b.z); if (t && b.area > 60) b.type = t; } }
       const said = b.type === BType.Religious || (b.type === BType.Generic && worshipName(name)) ? FAITH.find(([r]) => r.test(name))?.[1] : undefined; if (said) b.type = said;
       if ((b.type === BType.Religious && !/monastery|presbytery|convent/.test(b.f.cls)) || (b.type === BType.Generic && name && worshipName(name))) for (const [k, g] of relig) if (g.count(b.x, b.z, Math.min(22, Math.sqrt(b.area))) > 0 && (b.type === BType.Religious || k !== 'any')) { b.type = k === 'muslim' ? BType.Mosque : k === 'christian' ? BType.Church : k === 'any' ? BType.Religious : BType.Temple; }
-      if (b.type === BType.Generic && b.area < (built[sur.idx(b.x, b.z)] > 0.36 ? 13 : 26)) b.type = BType.Small; // in dense quarters 20 m2 is a full house
+      if (b.type === BType.Generic && b.area < (around(b)[0] > 0.36 ? 13 : 26)) b.type = BType.Small; // in dense quarters 20 m2 is a full house
       if (languages(b.f) >= 8 || b.type === BType.Castle || (b.f.sub === 'religious' && b.area > 90) || (name && b.area > 150 && (FINE.test(name) || ((b.type === BType.Generic || b.type === BType.Civic || b.type === BType.Entertainment) && STATELY.test(name))))) b.flags |= BFlag.Monument;
       if (b.type === BType.Castle || b.flags & BFlag.Monument && (b.f.sub === 'religious' || famous.count(b.x, b.z, Math.sqrt(b.area)) > 0)) b.flags |= BFlag.Historic;
     }
@@ -325,10 +326,10 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
   for (let i = nOut; i < all.length; i++) { const b = all[i]; if (!b.dead && b.parent < 0 && !b.known) b.dead = true; }
 
   // ---- heights: estimate the rest
-  estimate(all, nOut, ctx, style, sur, built, shops);
+  estimate(all, nOut, ctx, style, around);
 
   // ---- roofs
-  for (let i = 0; i < all.length; i++) { const b = all[i]; if (b.dead) continue; if (!(b.flags & BFlag.Hidden)) chooseRoof(b, ctx, style, built[sur.idx(b.x, b.z)]); else if (!(b.roofH > 0)) b.roofH = 0 /* untagged is NaN; an outline replaced by its parts or a shrine never gets a roof */; else b.roofH = Math.min(b.roofH, b.top - b.min); }
+  for (let i = 0; i < all.length; i++) { const b = all[i]; if (b.dead) continue; if (!(b.flags & BFlag.Hidden)) chooseRoof(b, ctx, style, around(b)[0]); else if (!(b.roofH > 0)) b.roofH = 0 /* untagged is NaN; an outline replaced by its parts or a shrine never gets a roof */; else b.roofH = Math.min(b.roofH, b.top - b.min); }
 
   // ---- facades and party walls
   const live = all.filter((b) => !b.dead && !(b.flags & BFlag.Hidden)), masks = streetMask(ctx, live);
@@ -354,7 +355,8 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
     }
   }
   // all parts of one building stand on one level, or a stepped tower would come apart on a slope
-  const group = new Map<string, number>(), split = new Set<string>(); for (const l of per) for (const p of l) if (p.b.part) split.add(p.b.id); /* parts stand on the foot of the whole building, also on a slope */ for (const l of per) for (const p of l) if (p.b.part || p.b.flags & BFlag.Hidden || split.has(p.b.id)) { const g = group.get(p.b.id); group.set(p.b.id, Math.min(g ?? Infinity, p.b.border ? p.ref : p.lo)); }
+  const group = new Map<string, number>(), both = new Map<string, number>(), split = new Set<string>(); for (const l of per) for (const p of l) if (p.b.part) split.add(p.b.id); /* parts stand on the foot of the whole building, also on a slope */ for (const l of per) for (const p of l) if (p.b.part || p.b.flags & BFlag.Hidden || split.has(p.b.id)) { const m = p.b.border && Number.isFinite(p.ref) ? both : group; m.set(p.b.id, Math.min(m.get(p.b.id) ?? Infinity, m === both ? p.ref : p.lo)); }
+  for (const [id, y] of both) group.set(id, y); // on the border only the border counts: the next block does not know the parts on this side
   rects.forEach((c, i) => { cells.set(c.key, pack(per[i], c.cx, c.cz, group)); });
   return { cells, shrines, stats };
 }
@@ -445,23 +447,41 @@ function partsOrOutline(all: B[], o: B, list: number[]) {
   if (rest) o.flags |= 256; // resolved in estimate(): parts are compared with the final outline height
 }
 
-function estimate(all: B[], nOut: number, ctx: BlockContext, style: StyleProfile, sur: Surroundings, built: Float32Array, shops: Float32Array) {
+/**
+ * What both blocks know around a house on their border: their tiles reach 1/64 of a side beyond it. All that is guessed from the
+ * neighbourhood looks at this strip only, or the one half of the house gets two storeys and the other one six.
+ */
+function common(b: B, R: Rect): Rect & { x: number; z: number } {
+  const m = (R.x1 - R.x0) / 64 - 0.3, x0 = b.x1 > R.x1 ? R.x1 - m : R.x0 - m, x1 = b.x0 < R.x0 ? R.x0 + m : R.x1 + m, z0 = b.z1 > R.z1 ? R.z1 - m : R.z0 - m, z1 = b.z0 < R.z0 ? R.z0 + m : R.z1 + m;
+  return { x0, x1, z0, z1, x: (Math.max(b.x0, x0) + Math.min(b.x1, x1)) / 2, z: (Math.max(b.z0, z0) + Math.min(b.z1, z1)) / 2 }; // a big one is cut off where the tile ends: its middle is that of the common piece
+}
+/** share of built ground and shops per 0.8 ha around a house on the border, from the common strip */
+function borderDensity(all: B[], nOut: number, places: Feat[], R: Rect): (b: B) => [number, number] {
+  const m = (R.x1 - R.x0) / 64, inner = (x0: number, x1: number, z0: number, z1: number) => x0 > R.x0 + m && x1 < R.x1 - m && z0 > R.z0 + m && z1 < R.z1 - m, rim: B[] = [], shop: number[] = [], done = new Map<B, [number, number]>();
+  for (let i = 0; i < nOut; i++) { const b = all[i]; if (!b.dead && !inner(b.x0, b.x1, b.z0, b.z1)) rim.push(b); } for (const p of places) { const [x, z] = p.parts[0]; if (!inner(x, x, z, z) && isRetail(String(p.p.basic_category ?? ''))) shop.push(x, z); }
+  return (b) => {
+    let d = done.get(b); if (d) return d; const q = common(b, R), x0 = Math.max(q.x0, q.x - 56), x1 = Math.min(q.x1, q.x + 56), z0 = Math.max(q.z0, q.z - 56), z1 = Math.min(q.z1, q.z + 56), near = rim.filter((o) => o.x0 < x1 && o.x1 > x0 && o.z0 < z1 && o.z1 > z0); let n = 0, hit = 0, s = 0;
+    for (let z = z0 + 3; z < z1; z += 6) for (let x = x0 + 3; x < x1; x += 6) { n++; if (near.some((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && pointIn(o.rings, x, z))) hit++; }
+    for (let i = 0; i < shop.length; i += 2) if (shop[i] > x0 && shop[i] < x1 && shop[i + 1] > z0 && shop[i + 1] < z1) s++;
+    done.set(b, (d = [hit / Math.max(1, n), (s * 112 * 112) / Math.max(1, (x1 - x0) * (z1 - z0)) / 1.2])); return d;
+  };
+}
+function estimate(all: B[], nOut: number, ctx: BlockContext, style: StyleProfile, around: (b: B) => [number, number]) {
   const FH = style.floorHeight, C = 60, grid = new Map<number, number[]>(), key = (i: number, j: number) => (i + 5000) * 20011 + (j + 5000), R = ctx.rect;
-  const strip = (b: B) => { const m = 34; return (b.x0 > R.x0 - m && b.x1 < R.x0 + m) || (b.x0 > R.x1 - m && b.x1 < R.x1 + m) || (b.z0 > R.z0 - m && b.z1 < R.z0 + m) || (b.z0 > R.z1 - m && b.z1 < R.z1 + m); };
-  const X: number[] = [], Z: number[] = [], F: number[] = [], A: number[] = [], K: number[] = [], St: boolean[] = [];
+  const X: number[] = [], Z: number[] = [], F: number[] = [], A: number[] = [], K: number[] = [], own: B[] = [];
   const kind = (b: B) => (b.type === BType.House ? 1 : b.type === BType.Small || b.type === BType.Roof ? 2 : b.type === BType.Industrial ? 3 : b.type >= BType.Religious && b.type <= BType.Temple ? 4 : 0);
-  for (let i = 0; i < nOut; i++) { const b = all[i]; if (b.dead || !b.known || b.area < 20) continue; const k = kind(b); if (k > 2) continue; const n = X.length; X.push(b.x); Z.push(b.z); F.push(clamp(b.floors || (b.top - (b.roofH > 0 ? b.roofH : 0) - 0.6) / FH, 1, 60)); A.push(Math.log(b.area)); K.push(k); St.push(strip(b)); const q = key(Math.floor(b.x / C), Math.floor(b.z / C)), l = grid.get(q); if (l) l.push(n); else grid.set(q, [n]); }
+  for (let i = 0; i < nOut; i++) { const b = all[i]; if (b.dead || !b.known || b.area < 20) continue; const k = kind(b); if (k > 2) continue; const n = X.length; X.push(b.x); Z.push(b.z); F.push(clamp(b.floors || (b.top - (b.roofH > 0 ? b.roofH : 0) - 0.6) / FH, 1, 60)); A.push(Math.log(b.area)); K.push(k); own.push(b); const q = key(Math.floor(b.x / C), Math.floor(b.z / C)), l = grid.get(q); if (l) l.push(n); else grid.set(q, [n]); }
   const ancient: B[] = []; for (let i = 0; i < nOut; i++) { const b = all[i]; if (b.area > 1500 && (b.type === BType.Mosque || b.type === BType.Church || b.type === BType.Temple || b.type === BType.Castle) && (languages(b.f) >= 20 || (ctx.area.country === 'JP' && b.type === BType.Temple))) ancient.push(b); }
   for (let i = 0; i < all.length; i++) {
     const b = all[i]; if (b.dead) continue;
     if (!b.part && Number.isNaN(b.top)) {
-      const c = sur.idx(b.x, b.z), cov = built[c], sh = shops[c], t = b.type, r1 = hash2(b.seed, 11), r2 = hash2(b.seed, 23), f = style.floors, minW = b.box.W; let fl: number;
+      const [cov, sh] = around(b), t = b.type, r1 = hash2(b.seed, 11), r2 = hash2(b.seed, 23), f = style.floors, minW = b.box.W; let fl: number;
       if (t === BType.Roof) { b.top = b.area > 900 ? 9 : b.area > 160 ? 6 : 4 + r1 * 0.6; b.floors = 1; continue; }
       const urban = smoothstep(0.16, 0.4, cov), centre = smoothstep(1.5, 14, sh) * smoothstep(0.2, 0.42, cov); let prior = lerp(lerp(f.house, f.street, urban), f.centre, centre);
       if (t === BType.House) prior = Math.min(prior, f.house + 0.8); else if (t === BType.Residential) prior = Math.max(prior, f.street - 0.5); else if (t === BType.Hotel || t === BType.Office) prior = Math.max(prior, f.street) + 0.5; else if (t === BType.Medical || t === BType.Education || t === BType.Civic) prior = clamp(prior, 2, 4);
       if (t === BType.Generic && b.area > 1800) prior = Math.min(prior, lerp(1.6, 4, urban)); if (b.area < 45) prior = Math.min(prior, 2.2);
-      let W = 0, s = 0; const gi = Math.floor(b.x / C), gj = Math.floor(b.z / C), la = Math.log(b.area), kb = kind(b);
-      if (kb < 3) for (let a = gi - 2; a <= gi + 2; a++) for (let d = gj - 2; d <= gj + 2; d++) for (const n of grid.get(key(a, d)) ?? []) { if ((b.border && !St[n]) || (K[n] !== kb && (K[n] === 2 || kb === 2))) continue; const e2 = (X[n] - b.x) ** 2 + (Z[n] - b.z) ** 2; if (e2 > 19600) continue; const w = Math.exp(-0.9 * Math.abs(A[n] - la)) / (1 + e2 / 1200); W += w; s += w * Math.log(Math.min(F[n], prior * 2.6)); }
+      let W = 0, s = 0; const q = b.border ? common(b, R) : null, mx = q ? q.x : b.x, mz = q ? q.z : b.z, gi = Math.floor(mx / C), gj = Math.floor(mz / C), la = Math.log(b.area), kb = kind(b);
+      if (kb < 3) for (let a = gi - 2; a <= gi + 2; a++) for (let d = gj - 2; d <= gj + 2; d++) for (const n of grid.get(key(a, d)) ?? []) { const o = own[n]; if ((q && (o.x0 < q.x0 || o.x1 > q.x1 || o.z0 < q.z0 || o.z1 > q.z1)) || (K[n] !== kb && (K[n] === 2 || kb === 2))) continue; const e2 = (X[n] - mx) ** 2 + (Z[n] - mz) ** 2; if (e2 > 19600) continue; const w = Math.exp(-0.9 * Math.abs(A[n] - la)) / (1 + e2 / 1200); W += w; s += w * Math.log(Math.min(F[n], prior * 2.6)); }
       fl = W > 0 ? Math.exp(lerp(Math.log(prior), s / W, W / (W + 0.55))) : prior;
       if (b.kura) { b.top = /櫓$/.test(b.f.name ?? '') ? 5.2 : clamp(2.7 + Math.min(minW, wingOf(b)) * 0.12, 3, 4.6); b.floors = 1; continue; }
       if (t === BType.Small) { b.top = b.area > 120 ? 4 + r1 : 2.5 + r1 * 0.8; b.floors = 1; continue; }

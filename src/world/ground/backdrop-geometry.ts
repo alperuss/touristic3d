@@ -1,7 +1,7 @@
 /** Far land of one z11 tile (10-20 km) from open elevation and land cover: a height mesh, a map of what covers it, and coarse houses for its towns. Runs in the ground worker. */
 import type { AreaDef } from '../../contracts';
 import { hash2 } from '../../core/math';
-import { decodePng, distance } from '../../geo/dem';
+import { decodePng, distance, fromSea } from '../../geo/dem';
 import { Frame, latOfTile } from '../../geo/frame';
 import { decode, type Feat } from '../../geo/tiles';
 
@@ -16,7 +16,7 @@ export interface Patch {
   houses: Float32Array; chunk: Uint32Array;
 }
 
-const heights = async (b: ArrayBuffer | null): Promise<Float32Array | null> => { if (!b) return null; try { const { data, ch } = await decodePng(b), o = new Float32Array(65536); for (let i = 0; i < 65536; i++) o[i] = data[i * ch] * 256 + data[i * ch + 1] + data[i * ch + 2] / 256 - 32768; return o; } catch { return null; } };
+const heights = async (b: ArrayBuffer | null, x: number, y: number): Promise<Float32Array | null> => { if (!b) return null; try { const { data, ch } = await decodePng(b), o = new Float32Array(65536); for (let i = 0; i < 65536; i++) o[i] = data[i * ch] * 256 + data[i * ch + 1] + data[i * ch + 2] / 256 - 32768; return fromSea(o, FAR_Z, x, y); } catch { return null; } };
 /** The open model holds broken points: needles of 300-4000 m in harbours and suburbs (Sydney, Rio, Hong Kong). What rises steeper than any real mountain of that size falls back to the land around it. */
 export function despike(t: Float32Array, mpp: number): Float32Array {
   const S = 256, R = 4, a = 2.3 * mpp, b = a * Math.SQRT2, L = t.slice(), bad = new Uint8Array(S * S); let any = false; // L: the highest land with slopes of at most 66 degrees under the model (Sugarloaf, Lion's Head and the Santorini caldera stay)
@@ -41,7 +41,7 @@ const COVER: Record<string, K> = { urban: K.Town, forest: K.Forest, mangrove: K.
 const USE: Record<string, K> = { residential: K.Town, developed: K.Town, commercial: K.Town, industrial: K.Town, education: K.Town, medical: K.Town, park: K.Shrub, cemetery: K.Shrub, golf: K.Shrub, forest: K.Forest };
 
 export async function buildPatch(p: PatchInput): Promise<Patch> {
-  const f = new Frame(p.area), r = f.rect(FAR_Z, p.x, p.y), cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, w = r.x1 - r.x0, d = r.z1 - r.z0, H = (await Promise.all(p.dem.map(heights))).map((t) => t && despike(t, w / 256)), y0 = p.area.y0;
+  const f = new Frame(p.area), r = f.rect(FAR_Z, p.x, p.y), cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, w = r.x1 - r.x0, d = r.z1 - r.z0, H = (await Promise.all(p.dem.map((b, i) => heights(b, p.x + (i & 1), p.y + (i >> 1))))).map((t) => t && despike(t, w / 256)), y0 = p.area.y0;
   const px = (i: number, j: number) => { const t = H[(j > 255 ? 2 : 0) + (i > 255 ? 1 : 0)] ?? H[0]; if (!t) return 0; const own = t === H[0]; return t[(own ? Math.min(255, j) : j & 255) * 256 + (own ? Math.min(255, i) : i & 255)]; };
 
   // --- what covers the land ----------------------------------------------------------------

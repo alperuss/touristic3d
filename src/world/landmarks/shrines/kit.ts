@@ -2,15 +2,15 @@
  * Geometry kit for places of worship and hero landmarks. A Builder collects one big vertex-coloured mesh for the shared
  * material in mat.ts. Local frame of every wall-like piece: x to the right as seen from outside, y up, +z towards the viewer.
  */
-import * as THREE from 'three';
+import { Box3, BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute, Sphere, Vector3 } from 'three';
 import earcut from 'earcut';
-import { K } from './mat';
+import { K } from './kinds';
 
-export { K } from './mat';
+export { K } from './kinds';
 export type P2 = [number, number];
 export type P3 = [number, number, number];
 export const PI = Math.PI, TAU = Math.PI * 2;
-const col = new THREE.Color();
+const lin = (v: number) => { const c = (v & 255) / 255; return c < 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }, enc = (c: number) => Math.round(Math.min(1, Math.max(0, c < 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)) * 255), hexOf = (r: number, g: number, b: number) => (enc(r) << 16) | (enc(g) << 8) | enc(b);
 
 export type Arch = 'flat' | 'round' | 'segment' | 'pointed' | 'horse' | 'ogee' | 'persian' | 'trefoil' | 'multi' | 'circle';
 export type Fill = 'glass' | 'stained' | 'lattice' | 'door' | 'dark' | 'blind' | 'none';
@@ -66,7 +66,7 @@ export interface LatheOpt { /** polygon with facets; radii are then apothems */ 
 export class Builder {
   readonly pos: number[] = []; readonly nor: number[] = []; readonly uv: number[] = []; readonly rgb: number[] = []; readonly am: number[] = []; readonly idx: number[] = [];
   private m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]; private nm = [1, 0, 0, 0, 1, 0, 0, 0, 1]; private flip = false;
-  private r = 1; private g = 1; private b = 1; private k: K = K.Plaster; private seed = 0.5; private inv = false;
+  protected r = 1; protected g = 1; protected b = 1; protected k: K = K.Plaster; protected seed = 0.5; private inv = false;
   flood = 0.5; occ = 1; du = 0; dv = 0;
   constructor(readonly near: boolean) {}
   /** pick a tessellation */
@@ -75,10 +75,10 @@ export class Builder {
   reset() { this.m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]; this.nm = [1, 0, 0, 0, 1, 0, 0, 0, 1]; this.flip = this.inv = false; }
   get tris() { return this.idx.length / 3; }
 
-  mat(k: K, hex: number, seed = 0.5): this { this.k = k; col.set(hex); this.r = col.r; this.g = col.g; this.b = col.b; this.seed = seed; return this; }
+  mat(k: K, hex: number, seed = 0.5): this { this.k = k; this.r = lin(hex >> 16); this.g = lin(hex >> 8); this.b = lin(hex); this.seed = seed; return this; }
   /** run f with another material and restore the old one */
   as(k: K, hex: number, f: () => void, seed = 0.5) { const o = [this.k, this.r, this.g, this.b, this.seed] as const; this.mat(k, hex, seed); f(); [this.k, this.r, this.g, this.b, this.seed] = o; }
-  get cur() { return { k: this.k, hex: col.setRGB(this.r, this.g, this.b).getHex() }; }
+  get cur() { return { k: this.k, hex: hexOf(this.r, this.g, this.b) }; }
 
   at(x: number, y: number, z: number, ry: number, f: () => void, s: number | P3 = 1, rx = 0, rz = 0) {
     const m = this.m, nm = this.nm, fl = this.flip, [sx, sy, sz] = typeof s === 'number' ? [s, s, s] : s;
@@ -140,7 +140,7 @@ export class Builder {
   stroke(p: P2[], w: number, z0: number, z1: number, closed = false) { const a = offsetLine(p, w / 2, closed), b = offsetLine(p, -w / 2, closed); this.band(b, a, z1, closed); this.reveal(a, z1, z0, true, 0.8, closed); this.reveal(b, z1, z0, false, 0.8, closed); }
 
   /** fills an opening whose outline has been cut out of the wall (near) or lays it on the wall (far) */
-  private opening(op: Op, z = 0) {
+  protected opening(op: Op, z = 0) {
     const fill = op.fill ?? 'glass', depth = op.depth ?? 0.28, K0 = this.k, C = [this.r, this.g, this.b, this.seed] as const, sd = (Math.abs(Math.sin(op.x * 12.9 + op.y * 78.2 + this.pos.length)) * 43.7) % 1;
     const infill = (o: P2[], zz: number) => { if (fill === 'none') return; const c = this.cur.hex; const [k, h] = ({ glass: [K.Glass, 0xffffff], stained: [K.Stained, 0xffffff], lattice: [K.Lattice, op.col ?? 0xe6dfd0], door: [K.Door, op.col ?? 0x5b3a24], dark: [K.Dark, op.col ?? 0x1c130d], blind: [K0, op.col ?? c] } as Record<string, [K, number]>)[fill]; this.as(k, h, () => this.face(o, [], zz, false, fill === 'blind' ? Math.max(0.5, 0.94 - depth * 0.34) : 0.95), sd); };
     this.at(op.x, op.y, z, 0, () => {
@@ -351,13 +351,12 @@ export class Builder {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < n * 3; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; }
     return { pos: new Float32Array(P), nor, uv: new Float32Array(this.uv), col: col16, m, ht, idx: n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), box: n ? [...lo, ...hi] : [0, 0, 0, 0, 0, 0] };
   }
-  geometry(): THREE.BufferGeometry { return toGeometry(this.data()); }
 }
 export interface MeshData { pos: Float32Array<ArrayBuffer>; nor: Int8Array<ArrayBuffer>; uv: Float32Array<ArrayBuffer>; col: Uint16Array<ArrayBuffer>; m: Uint8Array<ArrayBuffer>; ht: Uint16Array<ArrayBuffer>; idx: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>; box: number[] }
-export function toGeometry(d: MeshData): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry(), ib = (a: Int8Array | Uint16Array, s: number) => new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(a, 4), s, 0, true), [a, b, c, x, y, z] = d.box;
-  g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('normal', ib(d.nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2)); g.setAttribute('color', ib(d.col, 3)); g.setAttribute('aM', new THREE.BufferAttribute(d.m, 4, true)); g.setAttribute('aH', new THREE.BufferAttribute(d.ht, 2, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1));
-  g.boundingBox = new THREE.Box3(new THREE.Vector3(a, b, c), new THREE.Vector3(x, y, z)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere()); return g;
+export function toGeometry(d: MeshData): BufferGeometry {
+  const g = new BufferGeometry(), ib = (a: Int8Array | Uint16Array, s: number) => new InterleavedBufferAttribute(new InterleavedBuffer(a, 4), s, 0, true), [a, b, c, x, y, z] = d.box;
+  g.setAttribute('position', new BufferAttribute(d.pos, 3)); g.setAttribute('normal', ib(d.nor, 3)); g.setAttribute('uv', new BufferAttribute(d.uv, 2)); g.setAttribute('color', ib(d.col, 3)); g.setAttribute('aM', new BufferAttribute(d.m, 4, true)); g.setAttribute('aH', new BufferAttribute(d.ht, 2, true)); g.setIndex(new BufferAttribute(d.idx, 1));
+  g.boundingBox = new Box3(new Vector3(a, b, c), new Vector3(x, y, z)); g.boundingSphere = g.boundingBox.getBoundingSphere(new Sphere()); return g;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -393,5 +392,5 @@ export function domeProfile(s: DomeShape, n: number): P2[] {
   return o;
 }
 /** simple hex colour maths for tint variation */
-export const tint = (hex: number, f: number) => { const c = new THREE.Color(hex); return c.multiplyScalar(f).getHex(); };
-export const blend = (a: number, b: number, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
+export const tint = (hex: number, f: number) => hexOf(lin(hex >> 16) * f, lin(hex >> 8) * f, lin(hex) * f);
+export const blend = (a: number, b: number, t: number) => { const m = (s: number) => lin(a >> s) + (lin(b >> s) - lin(a >> s)) * t; return hexOf(m(16), m(8), m(0)); };

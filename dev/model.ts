@@ -1,0 +1,15 @@
+/** The kit of the model look on one table: checks light, pencil lines, parts and colours. */
+import { C, Kit, Part, solid } from '../src/model/kit';
+import { createStage } from './stage';
+
+const stage = createStage({ cam: [17, 9, 21], look: [0, 2, 0] }), k = new Kit(), s = stage.scene;
+k.box(60, 0.02, 7, 0, 0, 0, C.road, { edge: false }); for (let i = -9; i < 10; i++) k.box(1.6, 0.03, 0.14, i * 3.2, 0, 0, C.amber, { edge: false });
+k.both((q) => k.box(60, 0.14, 3, 0, 0, q * 5, C.pave));
+for (const [x, w, h, c] of [[-17, 9, 13, C.clay], [-7, 10, 16, 0xead9c4], [4, 11, 10, C.white], [15, 9, 19, 0xe5cfc0]] as const) { k.box(w, h, 9, x, 0, -11.2, c); for (let f = 0; f < h / 3 - 1; f++) for (let i = 0; i < 4; i++) k.pane(1.2, 1.6, x - w / 2 + (w / 4) * (i + 0.5), 2 + f * 3 + (f ? 0 : 0), -6.7, 0, 1); k.at(x, h, -11.2, 0, () => k.prism([[-w / 2 - 0.3, 4.8], [w / 2 + 0.3, 4.8], [w / 2 + 0.3, -4.8], [-w / 2 - 0.3, -4.8]], 0, 0.35, C.tile)); }
+s.add(k.mesh(solid()));
+const bus = new Kit(); bus.box(2.5, 2.5, 11.6, 0, 0.45, 0, 0xffffff, { part: Part.Tint, grad: 0.2 }).box(2.3, 0.15, 11, 0, 2.95, 0, C.clay); bus.both((q) => { for (let i = 0; i < 6; i++) bus.pane(1.6, 1.05, q * 1.25, 2, -4.6 + i * 1.84, q, 0); for (const z of [-3.9, 3.6]) bus.cyl(0.48, 0.48, 0.3, q * 1.15, 0.48, z, C.black, { axis: 'x', seg: 18 }).cyl(0.24, 0.24, 0.34, q * 1.16, 0.48, z, C.clay2, { axis: 'x' }); }); bus.pane(2.1, 1.5, 0, 1.95, -5.8, 0, -1).pane(1.7, 0.3, 0, 2.75, -5.82, 0, -1, C.amber, { part: Part.Glow }); bus.both((q) => bus.pane(0.4, 0.22, q * 0.9, 0.8, -5.8, 0, -1, 0xfff2c8, { part: Part.Lamp }).pane(0.3, 0.22, q * 0.95, 0.9, 5.8, 0, 1, 0xd8402c, { part: Part.Brake }));
+const b = bus.mesh(solid({ tint: C.royal })); b.position.set(-2, 0, 1.8); b.rotation.y = Math.PI / 2; s.add(b);
+const p = new Kit(); p.both((q) => p.box(0.15, 0.82, 0.18, q * 0.1, 0, 0, 0x3d4a61).box(0.11, 0.6, 0.14, q * 0.3, 0.8, 0, C.orange)).box(0.44, 0.62, 0.26, 0, 0.8, 0, C.orange).box(0.34, 0.46, 0.2, 0, 0.9, 0.22, C.navy).ball(0.15, 0, 1.6, 0, C.skin).ball(0.165, 0, 1.65, 0.01, 0x5b4636, { squash: 0.8 }); const m = p.mesh(solid()); m.position.set(3, 0.14, 4.6); s.add(m);
+const t = new Kit(); for (const [x, z, h] of [[-12, 5.4, 1], [-5, 5.4, 1.2], [10, 5.4, 0.9]]) t.at(x, 0.1, z, x, () => t.cyl(0.12, 0.1, 1.6, 0, 0, 0, C.trunk, { edge: false }).cyl(1.3, 0.8, 1.5, 0, 1.4, 0, C.leaf2, { seg: 7, sharp: false, edge: false }).cyl(1.05, 0.25, 1.4, 0, 2.7, 0, C.leaf, { seg: 7, edge: false }), 0, 0, h, h, h); for (const x of [-20, 19, 23]) t.at(x, 0, 9, 0, () => t.cyl(0.12, 0.12, 0.9, 0, 0, 0, C.trunk).cyl(1.2, 0, 2.8, 0, 0.8, 0, C.pine, { seg: 7 }).cyl(0.9, 0, 2.4, 0, 2.4, 0, C.leaf, { seg: 7 })); s.add(t.mesh(solid({ key: 'tree' })));
+const o = new Kit(); o.lathe([[3, 0], [3, 1.4], [3.2, 1.5], [2.9, 1.7], [2.7, 3], [1.9, 4.2], [0.8, 5], [0, 5.4]], 24, 0, 2, C.white, { seg: 24 }).prism([[26, 12], [31, 12], [32, 15], [28, 17]], 0, 3, C.sky); s.add(o.mesh(solid())); console.log('triangles', k.triangles, bus.triangles, p.triangles, t.triangles);
+stage.ready();

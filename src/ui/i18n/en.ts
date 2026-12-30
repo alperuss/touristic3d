@@ -76,10 +76,14 @@ export const en = {
   abOwn: 'All shapes, vehicles, people, textures, icons and sounds were made for this app. No photos, no satellite pictures, no brand liveries and no logos are used.',
   abEst: 'Travel times, waiting times and intervals are estimates. They are not live. Check with the operator before an important trip.',
   abAff: 'Touristic3D is independent. It is not connected with any transport operator, city or sight; names and line numbers only help you to find your way.',
-  abPrivacy: 'Your location is asked for only when you tap “Use my location”.',
+  abPrivacyT: 'Privacy', abPrivacy: 'Your location is asked for only when you tap “Use my location”; the exact position stays on your device.',
+  abNoTrack: 'There are no cookies, no accounts, no advertising and no visitor counting. Your settings and the parts of the map you have already loaded are kept in this browser only.',
+  abHosts: 'The page, the map and the descriptions come straight from the services below. As with every website, they receive your IP address and see what is loaded, and so roughly which area you are looking at.',
+  srcSite: 'This website', srcTiles: 'Map and heights of the area you look at',
   abMap: 'Map', abHeights: 'Heights', abSights: 'Sights and descriptions', abSoftware: 'Software', abFonts: 'Typefaces', abLicence: 'Licence', abDates: 'Data from {d}', abExtra: 'Further sources in this area',
   srcOsm: 'Streets, buildings, land use, public transport lines and stops', srcOverture: 'Combined world map: buildings, streets, water, places', srcFootprints: 'Extra building outlines, part of Overture Maps', srcCover: 'Forest, grassland, fields and desert beyond the mapped areas', srcTerrain: 'Elevation tiles, compiled from many public surveys',
   srcWikidata: 'Names and fame of the sights', srcWikipedia: 'Descriptions, loaded when you open a sight', srcFonts: 'Lettering of this app', srcLib: 'Open source libraries',
+  srcWorld: 'Our own collection of towns, sights and public transport lines, made from the sources named here', srcPlaces: 'Shops, cafés and sights, part of Overture Maps', srcBase: 'More streets, land and water, part of Overture Maps',
 
   // --- hints from the app
   hintDrag: 'Drag to look around', hintFree: 'Drag to turn, two fingers or the wheel to move', hintLocation: 'Your location is not available. Choose the start on the map instead.', hintFar: 'These two points are far apart. Choose a start in the same city.',

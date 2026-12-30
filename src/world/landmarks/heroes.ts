@@ -18,7 +18,7 @@ export { HEROES, levelGround, placeHeroes, type Hero, type HeroId } from './hero
 export const heroIds = () => HEROES.filter((h) => MAKE[h.id]).map((h) => h.id);
 /** Model with its origin on the ground in the middle of the building, front towards -z. One draw call. */
 export function createHero(id: HeroId, lod: 0 | 1): THREE.Group {
-  const g = new THREE.Group(), b = buildHero(id, lod); if (b) { const m = new THREE.Mesh(b.geometry(), shrineMaterial()); m.castShadow = m.receiveShadow = true; m.name = `hero:${id}:${lod}`; g.add(m); } return g;
+  const g = new THREE.Group(), b = buildHero(id, lod); if (b) { const m = new THREE.Mesh(toGeometry(b.data()), shrineMaterial()); m.castShadow = m.receiveShadow = true; m.name = `hero:${id}:${lod}`; g.add(m); } return g;
 }
 
 const RANGE: Record<Quality, [near: number, far: number]> = { low: [160, 6000], medium: [330, 9000], high: [650, 14000], ultra: [1000, 20000] };

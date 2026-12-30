@@ -1,7 +1,7 @@
 /** Elevation: terrarium PNG tiles -> clean land surface + water levels for a block. */
 import { levelGround, placeHeroes } from '../world/landmarks/hero/table';
 import { BLOCK_Z, CELLS, GRID, CELL_Z } from '../contracts';
-import { type Frame, type Rect, keyTile, tileKey } from './frame';
+import { type Frame, type Rect, keyTile, latOfTile, tileKey } from './frame';
 import { decode, polygons, type TileSource } from './tiles';
 
 /** Minimal PNG reader (8 bit RGB/RGBA, not interlaced): exact bytes, no colour management, works in Node too. */
@@ -28,7 +28,16 @@ export async function decodePng(buf: ArrayBuffer): Promise<{ w: number; h: numbe
 }
 const decoded = new WeakMap<ArrayBuffer, Promise<Float32Array>>(); // nine blocks read the same tile
 export async function demTile(src: TileSource, z: number, x: number, y: number): Promise<Float32Array | null> {
-  const b = await src.dem(z, x, y); if (!b) return null; let p = decoded.get(b); if (!p) decoded.set(b, (p = heights(b))); return p;
+  const b = await src.dem(z, x, y); if (!b) return null; let p = decoded.get(b); if (!p) decoded.set(b, (p = heights(b).then((h) => fromSea(h, z, x, y)))); return p;
+}
+/**
+ * The Caspian lies 28 m below the oceans. Around it heights are counted from its own surface, so "the sea is at 0" holds in Baku too
+ * and no quay becomes a cliff. The shift fades out over a degree and a half inland, where nobody sees the sea.
+ */
+export function fromSea(h: Float32Array, z: number, x: number, y: number): Float32Array {
+  const n = 2 ** z, ramp = (v: number, a: number, b: number) => Math.min(1, Math.max(0, Math.min(v - a, b - v) / 1.5 + 1)), lon = (i: number) => ((x + i / 256) / n) * 360 - 180;
+  if (lon(256) < 45 || lon(0) > 56) return h; const u = Float32Array.from({ length: 256 }, (_, i) => ramp(lon(i), 46.5, 54.5));
+  for (let j = 0; j < 256; j++) { const k = 28 * ramp(latOfTile(y + j / 256, z), 36.3, 47.4); if (k) for (let i = 0; i < 256; i++) h[j * 256 + i] += k * u[i]; } return h;
 }
 async function heights(b: ArrayBuffer): Promise<Float32Array> {
   const { data, ch } = await decodePng(b), out = new Float32Array(65536);
@@ -133,12 +142,15 @@ export async function buildDem(src: TileSource, frame: Frame, key: number, sea: 
   for (const p of sea) rasterize(p, S, ox, oz, sx, sz, wet, 2);
   // land smoothed without letting water pull it down; the source is a 25-30 m model with roof noise in dense quarters
   const land = new Uint8Array(S * S), w = new Float32Array(S * S), v = new Float32Array(S * S); let any = false, anySea = false, anyInland = false;
-  for (let i = 0; i < S * S; i++) { if (wet[i] === 2) anySea = true; else if (wet[i] === 1) anyInland = true; if (!wet[i] && !(h[i] < -30)) { land[i] = 1; w[i] = 1; v[i] = h[i]; any = true; } }
+  for (let i = 0; i < S * S; i++) { if (wet[i] === 2) anySea = true; else if (wet[i] === 1) anyInland = true; } // both flags first: they decide what a depth means
+  const q: number[] = []; if (anyInland) for (let i = 0; i < S * S; i += 7) if (!wet[i] && h[i] > -500) q.push(h[i]); q.sort((a, b) => a - b); const p = q.length > 50 ? q[Math.floor(q.length * 0.05)] : NaN;
+  // the depths of a sea reach over its shores and are no ground; without a sea it is a valley below its level (Dead Sea, Death Valley)
+  const valley = !anySea && (!anyInland || p < -30), bottom = valley ? -500 : -30; for (let i = 0; i < S * S; i++) if (!wet[i] && !(h[i] < bottom)) { land[i] = 1; w[i] = 1; v[i] = h[i]; any = true; }
   // harbours and lakes carry depths (or plain rubbish, -1800 m in Sydney) in the source: water never lies below its lowest shores
-  if (anyInland) { const q: number[] = []; for (let i = 0; i < S * S; i += 7) if (!wet[i] && h[i] > -500) q.push(h[i]); q.sort((a, b) => a - b); const p = q.length > 50 ? q[Math.floor(q.length * 0.05)] : NaN, low = p > 0.3 ? 0 : p - 1.5; if (low < 0.1) for (let i = 0; i < S * S; i++) if (h[i] < low) h[i] = low; }
+  if (anyInland) { const low = p > 0.3 ? 0 : (valley ? q[0] /* its slopes go far below the twentieth part */ : p) - 1.5; if (low < 0.1) for (let i = 0; i < S * S; i++) if (h[i] < low) h[i] = low; }
   const off = new Float32Array(S * S); if (any) { const o = opened(h, land, S, Math.round(OPEN)); for (let i = 0; i < S * S; i++) if (land[i] && o[i] > -1e8) { off[i] = Math.max(0, h[i] - o[i]); v[i] = o[i]; } await lowShore(src, frame, bx, by, M, S, sx, tiles, v, off); }
   const sig = 26 / sx, bw = blur(w, S, sig), bv = blur(v, S, sig), L = new Float32Array(S * S);
-  const near = any ? distance(land, S).near : null;
+  const shore = any ? distance(land, S) : null, near = shore?.near;
   for (let i = 0; i < S * S; i++) L[i] = bw[i] > 0.03 ? bv[i] / bw[i] : NaN;
   for (let i = 0; i < S * S; i++) if (Number.isNaN(L[i])) L[i] = near && near[i] >= 0 && bw[near[i]] > 0.03 ? bv[near[i]] / bw[near[i]] : 1.5;
   plains(tiles, L, S, M, sx);
@@ -157,7 +169,7 @@ export async function buildDem(src: TileSource, frame: Frame, key: number, sea: 
   if (anySea) {
     const mask = new Uint8Array(S * S); for (let i = 0; i < S * S; i++) { mask[i] = wet[i] === 2 ? 1 : 0; if (mask[i]) W[i] = 0; }
     const { d } = distance(mask, S);
-    for (let i = 0; i < S * S; i++) { const q = 1.5, t = Math.min(1, (d[i] * sx) / 60), k = t * t * (3 - 2 * t), hi = Math.max(L[i], q); L[i] = q + (hi - q) * (hi < 12 ? k : Math.max(k, Math.min(1, (hi - 12) / 10))); if (d[i] * sx < 40) W[i] = wet[i] === 1 ? W[i] : 0; }
+    for (let i = 0; i < S * S; i++) { const q = 1.5, t = Math.min(1, (d[i] * sx) / 60), k = t * t * (3 - 2 * t), out = wet[i] === 2 && shore ? Math.min(1, Math.max(0, (shore.d[i] * sx - 25) / 35)) : 0 /* a cliff ends at its foot: piers and ferry houses in front of it stand at the water */, hi = q + (Math.max(L[i], q) - q) * (1 - out); L[i] = q + (hi - q) * (hi < 12 ? k : Math.max(k, Math.min(1, (hi - 12) / 10))); if (d[i] * sx < 40) W[i] = wet[i] === 1 ? W[i] : 0; }
   }
   const LL = blur(L, S, 1), DD = blur(off, S, 60 / sx), out = new Float32Array(N * N), wo = new Float32Array(N * N), doubt = new Float32Array(N * N), pin = new Uint8Array(N * N), step = 256 / (N - 1);
   const bil = (g: Float32Array, fx: number, fy: number) => { const x = Math.floor(fx), y = Math.floor(fy), a = fx - x, b = fy - y, i = y * S + x; return (g[i] * (1 - a) + g[i + 1] * a) * (1 - b) + (g[i + S] * (1 - a) + g[i + S + 1] * a) * b; };

@@ -2,10 +2,11 @@
 import type { AreaDef } from '../contracts';
 import { buildBlockFrom, buildNets } from './block';
 import { addPlaces, loadContext, type BlockContext } from './context';
+import { wrapX } from './frame';
 import { PackSource } from './pack';
 import { FolderSource, LiveSource, type Theme, type TileSource } from './tiles';
 
-export type SourceDef = { kind: 'live'; release: string } | { kind: 'folder' | 'pack'; base: string };
+export type SourceDef = { kind: 'live'; release: string; flat?: boolean /* no terrain server today */ } | { kind: 'folder' | 'pack'; base: string };
 export type ToWorker = { type: 'init'; area: AreaDef; source: SourceDef; lean?: boolean /* small caches */ } | { type: 'block' | 'nets'; id: number; key: number };
 export type FromWorker = { id: number; ok: true; data: unknown } | { id: number; ok: false; error: string } | { id: number; loaded: true };
 
@@ -14,11 +15,11 @@ export class RecentSource implements TileSource {
   private last = new Map<string, Promise<ArrayBuffer | null>>(); readonly release: string;
   constructor(private src: TileSource, private keep = 20) { this.release = src.release; }
   private get(k: string, f: () => Promise<ArrayBuffer | null>) { let p = this.last.get(k); if (p) this.last.delete(k); else { p = f(); p.catch(() => this.last.delete(k)); } this.last.set(k, p); while (this.last.size > this.keep) this.last.delete(this.last.keys().next().value!); return p; }
-  vector(theme: Theme, z: number, x: number, y: number) { return this.get(`${theme}/${z}/${x}/${y}`, () => this.src.vector(theme, z, x, y)); }
-  dem(z: number, x: number, y: number) { return this.get(`dem/${z}/${x}/${y}`, () => this.src.dem(z, x, y)); }
+  vector(theme: Theme, z: number, x: number, y: number) { x = wrapX(x, z); /* the neighbour across the date line */ return this.get(`${theme}/${z}/${x}/${y}`, () => this.src.vector(theme, z, x, y)); }
+  dem(z: number, x: number, y: number) { x = wrapX(x, z); return this.get(`dem/${z}/${x}/${y}`, () => this.src.dem(z, x, y)); }
   forget() { this.last.clear(); }
 }
-export const makeSource = (s: SourceDef, keep?: number): RecentSource => new RecentSource(s.kind === 'live' ? new LiveSource(s.release) : s.kind === 'pack' ? new PackSource(s.base) : new FolderSource(s.base), keep);
+export const makeSource = (s: SourceDef, keep?: number): RecentSource => new RecentSource(s.kind === 'live' ? new LiveSource(s.release, s.flat) : s.kind === 'pack' ? new PackSource(s.base) : new FolderSource(s.base), keep);
 const IDLE = 12000; // ms without work until the caches are emptied: the tiles are still in the browser's store
 /** every distinct ArrayBuffer inside a plain data structure */
 export function buffersOf(o: unknown, out = new Set<ArrayBuffer>()): Set<ArrayBuffer> {

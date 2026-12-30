@@ -6,8 +6,9 @@
  * No DOM, no three.js: works in the page, in workers and in Node.
  */
 import type { City, Lang, Place, PlaceCat } from '../contracts';
-import { fetchBytes, inflate, parseZpk, type TypedArray } from '../core/pack';
+import { inflate, parseZpk, type TypedArray } from '../core/pack';
 import { tileX, tileY } from './frame';
+import { fetchFile } from './store';
 
 export const LANGS: readonly Lang[] = ['tr', 'en', 'de', 'fr', 'es', 'it', 'ru', 'ar', 'ja', 'zh'];
 export const CATS: readonly PlaceCat[] = ['mosque', 'church', 'temple', 'palace', 'castle', 'museum', 'tower', 'monument', 'market', 'square', 'bridge', 'park', 'viewpoint', 'beach', 'street', 'stadium', 'theatre', 'zoo', 'ruins', 'station', 'airport', 'pier', 'hotel', 'building', 'nature', 'other'];
@@ -42,7 +43,7 @@ class Index {
   }
   private line(pos: number) { let a = 0, b = this.start.length - 2; while (a < b) { const m = (a + b + 1) >> 1; if (this.start[m] <= pos) a = m; else b = m - 1; } return a; }
   /** up to `max` lines per kind of match -> quality: 4 a name equals q, 3 starts with it, 2 a word starts with it, 1 inside a word */
-  find(q: string, max: number): Map<number, number> {
+  find(q: string, max: number, inside = true): Map<number, number> {
     const out = new Map<number, number>(); if (!q) return out;
     const scan = (needle: string, quality: number) => {
       let n = 0;
@@ -52,12 +53,12 @@ class Index {
       }
     };
     scan('\n' + q, 3); scan('\t' + q, 3); scan(' ' + q, 2);
-    if (out.size < 5 && (q.length > 2 || /[^\u0000-\u024f]/.test(q))) scan(q, 1);
+    if (inside && out.size < 5 && (q.length > 2 || /[^\u0000-\u024f]/.test(q))) scan(q, 1);
     return out;
   }
   /** one typing error: a letter wrong, missing or too many. Only tried when nothing else matches. */
   fuzzy(q: string, max: number): Map<number, number> {
-    const out = new Map<number, number>(); if (q.length < 5) return out;
+    const out = new Map<number, number>(); if (q.length < 5 || q.length > 60) return out; // a pasted page is no typing error, and the pattern grows with the square of its length
     const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), alt: string[] = [];
     for (let i = 1; i < q.length; i++) { alt.push(`${esc(q.slice(0, i))}[^\\n\\t]${esc(q.slice(i + 1))}`, `${esc(q.slice(0, i))}[^\\n\\t]${esc(q.slice(i))}`, esc(q.slice(0, i) + q.slice(i + 1))); if (i < q.length - 1 && q[i] !== q[i + 1]) alt.push(esc(q.slice(0, i) + q[i + 1] + q[i] + q.slice(i + 2))); }
     const re = new RegExp(`[\\n\\t ](?:${alt.join('|')})`, 'g');
@@ -70,8 +71,16 @@ function foldBlock(s: string): string {
   return s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u0591-\u05c7\u0610-\u061a\u064b-\u065f\u0670'’‘ʻʼʿʾ`´]/g, '')
     .replace(/[ıßæœøđðþłħŋəةىیکـ]/g, (c) => SPECIAL[c]).replace(/[ \u00a0\-‐‑–—_.,;:/\\()[\]"“”„«»·・!?&+|]+/g, ' ').replace(/ ?([\n\t]) ?/g, '$1');
 }
-/** "muenchen" also finds "München" (folded to "munchen") */
-const variants = (q: string) => { const v = q.replace(/([aou])e/g, '$1'); return v !== q && v.length > 2 ? [q, v] : [q]; };
+/** "muenchen" also finds "München" (folded to "munchen"), "st petersburg" Saint Petersburg, "mt fuji" Mount Fuji */
+const variants = (q: string) => {
+  const v = [q], add = (a: string) => { if (a.length > 2 && !v.includes(a)) v.push(a); }; add(q.replace(/([aou])e/g, '$1'));
+  if (/\b(st|saint|sankt|mt)\b/.test(q)) { add(q.replace(/\bst\b/g, 'saint')); add(q.replace(/\b(st|saint)\b/g, 'sankt')); add(q.replace(/\b(saint|sankt)\b/g, 'st')); add(q.replace(/\bmt\b/g, 'mount')); }
+  return v;
+};
+/** where a language is at home: there people know the small towns too (Kaş for a Turk, though Kazan is larger) */
+const HOME: Partial<Record<Lang, string>> = { tr: 'TR CY', de: 'DE AT CH', fr: 'FR', es: 'ES', it: 'IT', ru: 'RU', ja: 'JP', zh: 'CN TW HK' };
+/** what people say for a country besides its proper names, folded */
+const LANDS: Record<string, string> = { US: 'usa,america,amerika,abd,birlesik devletler,etats unis,estados unidos,stati uniti,сша,америка,米国,アメリカ', GB: 'uk,great britain,britain,ingiltere', TR: 'turkey,turkiye,turkei', NL: 'holland,hollanda,pays bas', CZ: 'czech republic,cek cumhuriyeti', AE: 'uae,emirates,bae', KR: 'korea,guney kore', RU: 'russia', MM: 'burma,myanmar', CI: 'ivory coast', XK: 'kosovo', XW: 'palestine,filistin', CD: 'congo', MK: 'macedonia,makedonya' };
 
 // ---------------------------------------------------------------------------------------- decoding
 export type Reader = (url: string) => Promise<ArrayBuffer>;
@@ -109,54 +118,88 @@ export function distanceKm(lon0: number, lat0: number, lon1: number, lat1: numbe
   return 12742 * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-interface CityTable { n: number; name: string[]; col: Partial<Record<Lang, string[]>>; country: string[]; ci: TypedArray; region: string[]; ri: TypedArray; lon: Int32Array; lat: Int32Array; pop: Float64Array; weight: TypedArray; order: Uint32Array; index: Index; grid: Map<number, number[]> }
+/** `towns` of the n lines are towns, the rest islands, regions and ancient sites (tools/worlddata/areas.py) */
+interface CityTable { n: number; towns: number; lands: Map<string, string>; best: Map<string, number[]>; regionIds: Map<string, number[]>; name: string[]; col: Partial<Record<Lang, string[]>>; country: string[]; ci: TypedArray; region: string[]; ri: TypedArray; lon: Int32Array; lat: Int32Array; pop: Float64Array; weight: TypedArray; order: Uint32Array; index: Index; grid: Map<number, number[]> }
 
 export class PlacesWorld {
   private table?: Promise<CityTable>; private tiles?: Promise<{ z: number; x: number; y: number; n: number }[]>; private topJob?: Promise<Shard>;
   private shards = new Map<string, Promise<Shard>>(); private loaded = new Map<string, Shard>(); private objs = new Map<number, City>();
   /** `base` = URL of public/world (no trailing slash needed). `read` can be replaced in Node. */
-  constructor(private base: string, private read: Reader = fetchBytes) { this.base = base.replace(/\/+$/, ''); }
+  constructor(private base: string, private read: Reader = fetchFile) { this.base = base.replace(/\/+$/, ''); }
 
   /** Loads the shard list and the world's most famous places (small). search() works on what is loaded. */
   async ready(): Promise<void> { await Promise.all([this.list(), this.top()]); }
   /** downloads the town list ahead of the first keystroke */
-  async preloadCities(): Promise<void> { await this.cityTable(); }
+  async preloadCities(): Promise<void> { void this.top().catch(() => {}); await this.cityTable(); }
 
   // --- towns ---
   private cityTable(): Promise<CityTable> {
     return (this.table ??= (async () => {
-      const { meta, a } = parseZpk<{ n: number; countries: string[] }>(await inflate(await this.read(`${this.base}/cities.bin`))), n = meta.n, name = text(a.name), col = nameCols(a), alt = text(a.alt);
-      const lon = deltas(a.lon, n), lat = deltas(a.lat, n), order = new Uint32Array(n).map((_, i) => i).sort((i, j) => a.weight[j] - a.weight[i]), grid = new Map<number, number[]>();
-      for (let i = 0; i < n; i++) { const k = cellOf(lon[i] / 1e4, lat[i] / 1e4), g = grid.get(k); if (g) g.push(i); else grid.set(k, [i]); }
-      const lines = Array.from(order, (i) => line(name[i], col, i, alt[i]));
-      return { n, name, col, country: meta.countries, ci: a.country, region: text(a.regions), ri: a.region, lon, lat, pop: varints(a.pop, n), weight: a.weight, order, index: new Index(lines), grid };
+      const { meta, a } = parseZpk<{ n: number; areas?: number; countries: string[] }>(await inflate(await this.read(`${this.base}/cities.bin`))), n = meta.n, towns = n - (meta.areas ?? 0), name = text(a.name), col = nameCols(a), alt = text(a.alt);
+      const lon = deltas(a.lon, n), lat = deltas(a.lat, n), pop = varints(a.pop, n), known = (i: number) => a.weight[i] / 2.3 + 12 * Math.log10(1 + pop[i]) /* of a country people mean New York and Istanbul rather than its capital */, order = new Uint32Array(n).map((_, i) => i).sort((i, j) => a.weight[j] - a.weight[i]), grid = new Map<number, number[]>();
+      for (let i = 0; i < towns; i++) if (pop[i] !== 1) /* a quarter: who stands in Manhattan is in New York */ { const k = cellOf(lon[i] / 1e4, lat[i] / 1e4), g = grid.get(k); if (g) g.push(i); else grid.set(k, [i]); }
+      const lines = Array.from(order, (i) => line(name[i], col, i, alt[i])), region = text(a.regions), regionEn = text(a.regions_en), regionIds = new Map<string, number[]>(), best = new Map<string, number[]>();
+      region.forEach((r, k) => { for (const v of new Set([fold(r), fold(regionEn[k])])) if (v) { const l = regionIds.get(v); if (l) l.push(k); else regionIds.set(v, [k]); } });
+      for (const i of order) if (i < towns) for (const k of [meta.countries[a.country[i]], String(a.region[i])]) { const l = best.get(k); if (!l) best.set(k, [i]); else if (l.length < 12) l.push(i); }
+      for (const cc of meta.countries) best.get(cc)?.sort((i, j) => known(j) - known(i));
+      return { n, towns, lands: landNames(meta.countries), best, regionIds, name, col, country: meta.countries, ci: a.country, region, ri: a.region, lon, lat, pop, weight: a.weight, order, index: new Index(lines), grid };
     })().catch((e) => { this.table = undefined; throw e; }));
   }
   private city(t: CityTable, i: number): City {
     let c = this.objs.get(i); if (c) return c;
-    c = { name: t.name[i], country: t.country[t.ci[i]], lon: t.lon[i] / 1e4, lat: t.lat[i] / 1e4, pop: t.pop[i] };
+    c = { name: t.name[i], country: t.country[t.ci[i]], lon: t.lon[i] / 1e4, lat: t.lat[i] / 1e4, pop: t.pop[i] }; if (i >= t.towns) c.sort = 'area';
     const names = namesAt(t.col, i), r = t.region[t.ri[i]]; if (names) c.names = names; if (r && r !== c.name && r !== names?.en) c.region = r;
     this.objs.set(i, c); return c;
   }
-  /** Towns matching `q` in any language, best first. An empty query gives the best known cities. "paris, us" or "paris texas" narrows by country or region. */
+  /**
+   * What the start page offers for `q` in any language, best first: towns, islands and regions, the towns of a country or region, and the most famous sights on Earth (City.sort tells which).
+   * An empty query gives the best known cities. "paris, us", "paris texas" or "eiffel tower paris" narrows by country, region or town.
+   */
   async cities(q: string, lang: Lang, limit = 8): Promise<City[]> {
-    const t = await this.cityTable(), f = fold(q);
-    if (!f) return Array.from(t.order.subarray(0, limit), (i) => this.city(t, i));
-    const rank = (hits: Map<number, number>, want?: string) => {
-      const s: { i: number; s: number }[] = [];
+    const [t, top] = await Promise.all([this.cityTable(), Promise.race([this.top().catch(() => null), new Promise<null>((r) => setTimeout(r, 1500, null)) /* towns do not wait for the sights */])]), f = fold(q), vs = variants(f);
+    if (!f) return Array.from(t.order.filter((i) => i < t.towns).subarray(0, limit), (i) => this.city(t, i));
+    type Hit = { s: number; c: City };
+    const own = (mine: string, name: string, en: string | undefined, all: string[], quality: number) => { const n = [mine, fold(name), en ? fold(en) : '']; return all.some((v) => n.includes(v)) ? (all[0].length > 3 ? 26 : 14) : all.some((v) => mine.startsWith(v)) ? (quality === 4 ? 18 : 6) /* Rothenburg is also the short name of Rothenburg ob der Tauber */ : all.some((v) => n.some((x) => x.startsWith(v))) ? 0 : -10; };
+    const home = HOME[lang] ?? '', wide = (i: number) => t.weight[i] * 0.674;
+    const rank = (hits: Map<number, number>, all = vs, want?: (i: number) => boolean) => {
+      const s: Hit[] = [];
       for (const [k, quality] of hits) {
-        const i = t.order[k]; let v = quality * 26 + t.weight[i] * 0.62;
-        if (quality >= 2) { const names = namesAt(t.col, i), mine = fold(nameIn({ name: t.name[i], names }, lang)); if (mine === f || fold(t.name[i]) === f || (names?.en && fold(names.en) === f)) v += 14; /* the name of the place itself counts like the visitor's own: Barcelona is not only the one in Venezuela for a Turk */ else if (mine.startsWith(f)) v += 6; }
-        if (want) { const cc = t.country[t.ci[i]].toLowerCase(), region = fold(t.region[t.ri[i]] ?? ''); if (cc !== want && !region.startsWith(want) && !region.includes(' ' + want)) continue; }
-        s.push({ i, s: v });
+        const i = t.order[k]; if (want && !want(i)) continue; let v = quality * 26 + wide(i);
+        // the name of the place itself counts like the visitor's own: Barcelona is not only the one in Venezuela for a Turk
+        if (quality >= 2) { const names = namesAt(t.col, i), o = own(fold(nameIn({ name: t.name[i], names }, lang)), t.name[i], names?.en, all, quality); v += quality === 4 && o < 0 ? (f.length < 4 ? 14 : 0) /* NYC, LA */ : o; if (o >= 14 && home.includes(t.country[t.ci[i]])) v += 20; }
+        s.push({ c: this.city(t, i), s: v });
       }
-      return s.sort((a, b) => b.s - a.s).slice(0, limit).map((e) => this.city(t, e.i));
+      return s;
     };
-    const merged = new Map<number, number>(); for (const v of variants(f)) for (const [k, x] of t.index.find(v, 80)) merged.set(k, Math.max(x, merged.get(k) ?? 0));
-    let out = rank(merged);
-    const cut = f.lastIndexOf(' '); // "paris texas"
-    if (cut > 1 && out.length < limit) { const want = f.slice(cut + 1), more = rank(t.index.find(f.slice(0, cut), 400), want); out = [...new Set([...out, ...more])].slice(0, limit); }
-    return out.length ? out : rank(t.index.fuzzy(f, 60));
+    const sights = async (hits: Iterable<[number, number]>, all = vs, want?: (p: City, town: City) => boolean) => {
+      const s: Hit[] = [];
+      for (const [i, quality] of hits) { const p = top!.list[i], v = quality * 26 + p.fame * 0.9 + (p.cat === 'airport' && quality >= 3 ? 20 : HUB.has(p.cat) ? -25 : 0) + (quality >= 2 ? own(fold(nameIn(p, lang)), p.name, p.names?.en, all, quality) : 0); if (quality >= 3 || all[0].length > 3) s.push({ s: v, c: { name: p.name, names: p.names, country: p.country ?? '', lon: p.lon, lat: p.lat, pop: 0, sort: p.cat } }); }
+      const out = s.sort((a, b) => b.s - a.s).slice(0, limit); if (!want) return out;
+      const town = await Promise.all(out.map((h) => this.nearestCity(h.c.lon, h.c.lat))); return out.filter((h, k) => want(h.c, town[k]));
+    };
+    const find = (ix: Index, all: string[], max: number) => { const m = new Map<number, number>(); for (const v of all) { if (m.size > 9 && !all[0].startsWith('st ')) break; /* enough: every spelling costs a pass over all names */ for (const [k, x] of ix.find(v, max, v === all[0])) m.set(k, Math.max(x, m.get(k) ?? 0)); } return m; };
+    const list = (h: Hit[]) => {
+      const out: City[] = [], names: string[] = [];
+      for (const { c } of h.sort((a, b) => b.s - a.s)) { const n = fold(nameIn(c, lang)); if (out.some((o, k) => o === c || (names[k] === n && (o.sort || c.sort) && distanceKm(o.lon, o.lat, c.lon, c.lat) < 60))) continue; /* Petra the region and Petra the sight */ out.push(c); names.push(n); if (out.length >= limit) break; }
+      return out;
+    };
+    const hits = rank(find(t.index, vs, 80)); if (top) hits.push(...(await sights(find(top.index, vs, 40))));
+    // the name of a country or a region leads to its best known towns
+    const lead = (k: string, n: number, points: number) => { const l = (t.best.get(k) ?? []).slice(0, n), top = Math.max(...l.map(wide)); l.forEach((i, r) => hits.push({ c: this.city(t, i), s: points + top - 6 * r })); };
+    const land = t.lands.get(f); if (land) lead(land, 5, 118); else if (f.length > 3 || /[^\u0000-\u024f]/.test(f)) { const seen = new Set<string>(); for (const [n, cc] of t.lands) if (n.startsWith(f) && !seen.has(cc)) { seen.add(cc); lead(cc, 2, 60); } }
+    for (const r of t.regionIds.get(f) ?? []) lead(String(r), 3, 50);
+    let out = list(hits);
+    for (let cut = f.indexOf(' ', 2); cut > 0 && out.length < 3; cut = f.indexOf(' ', cut + 1)) { // "paris texas", "san jose costa rica"
+      const want = f.slice(cut + 1), all = variants(f.slice(0, cut)), cc = t.lands.get(want) ?? (want.length === 2 ? want.toUpperCase() : ''), part = new Set<number>(), more: Hit[] = [];
+      if (want.length > 2) for (const [n, ids] of t.regionIds) if (n.startsWith(want) || n.includes(' ' + want)) for (const r of ids) part.add(r);
+      if (part.size || t.best.has(cc)) more.push(...rank(find(t.index, all, 400), all, (i) => t.country[t.ci[i]] === cc || part.has(t.ri[i])));
+      if (top) more.push(...(await sights([...find(top.index, all, 40)].filter((e) => e[1] >= 2), all, (p, town) => p.country === cc || fold(nameIn(town, lang)) === want || fold(town.name) === want || (!!town.names?.en && fold(town.names.en) === want))));
+      out = [...new Set([...out, ...list(more)])].slice(0, limit);
+    }
+    // the town of a sight, and the start town of an island or region in the visitor's language: Bavaria (Münih)
+    const tell = (l: City[]) => Promise.all(l.map(async (c) => { if (!c.sort || (c.sort === 'area' && !c.region)) return c; const n = await this.nearestCity(c.lon, c.lat); return c.sort !== 'area' || n.name === c.region || n.names?.en === c.region ? { ...c, region: nameIn(n, lang) } : c; }));
+    if (out.length) return tell(out);
+    const near = rank(t.index.fuzzy(f, 60)); if (top) near.push(...(await sights(top.index.fuzzy(f, 20)))); return tell(list(near));
   }
   /** The town a point belongs to: a big city reaches further than a village next to it. */
   async nearestCity(lon: number, lat: number): Promise<City> {
@@ -199,6 +242,12 @@ export class PlacesWorld {
     };
     const out = run(false); return out.length ? out : run(true);
   }
+}
+/** folded name of a country in our languages -> its code */
+function landNames(codes: string[]): Map<string, string> {
+  const out = new Map<string, string>(); for (const cc in LANDS) for (const n of LANDS[cc].split(',')) out.set(n, cc);
+  for (const l of LANGS) { let d: Intl.DisplayNames; try { d = new Intl.DisplayNames([l], { type: 'region', fallback: 'none' }); } catch { continue; } for (const cc of codes) { let n: string | undefined; try { n = d.of(cc); } catch { /* the data has codes of its own */ } if (n) { const v = fold(n); if (v && !out.has(v)) out.set(v, cc); } } }
+  return out;
 }
 const cellOf = (lon: number, lat: number) => (Math.floor(lat) + 90) * 360 + (((Math.floor(lon) + 180) % 360) + 360) % 360;
 function* cellsAround(lon: number, lat: number, r: number) { const s = Math.min(180, Math.ceil(r / Math.max(0.1, Math.cos(lat * RAD)))); for (let y = -r; y <= r; y++) for (let x = -s; x <= s; x++) if (Math.abs(lat + y) < 91) yield cellOf(lon + x, Math.max(-90, Math.min(89.9, lat + y))); }
