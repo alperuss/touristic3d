@@ -252,7 +252,7 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
       if (b.type === BType.Castle || b.flags & BFlag.Monument && (b.f.sub === 'religious' || famous.count(b.x, b.z, Math.sqrt(b.area)) > 0)) b.flags |= BFlag.Historic;
     }
     b.color = colour(p.facade_color) || (up ? up.color : 0); if (!b.color && p.facade_material) b.color = FACADE_MAT[String(p.facade_material)] ?? 0; if (b.color) b.flags |= BFlag.ColorKnown;
-    b.roofColor = tiled(colour(p.roof_color)) || (b.part && /^(round|spherical)$/.test(String(p.roof_shape)) && String(p.roof_material) === 'roof_tiles' && (up?.type === BType.Civic || up?.type === BType.Entertainment) ? 0xf1ede2 /* shells of a concert hall wear glazed ceramic, not clay */ : 0) || ROOF_MAT[String(p.roof_material ?? '')] || (up ? up.roofColor : 0) || (b.part ? b.color : 0); // untagged roofs of parts are of the same stuff as the walls
+    b.roofColor = tiled(colour(p.roof_color)) || ROOF_MAT[String(p.roof_material ?? '')] || (up ? up.roofColor : 0) || (b.part ? b.color : 0); // untagged roofs of parts are of the same stuff as the walls
   }
 
   // ---- nameless buildings on temple ground are galleries, gates and priests' halls: low and roofed like the temple beside them, no stone towers (Todai-ji)
@@ -354,7 +354,7 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
     }
   }
   // all parts of one building stand on one level, or a stepped tower would come apart on a slope
-  const group = new Map<string, number>(); for (const l of per) for (const p of l) if (p.b.part || p.b.flags & BFlag.Hidden) { const g = group.get(p.b.id); group.set(p.b.id, Math.min(g ?? Infinity, p.b.border ? p.ref : p.lo)); }
+  const group = new Map<string, number>(), split = new Set<string>(); for (const l of per) for (const p of l) if (p.b.part) split.add(p.b.id); /* parts stand on the foot of the whole building, also on a slope */ for (const l of per) for (const p of l) if (p.b.part || p.b.flags & BFlag.Hidden || split.has(p.b.id)) { const g = group.get(p.b.id); group.set(p.b.id, Math.min(g ?? Infinity, p.b.border ? p.ref : p.lo)); }
   rects.forEach((c, i) => { cells.set(c.key, pack(per[i], c.cx, c.cz, group)); });
   return { cells, shrines, stats };
 }
@@ -416,11 +416,11 @@ function straighten(all: B[], ctx: BlockContext) {
 }
 
 function partsOrOutline(all: B[], o: B, list: number[]) {
-  // a concert hall whose shells are mapped without heights (Sydney): the outline is only the podium, every shell rises out of it in proportion to its span
+  // a concert hall whose many curved roofs are mapped without heights (Sydney): its outline is a trademark, so it stays a neutral mass: a podium with plain, low, flat halls
   const shells = list.filter((i) => !all[i].known && all[i].area > 60 && (all[i].roof === Roof.Round || all[i].roof === Roof.Dome));
   if (shells.length >= 4 && (o.type === BType.Civic || o.type === BType.Entertainment) && Number.isNaN(num(o.f.p.height)) && shells.reduce((s, i) => s + all[i].area, 0) > o.area * 0.15) {
     o.top = 4.7; o.floors = 1; o.known = true; o.roof = Roof.Flat; o.flags |= BFlag.Monument; if (!o.color) { o.color = 0xb9aa9a; o.flags |= BFlag.ColorKnown; }
-    for (const i of list) { const b = all[i]; if (b.known) continue; if (!shells.includes(i)) { b.dead = true; continue; } b.min = 4.6; b.roofH = clamp(b.box.W * 1.3, 6, 34); b.top = b.min + b.roofH; b.floors = 1; b.known = true; b.flags |= BFlag.Monument; }
+    for (const i of list) { const b = all[i]; if (b.known) continue; if (!shells.includes(i)) { b.dead = true; continue; } b.min = 4.6; b.roof = Roof.Flat; b.roofH = 0; b.top = 10; b.floors = 1; b.color = b.roofColor = 0xcbc2b3; b.flags |= BFlag.ColorKnown; b.known = true; b.flags |= BFlag.Monument; }
     return;
   }
   const useful = (b: B) => b.known || b.min > 0 || b.roof !== Roof.Flat; let good = 0, sum = 0, top = 0;
@@ -432,7 +432,7 @@ function partsOrOutline(all: B[], o: B, list: number[]) {
   const cover = tot ? any / tot : 0, ground = tot ? low / tot : 0, isRoof = o.type === BType.Roof || o.f.cls === 'train_station';
   if (good > sum * 0.5 && (ground > 0.55 || (cover > 0.6 && (isRoof || ground > 0.3 || o.area < 400)))) {
     o.flags |= BFlag.Hidden; const hs = list.filter((i) => all[i].known && all[i].min < 3).map((i) => all[i].top).sort((a, b) => a - b), mid = hs[Math.floor(hs.length * 0.4)] ?? top * 0.5;
-    let rich = 0; for (const i of list) { const b = all[i]; if (b.roof !== Roof.Flat || b.min > 3 || b.f.p.facade_color) rich++; if (!b.known) { if (!useful(b) && b.area < 30) { b.dead = true; continue; } b.top = b.min + (b.min > 3 ? 3 : mid) + (b.roof === Roof.Dome ? b.box.W * 0.4 : 0); } }
+    let rich = 0; for (const i of list) { const b = all[i]; if (b.roof !== Roof.Flat || b.min > 3 || b.f.p.facade_color) rich++; if (!b.known) { if (!useful(b) && b.area < 30) { b.dead = true; continue; } b.top = b.min + (b.min > 3 ? 3 : o.type >= BType.Religious && o.type <= BType.Temple ? Math.min(mid, clamp(3.5 + b.box.W * 0.55, 4.5, 24)) /* a sacristy or a chapel leans on the nave, it does not rise with it */ : mid) + (b.roof === Roof.Dome ? b.box.W * 0.4 : 0); } }
     if (o.flags & BFlag.Monument || rich >= 10) for (const i of list) all[i].flags |= BFlag.Monument | (o.flags & BFlag.Historic);
     o.flags &= ~BFlag.Monument; // Hidden + Monument means "a solid model stands here"; an outline made of parts is just a name for picking
     if (Number.isNaN(o.top)) { o.top = top; o.known = true; }
@@ -440,7 +440,7 @@ function partsOrOutline(all: B[], o: B, list: number[]) {
   }
   // the outline stays: keep only parts that stick out of it, or its shaped roofs
   let rest = 0; const lows = list.filter((i) => all[i].known && all[i].min > 2.5).map((i) => all[i].min), alone = list.some((i) => all[i].known && all[i].area > o.area * 0.08);
-  if (o.known && alone && top >= o.top * 0.9 && !(num(o.f.p.num_floors) >= 1 && Number.isNaN(num(o.f.p.height)))) o.top = lows.length ? Math.max(o.min + 2.5, Math.min(...lows)) : o.min + (o.top - o.min) * 0.62; // the tagged height was that of the tower or dome
+  if (o.known && alone && top >= o.top * 0.9 && !(num(o.f.p.num_floors) >= 1 && !(num(o.f.p.height) > num(o.f.p.num_floors) * 7.5))) o.top = lows.length ? Math.max(o.min + 2.5, Math.min(...lows)) : o.min + (o.top - o.min) * 0.62; // the tagged height was that of the tower or dome
   for (const i of list) { const b = all[i]; if (!useful(b)) b.dead = true; else rest++; if (o.flags & BFlag.Monument) b.flags |= BFlag.Monument; }
   if (rest) o.flags |= 256; // resolved in estimate(): parts are compared with the final outline height
 }
