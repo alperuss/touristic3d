@@ -3,6 +3,7 @@ import { BLOCK_Z, type AreaDef } from '../contracts';
 import { driveLeft, roadScale } from '../core/region';
 import { buildDem, sampleGrid, type BlockDem } from './dem';
 import { Frame, keyTile, type Rect } from './frame';
+import { gradeTerrain } from './grade';
 import { placeSegments } from './linref';
 import { buildEdges, type RoadEdge } from './roads';
 import { area2, decode, polygons, type Feat, type TileSource } from './tiles';
@@ -34,9 +35,10 @@ export async function loadContext(src: TileSource, area: AreaDef, key: number, n
   for (const f of water) if (f.type === 3 && !NOT_WATER.has(f.cls)) (SEA.has(`${f.sub}|${f.cls}`) ? sea : inland).push(...polygons(f));
   const dem = await buildDem(src, frame, key, sea, inland);
   const conn = T.connector ?? [], edges = buildEdges(T.segment ?? [], conn, buildings.map((b) => b.rings[0]), roadScale(area.country), await placeSegments(src, frame, key, T.segment ?? [], conn));
-  return {
+  const ctx: BlockContext = {
     key, bx, by, rect, area, frame, left: driveLeft(area.country), buildings, parts, edges, connectors: new Map(conn.map((c) => [c.id, [c.parts[0][0], c.parts[0][1]]])),
     infra: base('infrastructure'), landUse: base('land_use'), land: base('land'), landCover: base('land_cover'), water, places: P.place ?? [], sea, inland, dem,
     y: (x, z) => sampleGrid(dem.land, dem.n, rect, x, z), waterY: (x, z) => sampleGrid(dem.water, dem.n, rect, x, z),
   };
+  gradeTerrain(ctx); return ctx;
 }

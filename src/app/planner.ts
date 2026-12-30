@@ -61,6 +61,8 @@ export class Planner {
     for (const l of r.legs) if (l.kind === 'ride' && l.line) {
       const line = this.line(l.line)!, p = line.patterns.find((x) => x.id === l.pattern)!; try { shapes.build(line, p, transit.stops, l.fromIdx!, l.toIdx!); for (const i of [l.fromIdx!, l.toIdx!]) shapes.refineStop(transit.stops[p.stops[i]], p); } catch (e) { console.warn('shape', line.ref, e); }
     }
+    // the road leaves the straight corridor (a bay, a mountain, a bridge upstream): follow the open ends of the roads from both sides
+    if (r.modes.includes('taxi')) for (let i = 0; i < 7 && !this.d.nets.routeDrive([f.from.x, f.from.y, f.from.z], [f.to.x, f.to.y, f.to.z]); i++) { const more = [...this.d.nets.openRoads(f.from.x, f.from.z, f.to), ...this.d.nets.openRoads(f.to.x, f.to.z, f.from)]; if (!more.length) break; await this.d.needNets(more.map((q) => ({ ...q, r: 1 }))); }
     const again = this.router.realize(f.itinerary, f.from, f.to, true); if (!again) return null; again.id = r.id; again.tags = r.tags; f.option = again; f.ready = true; return f;
   }
 }

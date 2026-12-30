@@ -95,8 +95,8 @@ function bridge(me: Deck, D: Decks, S: BlockSurface, roads: BridgeInput['roads']
   // --- supports ---------------------------------------------------------------------------
   if (boss !== me) return; // the leader carries the whole family
   if (me.members.length) { // slab that closes the slits between carriageways
-    const y = st.map((q) => { let v = q.y; for (const m of me.members) { const h = D.hit(q.x, q.z, m); if (h && Math.abs(h.y - q.y) < 3) v = Math.min(v, h.y); } return v - q.y - 0.12; }), w = R - 0.25; K.pen(Kd.Concrete, 0xaaa69c);
-    for (let i = 0; i + 1 < st.length; i++) { const p = st[i], q = st[i + 1]; K.q(F(p, -w, y[i]), F(q, -w, y[i + 1]), F(q, w, y[i + 1]), F(p, w, y[i])); K.q(F(p, w, y[i] - 0.4), F(q, w, y[i + 1] - 0.4), F(q, -w, y[i + 1] - 0.4), F(p, -w, y[i] - 0.4)); }
+    const y = st.map((q) => { let v = q.y; for (const m of me.members) { const h = D.hit(q.x, q.z, m); if (h && Math.abs(h.y - q.y) < 3) v = Math.min(v, h.y); } return v - q.y - 0.12; }), ex = st.map((q) => D.extent(me, q, 3)); K.pen(Kd.Concrete, 0xaaa69c);
+    for (let i = 0; i + 1 < st.length; i++) { const p = st[i], q = st[i + 1], a = ex[i], e = ex[i + 1]; if (a.R < W + 0.3 || e.R < W + 0.3) continue; const pl = a.c - a.R + 0.25, ph = a.c + a.R - 0.25, ql = e.c - e.R + 0.25, qh = e.c + e.R - 0.25; K.q(P(p, pl, y[i]), P(q, ql, y[i + 1]), P(q, qh, y[i + 1]), P(p, ph, y[i])); K.q(P(p, ph, y[i] - 0.4), P(q, qh, y[i + 1] - 0.4), P(q, ql, y[i + 1] - 0.4), P(p, pl, y[i] - 0.4)); }
   }
   if (stone) {
     // the walls rise to whatever deck lies at the outer edge on each side
@@ -110,14 +110,14 @@ function bridge(me: Deck, D: Decks, S: BlockSurface, roads: BridgeInput['roads']
   else { const n = Math.ceil(L / Math.max(9, Math.min(b.overWater ? 44 : 60, span) + 0.5)); for (let k = 1; k < n; k++) sites.push({ s: (L * k) / n, main: false }); }
   const clear = (x: number, z: number, R: number) => { if (!roads) return true; const px = x + S.b.cx, pz = z + S.b.cz, v = roads.v; for (let e = 0; e < roads.half.length; e++) { const h = roads.half[e] + R; for (let i = roads.geo[e]; i + 1 < roads.geo[e + 1]; i++) { const ax = v[i * 3], az = v[i * 3 + 2], dx = v[i * 3 + 3] - ax, dz = v[i * 3 + 5] - az; if (Math.min(ax, ax + dx) - h > px || Math.max(ax, ax + dx) + h < px || Math.min(az, az + dz) - h > pz || Math.max(az, az + dz) + h < pz) continue; const t = Math.min(1, Math.max(0, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1e-9))); if (Math.hypot(ax + dx * t - px, az + dz * t - pz) < h) { const y = v[i * 3 + 1] + (v[i * 3 + 4] - v[i * 3 + 1]) * t; if (y < at0(px, pz) - 2) return false; } } } return true; };
   const at0 = (px: number, pz: number) => { let d = 1e9, y = 0; for (const q of st) { const e = (q.x + S.b.cx - px) ** 2 + (q.z + S.b.cz - pz) ** 2; if (e < d) { d = e; y = q.y; } } return y; };
-  const legs = (R > 15 ? [-0.72, -0.24, 0.24, 0.72] : R > 7 ? [-0.52, 0.52] : R > 3.6 ? [-0.42, 0.42] : [0]).map((k) => k * R + me.c);
+  const legsOf = (R: number, c: number) => (R > 15 ? [-0.72, -0.24, 0.24, 0.72] : R > 7 ? [-0.52, 0.52] : R > 3.6 ? [-0.42, 0.42] : [0]).map((k) => k * R + c);
   for (const site of sites) {
-    let s = site.s; const ok = (d: number) => { const q = at(d); return S.inside(q.x, q.z, -1) && legs.every((o) => clear(q.x + q.lx * o, q.z + q.lz * o, 1.1)); };
+    let s = site.s; const ok = (d: number) => { const q = at(d), f = D.extent(me, q), legs = legsOf(f.R, f.c); return S.inside(q.x, q.z, -1) && legs.every((o) => clear(q.x + q.lx * o, q.z + q.lz * o, 1.1)); };
     if (!site.main && !ok(s)) { let f = -1; for (let d = 1.5; d < side * 0.45 && f < 0; d += 1.5) for (const e of [1, -1]) if (s + e * d > 2 && s + e * d < L - 2 && ok(s + e * d)) { f = s + e * d; break; } if (f < 0) continue; s = f; }
-    const q = at(s), g = ground(q.x, q.z); if (!Number.isFinite(g) || q.y - T - g < 1.4) continue; const inWater = S.wet(q.x, q.z), under = q.y - Math.max(T, edgeH + 0.35);
+    const q = at(s), g = ground(q.x, q.z), { c, R } = D.extent(me, q), legs = legsOf(R, c), F = (q: Station, o: number, y: number): V3 => P(q, o + c, y); if (!Number.isFinite(g) || q.y - T - g < 1.4) continue; const inWater = S.wet(q.x, q.z), under = q.y - Math.max(T, edgeH + 0.35);
     if (site.main && (sup === 'suspension' || sup === 'stayed')) continue; // the pylon stands here
     K.pen(Kd.Concrete, 0xbdb8ad); const cap = R > 3.6 || R > 2.2;
-    if (inWater) { const l = R * 0.72, X = q.x + q.lx * me.c, Z = q.z + q.lz * me.c; K.post(X, g, under - 0.02, Z, q.lx, q.lz, l, site.main ? 1.1 : 0.7); for (const e of [-1, 1]) K.tube([[X + q.lx * l * e, g, Z + q.lz * l * e], [X + q.lx * l * e, under - 0.02, Z + q.lz * l * e]], site.main ? 1.1 : 0.7, 12); K.post(X, g, S.waterY(q.x, q.z) + 0.5, Z, q.lx, q.lz, l + 1.1, 1.5); }
+    if (inWater) { const l = R * 0.72, X = q.x + q.lx * c, Z = q.z + q.lz * c; K.post(X, g, under - 0.02, Z, q.lx, q.lz, l, site.main ? 1.1 : 0.7); for (const e of [-1, 1]) K.tube([[X + q.lx * l * e, g, Z + q.lz * l * e], [X + q.lx * l * e, under - 0.02, Z + q.lz * l * e]], site.main ? 1.1 : 0.7, 12); K.post(X, g, S.waterY(q.x, q.z) + 0.5, Z, q.lx, q.lz, l + 1.1, 1.5); }
     else { for (const o of legs) { const x = q.x + q.lx * o, z = q.z + q.lz * o, y = ground(x, z), rad = b.kind === 'foot' ? 0.28 : R > 7 ? 0.65 : 0.5; K.tube([[x, Number.isFinite(y) ? y : g, z], [x, under - (cap ? 0.7 : 0), z]], rad, 14); } if (cap) { K.beam(F({ ...q, y: under - 0.4 }, -R * 0.8, 0), F({ ...q, y: under - 0.4 }, R * 0.8, 0), 1.1, 0.8); } }
   }
   // abutments: closed sides where the deck comes close to the land

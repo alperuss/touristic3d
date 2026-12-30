@@ -6,7 +6,7 @@ import { angleDelta, clamp, damp, hash2, lerp, lerpAngle, smooth } from '../core
 export interface RigSubject {
   frame: JourneyFrame; /** head of the traveller, world */ head: THREE.Vector3; heading: number;
   vehicle?: { spec: VehicleSpec; pos: THREE.Vector3; heading: number; speed: number; eye: THREE.Vector3; eyeHeading: number; mirror: boolean; /** vehicle space -> world */ world(l: readonly [number, number, number], out: THREE.Vector3): THREE.Vector3 } | null;
-  pace: number; /** what is worth looking at on arrival */ target?: THREE.Vector3 | null; /** a point of the road or track the vehicle comes along, while waiting for it */ comes?: THREE.Vector3 | null; /** the film is stopped: leave the view to the viewer */ still?: boolean;
+  pace: number; /** what is worth looking at on arrival */ target?: THREE.Vector3 | null; /** metres of the thing at `target` */ sight?: { tall?: number; size?: number }; /** a point of the road or track the vehicle comes along, while waiting for it */ comes?: THREE.Vector3 | null; /** the film is stopped: leave the view to the viewer */ still?: boolean;
 }
 export interface RigWorld { ground(x: number, z: number): number; /** free part 0..1 of the way a -> b, walls and shelters */ clear(a: THREE.Vector3, b: THREE.Vector3): number }
 /** what stands in the way of a view, in the space of the vehicle: half width, bottom, top, front, back */
@@ -17,7 +17,7 @@ const DECK = { fore: [[5.05, 6.5, 12.6], [5.25, 5.55, 7.4]], aft: [[5.15, 6.45, 
 /** ways round an obstacle: turn left or right, then climb */
 const DODGE: readonly (readonly [number, number])[] = [[0, 0], [0.3, 0], [-0.3, 0], [0.6, 0], [-0.6, 0], [0.95, 0], [-0.95, 0], [1.35, 0], [-1.35, 0], [1.8, 0], [-1.8, 0], [2.4, 0], [-2.4, 0], [0, 0.35], [0.5, 0.35], [-0.5, 0.35], [0, 0.75]];
 interface Pose { p: THREE.Vector3; q: THREE.Quaternion; fov: number }
-const UP = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), m = new THREE.Quaternion(), m4 = new THREE.Matrix4(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 const dir = (h: number, pitch = 0, o = new THREE.Vector3()) => o.set(Math.sin(h) * Math.cos(pitch), Math.sin(pitch), -Math.cos(h) * Math.cos(pitch));
 
 export class CameraRig {
@@ -40,7 +40,7 @@ export class CameraRig {
   cut(seconds = 1.2) { if (this.reducedMotion) seconds = Math.min(seconds, 0.01); this.from = { p: this.camera.position.clone(), q: this.camera.quaternion.clone(), fov: this.camera.fov }; this.fromRef.copy(this.focus); this.blend = 0; this.blendT = seconds; }
   /** forget what the user dragged */
   recenter() { this.orbitYaw = this.orbitPitch = 0; this.zoom = 1; this.birdH = 190; if (this.mode !== 'free') this.cut(0.6); }
-  hardCut() { this.from = null; this.blend = 1; this.fresh = true; this.trail.length = 0; }
+  hardCut() { this.from = null; this.blend = 1; this.fresh = true; this.where = ''; this.trail.length = 0; }
   /** fly the free camera to a place */
   flyTo(x: number, z: number, dist: number, o: { yaw?: number; pitch?: number; instant?: boolean } = {}) {
     const w = this.want; w.x = x; w.z = z; w.dist = dist; if (o.yaw !== undefined) w.yaw = this.yaw + angleDelta(this.yaw, o.yaw); if (o.pitch !== undefined) w.pitch = o.pitch; this.flight = 2.5;
@@ -80,7 +80,7 @@ export class CameraRig {
     }
     const c = this.camera, near = this.mode === 'fps' || this.indoors || !!s?.frame.underground;
     if (this.from && this.blend < 1) {
-      this.blend = Math.min(1, this.blend + dt / this.blendT); const k = smooth(this.blend), off = v1.copy(this.focus).sub(this.fromRef); if (off.length() > 400) off.set(0, 0, 0);
+      this.blend = Math.min(1, this.blend + dt / this.blendT); const k = smooth(this.blend), off = v1.copy(this.focus).sub(this.fromRef); if (off.length() > 400) { off.set(0, 0, 0); this.blend = 1; }
       c.position.copy(this.from.p).add(off).lerp(t.p, k); c.quaternion.copy(this.from.q).slerp(t.q, k); c.fov = lerp(this.from.fov, t.fov, k); const g = this.world.ground(c.position.x, c.position.z) + 0.6; if (!near && c.position.y < g) c.position.y = g; if (this.blend >= 1) this.from = null;
     } else { c.position.copy(t.p); c.quaternion.copy(t.q); c.fov = t.fov; }
     if (c.aspect < 0.8 && this.mode !== 'fps') c.fov = Math.min(70, c.fov * 1.25);
@@ -159,16 +159,26 @@ export class CameraRig {
   }
   private deck(s: RigSubject, t: Pose, aft: boolean) { const d = aft ? DECK.aft : DECK.fore; s.vehicle!.world(d[0], t.p); t.fov = clamp(54 * this.zoom, 34, 74); this.gaze(t, s.vehicle!.world(d[1], this.aim)); }
 
-  /** Over the shoulder up to the sight, then back and up until the whole of it is in the picture. */
+  /** Over the shoulder towards the sight, then up and back to where the whole of it is in the picture, the traveller small in front of it. */
   private arrive(dt: number, s: RigSubject, t: Pose) {
-    const T = s.target, aim = this.aim.copy(s.head), u = this.reducedMotion ? 1 : smooth((s.frame.phaseT - 0.12) / 0.8), dx = T ? T.x - s.head.x : 0, dz = T ? T.z - s.head.z : 0, far = Math.hypot(dx, dz), known = !!T && far > 4; aim.y -= 0.16;
-    this.turn(dt, known ? Math.atan2(dx, -dz) : s.heading, 2.6); const base = T ? this.world.ground(T.x, T.z) : 0, tall = T ? (T.y - base) / 0.55 : 0, top = this.top.set(T?.x ?? 0, base + tall * 0.92, T?.z ?? 0), big = clamp(tall / Math.max(far, 8), 0, 2.5);
-    const D = lerp(3.4, known ? clamp(6 + tall * 0.28, 7, 26) : 6, u) * this.zoom, el = lerp(0.02, known ? clamp(0.5 - big * 0.22, 0.1, 0.42) : 0.3, u); this.distS = D; this.place(dt, s, t, aim, this.yawS + 0.22 * (1 - u * 0.5), el, D, { hull: true, see: known ? top : null });
-    if (!known) { t.fov = 52; this.look(t, aim); return; }
+    const T = s.target, aim = this.aim.copy(s.head), u = smooth((s.frame.phaseT - 0.3) / 0.62), dx = T ? T.x - s.head.x : 0, dz = T ? T.z - s.head.z : 0, far = Math.hypot(dx, dz); aim.y -= 0.16;
+    const tall = Math.max(s.sight?.tall ?? 12, 8), wide = clamp(s.sight?.size ?? 40, 12, 420), base = T ? this.world.ground(T.x, T.z) : 0, close = !T || far < Math.min(12, wide * 0.2 + 3); // already in the middle of it: no direction to look in
+    this.turn(dt, close ? s.heading : Math.atan2(dx, -dz), 2.6); const top = this.top.set(T?.x ?? 0, base + tall * 0.92, T?.z ?? 0); this.distS = 3.6 * this.zoom; this.place(dt, s, t, aim, this.yawS + 0.2, 0.03, this.distS, { hull: true, see: close ? null : top });
     // the head in the lower third, the top of the sight below the upper edge, as far as the lens allows
-    const flat = Math.hypot(t.p.x - aim.x, t.p.z - aim.z), low = Math.atan2(aim.y - 0.75 - t.p.y, Math.max(flat, 0.5)), high = Math.atan2(top.y - t.p.y, Math.max(1, Math.hypot(top.x - t.p.x, top.z - t.p.z))), need = ((high - low) * 180) / Math.PI + 7; t.fov = clamp(need, 44, 66);
-    const half = (t.fov * Math.PI) / 360, pitch = Math.min((low + high) / 2, low + half * 0.86), yaw = Math.atan2(T!.x - t.p.x, -(T!.z - t.p.z)), own = Math.atan2(aim.x - t.p.x, -(aim.z - t.p.z)); this.look(t, v2.copy(t.p).add(dir(yaw + clamp(angleDelta(yaw, own), -0.9, 0.9) * 0.45, clamp(pitch, -0.9, 1.1), v1)));
+    if (close) { t.fov = 54; this.look(t, v2.copy(aim).setY(aim.y + 0.5)); }
+    else {
+      const low = Math.atan2(aim.y - 0.75 - t.p.y, Math.max(Math.hypot(t.p.x - aim.x, t.p.z - aim.z), 0.5)), high = Math.atan2(top.y - t.p.y, Math.max(1, Math.hypot(top.x - t.p.x, top.z - t.p.z))); t.fov = clamp(((high - low) * 180) / Math.PI + 7, 44, 66);
+      const half = (t.fov * Math.PI) / 360, yaw = Math.atan2(T!.x - t.p.x, -(T!.z - t.p.z)), own = Math.atan2(aim.x - t.p.x, -(aim.z - t.p.z)); this.look(t, v2.copy(t.p).add(dir(yaw + clamp(angleDelta(yaw, own), -0.9, 0.9) * 0.45, clamp(Math.min((low + high) / 2, low + half * 0.86), -0.9, 1.1), v1)));
+    }
+    if (!T || u <= 0) { this.view.ok = false; return; }
+    const V = this.view; if (!V.ok || this.fresh) { // the best place to look from: on the traveller's side, free of walls, high enough
+      V.ok = true; const R = clamp(Math.max(tall * 1.45, wide * 0.95, far * 1.25 + 14), 34, 620), h0 = close ? s.heading + Math.PI : Math.atan2(s.head.x - T.x, -(s.head.z - T.z)), mid = this.tmp.set(T.x, base + tall * 0.5, T.z); let best = Infinity;
+      for (const e of [0.2, 0.34, 0.5, 0.72]) for (const a of [0, 0.35, -0.35, 0.75, -0.75, 1.2, -1.2, 1.8, -1.8, 2.6, -2.6]) { const p = v2.copy(mid).addScaledVector(dir(h0 + a, e, v1), R); p.y = Math.max(p.y, this.world.ground(p.x, p.z) + 3); const free = Math.min(this.world.clear(p, top), this.world.clear(p, v1.set(s.head.x, s.head.y + 0.4, s.head.z))), k = Math.abs(a) * 0.5 + e * 0.9 + (this.world.clear(p, v1.copy(mid)) > 1 - (wide * 0.6 + 8) / R ? 0 : 1.2) + (free > 0.9 ? 0 : 0.5) + (this.world.clear(v1.copy(p).setY(p.y + 60), p) < 0.99 ? 3 : 0); if (k < best) { best = k; V.p.copy(p); } }
+    }
+    const drift = this.reducedMotion ? 0 : Math.sin(this.filmT * 0.12) * 0.12, C = this.tmp.set(T.x, base + tall * 0.46, T.z), d = V.p.distanceTo(C) * clamp(this.zoom, 0.55, 1.6), h = Math.atan2(C.x - V.p.x, -(C.z - V.p.z)) + drift + this.orbitYaw, e = clamp(Math.asin(clamp((V.p.y - C.y) / Math.max(d, 1), -0.95, 0.95)) + this.orbitPitch, -0.05, 1.4), P = v1.copy(C).addScaledVector(dir(h, -e, v2), -d); P.y = Math.max(P.y, this.world.ground(P.x, P.z) + 2);
+    C.lerp(v2.set(s.head.x, C.y, s.head.z), close ? 0 : 0.18); const q0 = this.q.copy(t.q), up = Math.sin(u * Math.PI) * Math.min(30, d * 0.12); t.p.lerp(P, u); t.p.y += up; this.look(t, C); t.q.slerpQuaternions(q0, m.copy(t.q), smooth(u * 1.6)); t.fov = lerp(t.fov, 46, u);
   }
+  private view = { ok: false, p: new THREE.Vector3() }; private q = new THREE.Quaternion();
   private top = new THREE.Vector3();
 
   private first(dt: number, s: RigSubject, t: Pose) {

@@ -4,7 +4,7 @@
  *   npx tsx tools/check-trips.mts [name filter]      one line per route, then the problems
  */
 import { readFile } from 'node:fs/promises';
-import { BLOCK_Z, Walk, type JourneyFrame, type RouteOption } from '../src/contracts';
+import { BLOCK_Z, MODE_VEHICLE, VEHICLES, Walk, type JourneyFrame, type RouteOption } from '../src/contracts';
 import { Polyline3, angleDelta } from '../src/core/math';
 import { driveLeft } from '../src/core/region';
 import { Planner } from '../src/app/planner';
@@ -53,11 +53,15 @@ const src = new DiskSource() as unknown as TileSource, only = process.argv[2] ??
 const read = async (u: string) => { const b = await readFile(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 
 function check(o: RouteOption, left: boolean, transit: ConstructorParameters<typeof Timeline>[1]['transit'], ground: Terrain) {
+  // stairs and platforms that really stand there: only on them may anybody be high above the street
+  const poses = o.legs.flatMap((l) => { const q = l.kind === 'ride' && l.line ? transit.lines.find((x) => x.id === l.line)!.patterns.find((x) => x.id === l.pattern)! : null; return q ? [l.fromIdx!, l.toIdx!].map((i) => ({ p: q.poses?.[i] ?? transit.stops[q.stops[i]], half: VEHICLES[MODE_VEHICLE[l.mode!]].length / 2 + 4 })) : []; });
+  const built = (x: number, y: number, z: number) => poses.some(({ p, half }) => { const s = Math.sin(p.heading), c = Math.cos(p.heading), u = (x - p.x) * c + (z - p.z) * s, f = (x - p.x) * s - (z - p.z) * c; if (Math.abs(u) < half && f > -6 && f < 3 && Math.abs(y - p.y) < 0.8) return true;
+    return p.access.some(({ climb: w }) => { for (let i = 3; w && i < w.pts.length; i += 3) { const [ax, ay, az, bx, by, bz] = w.pts.slice(i - 3, i + 3), dx = bx - ax, dz = bz - az, k = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * k - x, az + dz * k - z) < 1.7 && Math.abs(ay + (by - ay) * k - y) < 0.8) return true; } return false; }); });
   const T = new Timeline(o, { transit, driveLeft: left }), bad = new Map<string, number>(), first = new Map<string, string>(), note = (k: string, d: string) => { bad.set(k, (bad.get(k) ?? 0) + 1); if (!first.has(k)) first.set(k, d); }, dt = 0.1; let p: JourneyFrame | null = null;
   for (let t = 0; t < T.duration; t += dt) {
     const f = T.sample(t), a = f.avatar, tag = `@${t.toFixed(0)}s ${f.phase}`; if (![a.x, a.y, a.z, a.heading].every(Number.isFinite)) { note('NaN', tag); break; }
     if (p) { const d = Math.hypot(a.x - p.avatar.x, a.y - p.avatar.y, a.z - p.avatar.z), v = (f.vehicle?.speed ?? 0) + 3; if (d > v * dt * 1.6 + 0.1 && Math.max(p.fade ?? 0, f.fade ?? 0) < 0.85) note('jump', `${d.toFixed(1)} m ${tag}`); if (f.vehicle && f.vehicle.doors > 0.02 && f.vehicle.speed > 0.05) note('doors open', tag); }
-    if (f.vehicle && f.vehicle.speed > 60) note('too fast', `${(f.vehicle.speed * 3.6).toFixed(0)} km/h ${tag}`); const deck = o.legs[f.leg]?.kinds?.some((k) => k === Walk.Bridge || k === Walk.Underpass) || o.legs[f.leg]?.mode === 'taxi'; if (!deck && !a.inVehicle && !f.underground && !f.station && ground.has(a.x, a.z)) { const h = a.y - ground.at(a.x, a.z); if (h > 9 || h < -7) note(h > 0 ? 'walks high over the ground' : 'walks below the ground', `${h.toFixed(1)} m ${tag}`); } p = f;
+    if (f.vehicle && f.vehicle.speed > 60) note('too fast', `${(f.vehicle.speed * 3.6).toFixed(0)} km/h ${tag}`); const deck = o.legs[f.leg]?.kinds?.some((k) => k === Walk.Bridge || k === Walk.Underpass) || o.legs[f.leg]?.mode === 'taxi'; if (!deck && !a.inVehicle && !f.underground && !f.station && ground.has(a.x, a.z)) { const h = a.y - ground.at(a.x, a.z), top = o.legs[f.leg]?.kind === 'ride' ? 2.5 : 9; if ((h > top || h < -7) && !(h > 0 && built(a.x, a.y, a.z))) note(h > 0 ? 'walks high over the ground' : 'walks below the ground', `${h.toFixed(1)} m ${tag}`); } p = f;
   }
   for (const [i, q] of T.paths.entries()) {
     const L = new Polyline3(Array.from((q as unknown as { p: ArrayLike<number> }).p ?? [])); if (L.length < 5) continue; let turn = 0, slope = 0; for (let s = 6; s < L.length - 6; s += 3) { const A = L.at(s - 5), B = L.at(s + 5); turn = Math.max(turn, Math.abs(angleDelta(A.heading, B.heading))); slope = Math.max(slope, Math.abs(B.y - A.y) / 10); }

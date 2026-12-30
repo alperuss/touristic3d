@@ -134,7 +134,7 @@ function linesOf(edges: RoadEdge[]): Line[] {
 }
 
 /** Puts parallel lines that are close together (carriageways, tracks, footways of one bridge) onto one deck. */
-function groupsOf(lines: Line[]): Group[] {
+function groupsOf(lines: Line[], lands: (l: Line) => [number, number][] /* ends that meet the land */ = () => []): Group[] {
   const order = lines.slice().sort((a, b) => b.weight - a.weight), groups: Group[] = [], box = (p: number[], m: number) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b = Math.min(b, p[i + 1]); d = Math.max(d, p[i + 1]); } return [a - m, b - m, c + m, d + m]; }, boxes = new Map(lines.map((l) => [l, box(l.pts, 0)]));
   for (const main of order) {
     if (main.group) continue; const g = { id: main.pieces[0].e.id, lines: [main], main, pts: main.pts, cum: main.cum, len: main.len, level: main.level, weight: main.weight, fam: main.fam, steep: main.steep, ramp: [0, 0], hold: [], joins: [] } as unknown as Group; main.group = g; groups.push(g);
@@ -144,6 +144,8 @@ function groupsOf(lines: Line[]): Group[] {
     if (!main.steep) for (let again = true; again;) {
       again = false; for (const c of order) {
         if (c.group || c.steep) continue; const b = boxes.get(c)!; if (b[0] > B[2] || b[2] < B[0] || b[1] > B[3] || b[3] < B[1]) continue; if (Math.abs(c.level - main.level) > 0 && c.fam !== 'foot' && main.fam !== 'foot') continue;
+        // a path that comes down to the street halfway is not on the viaduct; it would pull the trains down with it
+        if (main.fam === 'rail' && c.fam !== 'rail' && lands(c).some(([x, z]) => { const q = project(main.pts, main.cum, x, z).s; return q > 60 && q < main.len - 60; })) continue;
         const n = Math.max(2, Math.ceil(c.len / BIN)), S: { s: number; o: number; rev: boolean }[] = []; let ok = 0, over0 = 0, over1 = 0;
         for (let k = 0; k <= n; k++) {
           const s = (c.len * k) / n, [x, z] = arc(c.cum, c.pts, s), [x1, z1] = arc(c.cum, c.pts, Math.min(c.len, s + 1)), [x0, z0] = arc(c.cum, c.pts, Math.max(0, s - 1)), dl = hyp(x1 - x0, z1 - z0) || 1, q = project(main.pts, main.cum, x, z), cos = ((x1 - x0) * q.ux + (z1 - z0) * q.uz) / dl; if (Math.abs(cos) < 0.93) continue;
@@ -198,7 +200,7 @@ export const HINTS = new WeakMap<BlockContext, { x: number; z: number; y: number
 function buildDecks(ctx: BlockContext): DeckIndex {
   const place = placeEdges(ctx), R = ctx.rect, wet = wetOf(ctx), at = new Map<string, RoadEdge[]>(); for (const e of ctx.edges) if (e.kind !== 'water') for (const k of [e.a, e.b]) { const l = at.get(k); if (l) l.push(e); else at.set(k, [e]); }
   const deck = ctx.edges.filter((e) => e.kind !== 'water' && place.get(e.id) === Place.Deck), index = new Map<string, { g: Group; s0: number; s1: number }[]>(), low: DeckIndex['low'] = [];
-  const groups = groupsOf(linesOf(deck)), same = (a: RoadEdge, b: RoadEdge) => (a.kind === 'rail') === (b.kind === 'rail'), posOf = (e: RoadEdge, k: string): [number, number] => (k === e.a ? [e.pts[0], e.pts[1]] : [e.pts[e.pts.length - 2], e.pts[e.pts.length - 1]]);
+  const down = (k: string) => at.get(k)!.some((e) => e.kind !== 'rail' && e.cls !== 'steps' && place.get(e.id) === Place.Land), groups = groupsOf(linesOf(deck), (l) => l.pieces.flatMap((p) => [p.e.a, p.e.b].filter(down).map((k): [number, number] => (k === p.e.a ? [p.e.pts[0], p.e.pts[1]] : [p.e.pts[p.e.pts.length - 2], p.e.pts[p.e.pts.length - 1]])))), same = (a: RoadEdge, b: RoadEdge) => (a.kind === 'rail') === (b.kind === 'rail'), posOf = (e: RoadEdge, k: string): [number, number] => (k === e.a ? [e.pts[0], e.pts[1]] : [e.pts[e.pts.length - 2], e.pts[e.pts.length - 1]]);
   // --- stairs that hang on a deck --------------------------------------------------------
   const onDeck = new Map<string, Group[]>(); for (const g of groups) for (const l of g.lines) for (const p of l.pieces) for (const k of [p.e.a, p.e.b]) { const q = onDeck.get(k); if (!q) onDeck.set(k, [g]); else if (!q.includes(g)) q.push(g); }
   const stairEdges: RoadEdge[] = [], seen = new Set<string>(), todo = [...onDeck.keys()]; while (todo.length) for (const e of at.get(todo.pop()!) ?? []) if (e.cls === 'steps' && place.get(e.id) === Place.Land && !seen.has(e.id)) { seen.add(e.id); stairEdges.push(e); todo.push(e.a, e.b); }

@@ -91,6 +91,15 @@ export class Nets {
     const g = this.drive; let any: Spot[] = [];
     for (const d of [90, 240, 600, 1200]) { if (d > max && any.length) break; const s = this.spots(x, z, d, 'car', 12, 120).filter((q, i, l) => l.findIndex((o) => o.h >> 1 === q.h >> 1) === i), m = s.filter((q) => g.componentLength(g.to[q.h]) > 2500).slice(0, 40); if (m.length) return m; if (!any.length) any = s; } return any;
   }
+  /** points just beyond the loaded blocks where roads that can be reached from (x, z) go on, those that lead towards the goal first: where to load next when a way is missing */
+  openRoads(x: number, z: number, goal: { x: number; z: number }, most = 2): { x: number; z: number }[] {
+    const g = this.drive, k = this.kerbs(x, z)[0]; if (!k) return []; const c = g.component(g.to[k.h]), best = new Map<number, { x: number; z: number; d: number }>();
+    for (let n = 0; n < g.nodes; n++) {
+      if (g.head[n] < 0 || g.component(n) !== c) continue; const X = g.pos[n * 3], Z = g.pos[n * 3 + 2]; if (g.degree(n) !== 1) continue;
+      for (const [dx, dz] of [[15, 0], [-15, 0], [0, 15], [0, -15]]) { const b = this.frame.blockAt(X + dx, Z + dz); if (this.keys.has(b)) continue; const e = g.head[n] >> 1, d = Math.hypot(X - x, Z - z) * 0.8 + Math.hypot(X - goal.x, Z - goal.z) + (g.ekind[e] <= RoadClass.Tertiary ? 0 : 1500), o = best.get(b); if (!o || d < o.d) best.set(b, { x: X + dx, z: Z + dz, d }); }
+    }
+    return [...best.values()].sort((a, b) => a.d - b.d).slice(0, most);
+  }
   /** taxi ride: from kerb to kerb, ready to drive on */
   routeDrive(from: ArrayLike<number>, to: ArrayLike<number>, o: { max?: number; reach?: number } = {}): DriveRoute | null {
     const g = this.drive, r = o.reach ?? 1200, near = (p: ArrayLike<number>) => { const main = (q: Spot) => g.componentLength(g.to[q.h]) > 2500; let any: Spot[] = []; for (const d of [40, 90, 180, 450, 1200]) { if (d > r) break; const s = this.spots(p[0], p[2], d, 'car', 12), m = s.filter(main); if (m.length) return m.map((q) => ({ ...q, cost: q.cost * 0.25 })); if (!any.length) any = s; } return any; }, best = (relax: boolean) => (A.length && B.length ? search(g, A, B, this.driveRules('car', o.max ?? 7200, relax)).filter((q) => q).sort((a, b) => a!.cost - b!.cost)[0] : undefined); let A = near(from), B = near(to), f = best(false);

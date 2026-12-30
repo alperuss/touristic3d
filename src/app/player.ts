@@ -9,7 +9,7 @@ import { Timeline, type JourneyEvent, type StreetStairs } from '../journey/timel
 import { VEHICLES } from '../contracts';
 import { makeStation, makeTunnel, makeTraveller, makeVehicle, stationAnchors, type StationModel, type TravellerModel, type VehicleModel } from './actors';
 
-export interface PlayerDeps { scene: THREE.Scene; transit: TransitData; style: StyleProfile; driveLeft: boolean; ground(x: number, z: number): number; target?: Vec3; /** the station entrance at x, z */ stairs?(stop: StopPose, x: number, z: number): StreetStairs | null; onEvent(e: JourneyEvent): void; onEnd(): void }
+export interface PlayerDeps { scene: THREE.Scene; transit: TransitData; style: StyleProfile; driveLeft: boolean; ground(x: number, z: number): number; target?: Vec3; sight?: { tall?: number; size?: number } /* metres of what stands at target */; /** the station entrance at x, z */ stairs?(stop: StopPose, x: number, z: number): StreetStairs | null; onEvent(e: JourneyEvent): void; onEnd(): void }
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class JourneyPlayer {
@@ -20,7 +20,7 @@ export class JourneyPlayer {
 
   constructor(readonly route: RouteOption, private d: PlayerDeps, atLeg = 0) {
     this.timeline = new Timeline(route, { transit: d.transit, driveLeft: d.driveLeft, target: d.target, stairs: d.stairs, ground: d.ground, anchors: stationAnchors() }); this.t = this.timeline.legs[atLeg]?.t0 ?? 0; this.frame = this.timeline.sample(this.t); this.group.name = 'journey'; d.scene.add(this.group);
-    this.subject = { frame: this.frame, head: this.head, heading: 0, vehicle: null, pace: 1, target: d.target ? new THREE.Vector3(...d.target) : null }; this.seekEvents();
+    this.subject = { frame: this.frame, head: this.head, heading: 0, vehicle: null, pace: 1, target: d.target ? new THREE.Vector3(...d.target) : null, sight: d.sight }; this.seekEvents();
   }
   /** loads the models needed for this trip; call before the first frame */
   async prepare(): Promise<void> {

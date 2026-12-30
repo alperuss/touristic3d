@@ -64,7 +64,7 @@ export function rasterize(rings: number[][], n: number, x0: number, z0: number, 
 }
 
 /** Land surface and water level of one block, sampled on the terrain node grid (CELLS*GRID+1 nodes per side). */
-export interface BlockDem { n: number; rect: Rect; land: Float32Array; water: Float32Array /* level, only meaningful near water */ }
+export interface BlockDem { n: number; rect: Rect; land: Float32Array; water: Float32Array /* level, only meaningful near water */; pin: Uint8Array /* 1 = levelled under a landmark, stays */ }
 const N = CELLS * GRID + 1;
 /** Bilinear-free, two-triangle interpolation identical to the ground mesh. */
 export function sampleGrid(g: Float32Array, n: number, r: Rect, x: number, z: number): number {
@@ -121,11 +121,11 @@ export async function buildDem(src: TileSource, frame: Frame, key: number, sea: 
     const { d } = distance(mask, S);
     for (let i = 0; i < S * S; i++) { const q = 1.5, t = Math.min(1, (d[i] * sx) / 60), k = t * t * (3 - 2 * t), hi = Math.max(L[i], q); L[i] = q + (hi - q) * (hi < 12 ? k : Math.max(k, Math.min(1, (hi - 12) / 10))); if (d[i] * sx < 40) W[i] = wet[i] === 1 ? W[i] : 0; }
   }
-  const LL = blur(L, S, 1), out = new Float32Array(N * N), wo = new Float32Array(N * N), step = 256 / (N - 1);
+  const LL = blur(L, S, 1), out = new Float32Array(N * N), wo = new Float32Array(N * N), pin = new Uint8Array(N * N), step = 256 / (N - 1);
   const bil = (g: Float32Array, fx: number, fy: number) => { const x = Math.floor(fx), y = Math.floor(fy), a = fx - x, b = fy - y, i = y * S + x; return (g[i] * (1 - a) + g[i + 1] * a) * (1 - b) + (g[i + S] * (1 - a) + g[i + S + 1] * a) * b; };
   const H = placeHeroes(frame).filter((p) => p.x > rect.x0 - 300 && p.x < rect.x1 + 300 && p.z > rect.z0 - 300 && p.z < rect.z1 + 300);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const fx = M + i * step - 0.5, fy = M + j * step - 0.5; out[j * N + i] = levelGround(H, rect.x0 + (i / (N - 1)) * (rect.x1 - rect.x0), rect.z0 + (j / (N - 1)) * (rect.z1 - rect.z0), bil(LL, fx, fy) - y0); wo[j * N + i] = bil(W, fx, fy) - y0; }
-  return { n: N, rect, land: out, water: wo };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const fx = M + i * step - 0.5, fy = M + j * step - 0.5; out[j * N + i] = levelGround(H, rect.x0 + (i / (N - 1)) * (rect.x1 - rect.x0), rect.z0 + (j / (N - 1)) * (rect.z1 - rect.z0), bil(LL, fx, fy) - y0); wo[j * N + i] = bil(W, fx, fy) - y0; const x = rect.x0 + (i / (N - 1)) * (rect.x1 - rect.x0), z = rect.z0 + (j / (N - 1)) * (rect.z1 - rect.z0); if (H.some((p) => p.hero.flat && Math.hypot(p.x - x, p.z - z) < p.hero.soft)) pin[j * N + i] = 1; }
+  return { n: N, rect, land: out, water: wo, pin };
 }
 
 /** Height field over all loaded blocks. */

@@ -23,7 +23,7 @@ export class Graph {
   next = new Int32Array(0); to = new Int32Array(0);
   elen = new Float32Array(0); ekind = new Uint8Array(0); ename = new Int32Array(0);
   /** geometry of edge e: vertices g0[e] .. g1[e] (exclusive) of `v` (xyz) */
-  g0 = new Int32Array(0); g1 = new Int32Array(0); v = new Float32Array(0); private nv = 0;
+  g0 = new Int32Array(0); g1 = new Int32Array(0); v = new Float32Array(0); private nv = 0; private box = new Float32Array(0); // bounds of each edge x0 z0 x1 z1
   /** optional per-edge attributes of drive and rail nets; `bus`: 0 everybody, 1 buses only, 2 closed to traffic, used by a bus line only where nothing else connects its stops */
   oneway = new Uint8Array(0); half = new Float32Array(0); lanes = new Uint8Array(0); speed = new Uint8Array(0); bus = new Uint8Array(0); under = new Uint8Array(0);
   /** grows with every change; caches can compare it */
@@ -65,7 +65,7 @@ export class Graph {
   nearest(x: number, z: number, max: number, ok?: (e: number) => boolean, minComponent = 150): EdgeHit | null {
     type P = { e: number; d: number; s: number; x: number; y: number; z: number }; const best: { big?: P; small?: P } = {};
     this.around(x, z, max, (e) => {
-      if (ok && !ok(e)) return; const q = this.project(e, x, z); if (q.d > max) return;
+      if ((best.big && this.off(e, x, z) > best.big.d) || (ok && !ok(e))) return; const q = this.project(e, x, z); if (q.d > max) return;
       if (this.componentLength(this.to[e * 2]) < minComponent) { if (!best.small || q.d < best.small.d) best.small = { e, ...q }; } else if (!best.big || q.d < best.big.d) best.big = { e, ...q };
     });
     const c = best.big ?? best.small; return c ? this.hit(c.e, c.s, c.d, c) : null;
@@ -74,20 +74,24 @@ export class Graph {
   /** visits every edge with a bounding cell within r of the point, once */
   around(x: number, z: number, r: number, f: (e: number) => void) {
     if (this.stamp.length < this.edges) this.stamp = grow(this.stamp, this.edges); const t = ++this.tick, i1 = Math.floor((x + r) / CELL), j1 = Math.floor((z + r) / CELL);
-    for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = Math.floor((z - r) / CELL); j <= j1; j++) { const l = this.grid.get(cell(i, j)); if (l) for (const e of l) if (this.stamp[e] !== t) { this.stamp[e] = t; f(e); } }
+    for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = Math.floor((z - r) / CELL); j <= j1; j++) { const l = this.grid.get(cell(i, j)); if (l) for (const e of l) if (this.stamp[e] !== t) { this.stamp[e] = t; if (this.off(e, x, z) <= r) f(e); } }
   }
+  /** no point of the edge is nearer than this */
+  private off(e: number, x: number, z: number): number { const B = this.box, q = e * 4, dx = Math.max(0, B[q] - x, x - B[q + 2]), dz = Math.max(0, B[q + 1] - z, z - B[q + 3]); return Math.sqrt(dx * dx + dz * dz); }
   project(e: number, x: number, z: number): { d: number; s: number; x: number; y: number; z: number } {
-    const v = this.v; let acc = 0, d = Infinity, s = 0, px = 0, py = 0, pz = 0;
-    for (let i = this.g0[e] * 3 + 3, n = this.g1[e] * 3; i < n; i += 3) { const ax = v[i - 3], ay = v[i - 2], az = v[i - 1], dx = v[i] - ax, dy = v[i + 1] - ay, dz = v[i + 2] - az, l = Math.hypot(dx, dy, dz), t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1e-9))), q = Math.hypot(ax + dx * t - x, az + dz * t - z); if (q < d) { d = q; s = acc + t * l; px = ax + dx * t; py = ay + dy * t; pz = az + dz * t; } acc += l; }
+    const v = this.v, i0 = this.g0[e] * 3 + 3, n = this.g1[e] * 3; let best = Infinity, k = -1, at = 0; // asked very often, hence squares first and the length along the edge only for the winner
+    for (let i = i0; i < n; i += 3) { const ax = v[i - 3], az = v[i - 1], dx = v[i] - ax, dz = v[i + 2] - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1e-9))), ex = ax + dx * t - x, ez = az + dz * t - z, q = ex * ex + ez * ez; if (q < best) { best = q; k = i; at = t; } }
+    if (k < 0) return { d: Infinity, s: 0, x: 0, y: 0, z: 0 }; let s = 0; for (let i = i0; i <= k; i += 3) { const dx = v[i] - v[i - 3], dy = v[i + 1] - v[i - 2], dz = v[i + 2] - v[i - 1]; s += Math.sqrt(dx * dx + dy * dy + dz * dz) * (i < k ? 1 : at); }
+    const d = Math.sqrt(best), px = v[k - 3] + (v[k] - v[k - 3]) * at, py = v[k - 2] + (v[k + 1] - v[k - 2]) * at, pz = v[k - 1] + (v[k + 2] - v[k - 1]) * at;
     return { d, s, x: px, y: py, z: pz };
   }
 
   // --- growing ---------------------------------------------------------------------------
   private addNode(x: number, y: number, z: number): number { const n = this.nodes++; this.pos = grow(this.pos, this.nodes * 3); this.head = grow(this.head, this.nodes); this.parent = grow(this.parent, this.nodes); this.size = grow(this.size, this.nodes); this.pos[n * 3] = x; this.pos[n * 3 + 1] = y; this.pos[n * 3 + 2] = z; this.head[n] = -1; this.parent[n] = n; this.size[n] = 0; return n; }
-  private room(n: number) { this.next = grow(this.next, n * 2); this.to = grow(this.to, n * 2); this.elen = grow(this.elen, n); this.ekind = grow(this.ekind, n); this.ename = grow(this.ename, n); this.g0 = grow(this.g0, n); this.g1 = grow(this.g1, n); this.oneway = grow(this.oneway, n); this.half = grow(this.half, n); this.lanes = grow(this.lanes, n); this.speed = grow(this.speed, n); this.bus = grow(this.bus, n); this.under = grow(this.under, n); }
+  private room(n: number) { this.box = grow(this.box, n * 4); this.next = grow(this.next, n * 2); this.to = grow(this.to, n * 2); this.elen = grow(this.elen, n); this.ekind = grow(this.ekind, n); this.ename = grow(this.ename, n); this.g0 = grow(this.g0, n); this.g1 = grow(this.g1, n); this.oneway = grow(this.oneway, n); this.half = grow(this.half, n); this.lanes = grow(this.lanes, n); this.speed = grow(this.speed, n); this.bus = grow(this.bus, n); this.under = grow(this.under, n); }
   private link(h: number, u: number) { this.next[h] = this.head[u]; this.head[u] = h; }
   private union(a: number, b: number, l: number) { a = this.component(a); b = this.component(b); if (a !== b) { if (this.size[a] < this.size[b]) [a, b] = [b, a]; this.parent[b] = a; this.size[a] += this.size[b]; } this.size[a] += l; }
-  private index(e: number) { const v = this.v, seen = new Set<number>(); for (let i = this.g0[e] * 3 + 3, n = this.g1[e] * 3; i < n; i += 3) { const i1 = Math.floor(Math.max(v[i], v[i - 3]) / CELL), j1 = Math.floor(Math.max(v[i + 2], v[i - 1]) / CELL); for (let a = Math.floor(Math.min(v[i], v[i - 3]) / CELL); a <= i1; a++) for (let b = Math.floor(Math.min(v[i + 2], v[i - 1]) / CELL); b <= j1; b++) { const k = cell(a, b); if (seen.has(k)) continue; seen.add(k); const l = this.grid.get(k); if (l) l.push(e); else this.grid.set(k, [e]); } } }
+  private index(e: number) { const v = this.v, seen = new Set<number>(), B = this.box, q = e * 4; B[q] = B[q + 1] = Infinity; B[q + 2] = B[q + 3] = -Infinity; for (let i = this.g0[e] * 3, n = this.g1[e] * 3; i < n; i += 3) { B[q] = Math.min(B[q], v[i]); B[q + 1] = Math.min(B[q + 1], v[i + 2]); B[q + 2] = Math.max(B[q + 2], v[i]); B[q + 3] = Math.max(B[q + 3], v[i + 2]); } for (let i = this.g0[e] * 3 + 3, n = this.g1[e] * 3; i < n; i += 3) { const i1 = Math.floor(Math.max(v[i], v[i - 3]) / CELL), j1 = Math.floor(Math.max(v[i + 2], v[i - 1]) / CELL); for (let a = Math.floor(Math.min(v[i], v[i - 3]) / CELL); a <= i1; a++) for (let b = Math.floor(Math.min(v[i + 2], v[i - 1]) / CELL); b <= j1; b++) { const k = cell(a, b); if (seen.has(k)) continue; seen.add(k); const l = this.grid.get(k); if (l) l.push(e); else this.grid.set(k, [e]); } } }
   addEdge(a: number, b: number, kind: number, name: string, p: ArrayLike<number>): number {
     const e = this.edges++; this.room(this.edges); this.v = grow(this.v, this.nv * 3 + p.length); this.v.set(p, this.nv * 3); this.g0[e] = this.nv; this.nv += p.length / 3; this.g1[e] = this.nv; let l = 0; for (let i = 3; i < p.length; i += 3) l += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2], p[i + 2] - p[i - 1]);
     this.elen[e] = l; this.ekind[e] = kind; this.ename[e] = this.nameOf(name); this.to[e * 2] = b; this.to[e * 2 + 1] = a; this.link(e * 2, a); this.link(e * 2 + 1, b); this.union(a, b, l); this.index(e); this.version++; return e;

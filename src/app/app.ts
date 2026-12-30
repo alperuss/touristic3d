@@ -102,11 +102,13 @@ export class App {
     const s = this.st!; this.ends = { from, to }; const list = await s.plan.search(from, to); if (this.st !== s) return []; this.mode = 'routes'; this.refreshPlates(); return list;
   }
   private legLines(r: RouteOption, live = false) {
-    const s = this.st!; return r.legs.map((l) => {
+    const s = this.st!, out: { pts: ArrayLike<number>; color: string; dotted: boolean; width?: number }[] = r.legs.map((l) => {
       if (l.path && l.path.length >= 6) return { pts: l.path, color: l.kind === 'walk' ? '#d8452e' : '#f2b91d', dotted: l.kind === 'walk' }; const line = s.transit.lines.find((x) => x.id === l.line), p = line?.patterns.find((x) => x.id === l.pattern); if (!line || !p) { const a = this.ends.from, b = this.ends.to; return { pts: a && b ? [a.x, a.y, a.z, b.x, b.y, b.z] : [], color: '#f2b91d', dotted: false }; }
       if (p.shape) { const o: number[] = [], S = p.shape; let acc = 0; const a = p.dist[l.fromIdx!], b = p.dist[l.toIdx!]; for (let i = 0; i < S.length; i += 3) { if (i) acc += Math.hypot(S[i] - S[i - 3], S[i + 1] - S[i - 2], S[i + 2] - S[i - 1]); if (acc >= a - 5 && acc <= b + 5) { const g = s.world.terrain.at(S[i], S[i + 2], S[i + 1]); o.push(S[i], live ? S[i + 1] : Math.max(S[i + 1], g), S[i + 2]); } } if (o.length >= 6) return { pts: o, color: line.color, dotted: false }; }
       return { pts: p.stops.slice(l.fromIdx!, l.toIdx! + 1).flatMap((i) => { const q = s.transit.stops[i]; return [q.x, Math.max(q.y, s.world.terrain.at(q.x, q.z)), q.z]; }), color: line.color, dotted: false };
     });
+    const e = this.ends.to, q = out[out.length - 1]?.pts, m = q?.length ?? 0; if (r.gap && e && m >= 3) { const a = [q[m - 3], q[m - 1]], N = Math.max(2, Math.ceil(r.gap / 12)), pts: number[] = []; for (let k = 0; k <= N; k++) { const x = a[0] + ((e.x - a[0]) * k) / N, z = a[1] + ((e.z - a[1]) * k) / N; pts.push(x, s.world.terrain.at(x, z), z); } out.push({ pts, color: '#8a8f98', dotted: true, width: 3.5 }); } // no street goes on to the sight itself: the last metres as a thin link
+    return out;
   }
   private preview(r: RouteOption | null) {
     this.route = r; if (!this.st || !r) { this.ribbons.clear(); this.refreshPlates(); return; } const lines = this.legLines(r); this.ribbons.set(lines, 2.5); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const l of lines) for (let i = 0; i < l.pts.length; i += 3) { x0 = Math.min(x0, l.pts[i]); x1 = Math.max(x1, l.pts[i]); z0 = Math.min(z0, l.pts[i + 2]); z1 = Math.max(z1, l.pts[i + 2]); }
@@ -119,7 +121,7 @@ export class App {
       // the way into stations is planned round the houses, so these have to be there first
       await s.world.needBlocks(r.legs.flatMap((l) => (l.kind === 'ride' && l.line && !['bus', 'trolleybus', 'tram', 'ferry'].includes(l.mode!) ? [l.from.stop!, l.to.stop!] : [])).flatMap((i) => s.world.blocksAround(s.transit.stops[i].x, s.transit.stops[i].z, 70))); if (id !== this.token) return;
       const f = await s.plan.prepare(r); if (id !== this.token) return; if (!f) throw new Error('no drivable way'); const place = s.sights.find((p) => p.id === f.to.place), h = place ? s.world.terrain.at(place.x, place.z) + clamp((place.height ?? 24) * 0.55, 6, 90) : 0, target: Vec3 | undefined = place ? [place.x, h, place.z] : undefined; if (f.option.legs.some((l) => l.kind === 'ride' && ((l.from.stop !== undefined && s.transit.stops[l.from.stop].underground) || (l.to.stop !== undefined && s.transit.stops[l.to.stop].underground)))) await loadUnderground();
-      const p = new JourneyPlayer(f.option, { scene: this.engine.scene, transit: s.transit, style: s.style, driveLeft: s.left, ground: (x, z) => s.world.terrain.at(x, z), target, stairs: (q, x, z) => streetStairs(q, x, z, s.scenery.around), onEvent: (e) => this.audio.event(e), onEnd: () => this.ui.finished(f.option) }, leg);
+      const p = new JourneyPlayer(f.option, { scene: this.engine.scene, transit: s.transit, style: s.style, driveLeft: s.left, ground: (x, z) => s.world.terrain.at(x, z), target, sight: place ? { tall: place.height, size: place.size } : undefined, stairs: (q, x, z) => streetStairs(q, x, z, s.scenery.around), onEvent: (e) => this.audio.event(e), onEnd: () => this.ui.finished(f.option) }, leg);
       const a = p.frame.avatar; await Promise.all([p.prepare(), s.world.needBlocks(s.world.blocksAround(a.x, a.z, 260))]); if (id !== this.token) { p.dispose(); return; } this.player = p; this.route = f.option; this.ribbons.set(this.legLines(f.option, true), 0.35); this.rig.setMode(this.camMode); p.setFirstPerson(this.camMode === 'fps'); this.rig.cut(2.2); this.refreshPlates(); p.play();
     } catch (e) { console.error(e); this.ui.hint('noRoutes'); this.exit(); } finally { this.ui.streaming(false); }
   }

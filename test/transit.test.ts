@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Mode, TransitData, TransitLine } from '../src/contracts';
 import { Frame, makeArea } from '../src/geo/frame';
-import { dwellSeconds, inkOn, legSeconds, TransitWorld } from '../src/geo/transit';
+import { dwellSeconds, inkOn, isTour, legSeconds, TransitWorld } from '../src/geo/transit';
 
 const DIR = fileURLToPath(new URL('../public/world/transit/', import.meta.url));
 const world = new TransitWorld(DIR, async (u) => { const b = await readFile(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; });
@@ -78,4 +78,20 @@ describe('motion and colours', () => {
     expect(kmh('bus', 350)).toBeGreaterThan(12); expect(kmh('bus', 350)).toBeLessThan(20); expect(kmh('metro', 1000)).toBeGreaterThan(28); expect(kmh('metro', 1000)).toBeLessThan(40); expect(kmh('ferry', 6000)).toBeLessThan(30);
   });
   it('picks readable text', () => { expect(inkOn('#ffd400')).toBe('#14181c'); expect(inkOn('#1f4e9e')).toBe('#ffffff'); });
+  it('crosses the water in the time the timetables give', () => {
+    const min = (d: number) => legSeconds('ferry', d) / 60; // quay to quay
+    expect(min(5500)).toBeGreaterThan(14); expect(min(5500)).toBeLessThan(22); // Eminönü - Kadıköy: 20
+    expect(min(1700)).toBeGreaterThan(5); expect(min(1700)).toBeLessThan(9);   // Star Ferry: 8
+    expect(min(11500)).toBeGreaterThan(24); expect(min(11500)).toBeLessThan(36); // Circular Quay - Manly: 30
+    expect((legSeconds('ferry', 300) + dwellSeconds('ferry', 300)) / 60).toBeLessThan(4); // one stop of a water bus in Venice
+  });
+  it('leaves out round trips for sightseers, not the lines of everyday life', () => {
+    const l = (mode: Mode, name: string, ref = '') => ({ mode, name, ref });
+    for (const q of [l('bus', 'Hop-on Hop-off Red Route'), l('bus', 'City Sightseeing Roma'), l('ferry', 'Harbour Cruise'), l('bus', 'Bus Turístic: ruta blava')]) expect(isTour(q)).toBe(true);
+    for (const q of [l('bus', 'Tour Eiffel - Gare de Lyon', '87'), l('bus', 'City Hall - Museum', '12'), l('ferry', 'Eminönü - Kadıköy'), l('tram', 'Tour de Ville', 'T2'), l('metro', 'Red Line')]) expect(isTour(q)).toBe(false);
+  });
+  it('has Latin names for stops in alphabets that can be spelled by rule', async () => {
+    const d = await world.load({ ...makeArea(23.7257, 37.9763), country: 'GR' }, new Frame(makeArea(23.7257, 37.9763)), { x0: -3000, z0: -3000, x1: 3000, z1: 3000 }), greek = d.stops.filter((s) => /\p{Script=Greek}/u.test(s.name)); expect(greek.length).toBeGreaterThan(100);
+    expect(greek.filter((s) => s.names?.en).length / greek.length).toBeGreaterThan(0.95); expect(d.stops.find((s) => s.name === 'Μοναστηράκι')?.names?.en).toMatch(/^Monastir/);
+  });
 });

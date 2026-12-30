@@ -17,7 +17,7 @@ export class Ribbons {
         void main(){ float e = abs( vI.x ), aa = clamp( mix( 1.5 / vW, fwidth( vI.x ) * 1.5, vK ), 0.0, 0.6 ), al = 1.0 - smoothstep( 1.0 - aa, 1.0, e ); vec3 c = vT;
           if( vI.w > 0.5 ){ float q = fract( vI.y / 3.2 + 0.0 ) - 0.5; float r = length( vec2( q * 3.2 / mix( 0.75, 0.3, vK ), vI.x ) ); al = 1.0 - smoothstep( 0.98 - clamp( fwidth( r ) * 1.5, 0.04, 0.5 ), 0.98, r ); c = mix( c, vec3( 1.0 ), smoothstep( 0.62, 0.72, r ) * 0.9 ); if( fwidth( vI.y ) > 1.2 ){ al = ( 1.0 - smoothstep( 1.0 - aa, 1.0, e ) ) * 0.9; c = vT; } }
           else c = mix( c, vec3( 1.0 ), smoothstep( 0.62, 0.74, e ) * 0.92 );
-          if( vI.y < uDone ) al *= 0.14 * ( 1.0 - vK ); // walked: gone near the traveller, faint on the map gl_FragColor = vec4( c, al * uGhost ); if( gl_FragColor.a < 0.01 ) discard;
+          if( vI.y < uDone ) al *= 0.14 * ( 1.0 - vK ); /* walked: gone near the traveller, faint on the map */ gl_FragColor = vec4( c, al * uGhost ); if( gl_FragColor.a < 0.01 ) discard;
           #include <colorspace_fragment>
         }`,
     });

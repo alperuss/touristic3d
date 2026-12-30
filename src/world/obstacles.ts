@@ -32,8 +32,8 @@ export class Obstacles {
   }
   /** how far (0..1) one can go from a to b before entering a building; coarse steps of ~0.6 m, meant for short camera rays */
   clear01(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
-    const L = Math.hypot(bx - ax, by - ay, bz - az), n = Math.max(2, Math.min(60, Math.ceil(L / 0.6)));
-    for (let k = 1; k <= n; k++) { const t = k / n, y = ay + (by - ay) * t, h = this.at(ax + (bx - ax) * t, az + (bz - az) * t); if (h && y < h.top + 0.3 && y > h.base - 0.3) return (k - 1) / n; }
+    const L = Math.hypot(bx - ax, by - ay, bz - az), n = Math.max(2, Math.min(60, Math.ceil(L / 0.6))), own = this.at(ax, az); // whoever stands in an open footprint (arcade, tower on legs) sees out of it
+    for (let k = 1; k <= n; k++) { const t = k / n, y = ay + (by - ay) * t, h = this.at(ax + (bx - ax) * t, az + (bz - az) * t); if (h && y < h.top + 0.3 && y > h.base - 0.3 && !(own && h.i === own.i && h.cell === own.cell)) return (k - 1) / n; }
     return 1;
   }
 }

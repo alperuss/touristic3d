@@ -3,7 +3,7 @@ import { BFlag, BType, Edge, GRID, Roof, type CellData } from '../../contracts';
 import { clamp, rng } from '../../core/math';
 import { pick, type StyleProfile } from '../../core/style';
 import { roofDetails, wallDetails, type Frame3 } from './details';
-import { design, layout, palette, mixHex, RMat, Wall, type Layout } from './facade';
+import { design, layout, palette, mixHex, RMat, Wall, Win, type Layout } from './facade';
 import { bakeBox, K, Kit, Shell, type KitData, type ShellData } from './mesh';
 import { RoofPlan, ringArea } from './roofs';
 
@@ -21,7 +21,7 @@ export function sampler(c: Pick<CellIn, 'w' | 'd' | 'height'>) {
 const hexAt = (a: Uint8Array, i: number) => (a[i * 3] << 16) | (a[i * 3 + 1] << 8) | a[i * 3 + 2];
 const lum = (c: number) => (0.3 * (c >> 16) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255)) / 255;
 
-function roofMaterial(rgb: number, flat: boolean, o: { style: StyleProfile; country: string; type: BType; part: boolean; blind: boolean; known: boolean; r: () => number; nf: number; roof: Roof; area: number }): { mat: RMat; rgb: number } {
+function roofMaterial(rgb: number, flat: boolean, o: { style: StyleProfile; country: string; type: BType; part: boolean; blind: boolean; known: boolean; fine: boolean /* monument or public building: no roof garden */; r: () => number; nf: number; roof: Roof; area: number }): { mat: RMat; rgb: number } {
   const r = rgb >> 16, g = (rgb >> 8) & 255, b = rgb & 255, red = r > g * 1.22 && r > b * 1.35, green = g > r * 1.02 && g > b * 1.02, L = lum(rgb);
   if (flat) {
     if (o.part && o.blind) return { mat: L > 0.75 ? RMat.Concrete : RMat.Seam, rgb };
@@ -29,7 +29,7 @@ function roofMaterial(rgb: number, flat: boolean, o: { style: StyleProfile; coun
     const warm = red || o.style.roofTanks > 0.35, q = o.r(); // hot countries live on their roofs
     if (warm && q < 0.45) return { mat: RMat.Terrace, rgb: red ? mixHex(rgb, 0xb08a70, 0.5) : mixHex(rgb, 0xc2b39c, 0.5) };
     if (warm || q < 0.18) return { mat: RMat.Concrete, rgb: mixHex(rgb, 0xaba59a, 0.65) };
-    if (q < 0.34) return { mat: RMat.Gravel, rgb: mixHex(rgb, 0xa39d92, 0.6) }; if (q < 0.4 && o.area > 200) return { mat: RMat.Garden, rgb: 0x5d7040 }; if (q < 0.5) return { mat: RMat.Terrace, rgb: mixHex(rgb, 0xa79f92, 0.6) };
+    if (q < 0.34) return { mat: RMat.Gravel, rgb: mixHex(rgb, 0xa39d92, 0.6) }; if (q < 0.4 && o.area > 200 && !o.fine) return { mat: RMat.Garden, rgb: 0x5d7040 }; if (q < 0.5) return { mat: RMat.Terrace, rgb: mixHex(rgb, 0xa79f92, 0.6) };
     return { mat: RMat.Membrane, rgb: mixHex(rgb, L > 0.6 ? 0xb9b7b0 : 0x7a7b7a, 0.55) };
   }
   if (o.roof === Roof.Dome || o.roof === Roof.Onion) return { mat: red ? RMat.Clay : L > 0.78 ? RMat.Concrete : RMat.Seam, rgb };
@@ -63,8 +63,10 @@ export function buildCell(c: CellIn, o: BuildOpts): CellOut {
     let rise = clamp(b.roofHeight[i], 0, (top - y0) * (part ? 1 : 0.75)), pitched = roof !== Roof.Flat && rise > 0.25, band = 0, floors = b.floors[i];
     // deep blocks around courtyards get a steep zinc or slate attic all around instead of a plain flat top
     if (!pitched && !part && st.mansard && area > 60 && top - y0 > 11 && top - y0 < 34 && floors >= 4 && (type === BType.Residential || type === BType.Generic || type === BType.Hotel || type === BType.Commercial || type === BType.Office || type === BType.Civic) && r() < st.mansard * 1.15) { band = 0.95; rise = 2.7; floors--; pitched = true; }
-    const wallC = hexAt(b.color, i) || pick(st.walls, r()).hex, spire = part && b.roofHeight[i] > Math.sqrt(area) * 1.2, roofC = hexAt(b.roofColor, i) || (spire ? (type === BType.Mosque ? 0x8f9aa3 : mixHex(wallC, 0xa89a83, 0.7)) /* lead or stone, not house tiles */ : 0) || pick(pitched ? st.roofs : st.flatRoofs ?? st.roofs, r()).hex;
-    const q = design({ type, flags: fl, H: top - (pitched ? rise : 0) - y0, floors, area, color: wallC, seed, style: st, pitched, maxEdge, edges: n, country: o.country, pal, bulk: part ? bulk.get(seed) : undefined, floating }), rm = roofMaterial(roofC, !pitched, { style: st, country: o.country, type, part, known: (fl & BFlag.ColorKnown) !== 0, blind: q.blind, r, nf: q.nf, roof, area });
+    const wallC = hexAt(b.color, i) || pick(st.walls, r()).hex, spire = part && b.roofHeight[i] > Math.sqrt(area) * 1.2, roofC = hexAt(b.roofColor, i) || (spire ? (type === BType.Mosque ? 0x8f9aa3 : mixHex(wallC, 0xa89a83, 0.7)) /* lead or stone, not house tiles */ : 0) || (roof === Roof.Dome || roof === Roof.Onion ? 0x8f9aa3 : 0) || pick(pitched ? st.roofs : st.flatRoofs ?? st.roofs, r()).hex;
+    const q = design({ type, flags: fl, H: top - (pitched ? rise : 0) - y0, floors, area, color: wallC, seed, style: st, pitched, maxEdge, edges: n, country: o.country, pal, bulk: part ? bulk.get(seed) : undefined, floating }), relic = !part && type === BType.Small && (fl & (BFlag.Historic | BFlag.Monument)) === BFlag.Historic;
+    if (relic) { q.mat = Wall.Rubble; q.rgb = mixHex(o.style.walls[0].hex, [0xb8a27c, 0xa8967a, 0xc2ae88][seed % 3], 0.85); q.blind = true; q.win = Win.None; q.parapet = 0.12; q.quoins = false; q.cornice = 0; q.trim = 1; } // mastabas, foundations, free-standing old walls: solid masonry
+    const rm = relic ? { mat: RMat.Gravel, rgb: mixHex(q.rgb, 0xffffff, 0.06) } : roofMaterial(roofC, !pitched, { style: st, country: o.country, type, part, known: (fl & BFlag.ColorKnown) !== 0, fine: (fl & (BFlag.Monument | BFlag.Historic)) !== 0 || type === BType.Civic || type === BType.Religious || type === BType.Entertainment, blind: q.blind, r, nf: q.nf, roof, area });
     const plan = new RoofPlan({ band, capRgb: pick(st.flatRoofs ?? st.roofs, 0.5).hex, outer, outerFl, holes, roof, top, rise, axis: b.axis[i], rgb: rm.rgb, mat: rm.mat, age: q.age, lod, part, parapet: Math.min(q.parapet, (top - y0) * 0.2), trim: q.trim, wallRgb: q.rgb, seed, gableFront: GABLE_FRONT.has(o.country) && !!(fl & BFlag.Historic) || GABLE_FRONT.has(o.country) && o.country !== 'DE' && area < 180, overhang: type === BType.House ? 0.45 : q.old ? 0.38 : 0.3, canopy: type === BType.Roof });
     const base = floating ? bottom : b.groundMin[i] - 0.6, H = plan.eave - y0, layouts = new Map<number, Layout>();
 
@@ -74,11 +76,11 @@ export function buildCell(c: CellIn, o: BuildOpts): CellOut {
       for (let k = 0; k < m; k++) {
         const j = (k + 1) % m, ax = p[k * 2], az = p[k * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.02) continue; walls++;
         const nx = (bz - az) / L, nz = -(bx - ax) / L, ya = plan.wallTop(ax, az), yb = plan.wallTop(bx, bz), gA = floating ? -50 : gy(bx, bz) - y0, gB = floating ? -50 : gy(ax, az) - y0, party = (f[k] & Edge.Party) !== 0, street = (f[k] & (Edge.Street | Edge.Main)) !== 0;
-        const l = layout(q, L, Math.min(H, Math.max(ya, yb) - y0 - (plan.kind === 'flat' ? 0 : 0)), gA, gB, { street, party, shop: (f[k] & Edge.Shop) !== 0 && !floating, main: k === main && ring === 0 && (!part || (!floating && (f[k] & Edge.Main) !== 0)), seed: (seed * 37 + k * 11) & 255, doorAt });
+        const l = layout(q, L, Math.min(H, Math.max(ya, yb) - y0 - (plan.kind === 'flat' ? 0 : 0)), gA, gB, { street, party, shop: (f[k] & Edge.Shop) !== 0 && !floating, main: !relic && k === main && ring === 0 && (!part || (!floating && (f[k] & Edge.Main) !== 0)), seed: (seed * 37 + k * 11) & 255, doorAt });
         layouts.set(ring * 65536 + k, l); s.set(l.w); const h = L / 2, v = [s.v(bx, base, bz, nx, 0, nz, -h, base - y0), s.v(ax, base, az, nx, 0, nz, h, base - y0), s.v(ax, ya, az, nx, 0, nz, h, ya - y0), s.v(bx, yb, bz, nx, 0, nz, -h, yb - y0)]; s.q(v[0], v[1], v[2], v[3]);
         if (near) frames.push({ l, f: { x: (ax + bx) / 2, z: (az + bz) / 2, tx: (ax - bx) / L, tz: (az - bz) / L, y0 }, fl: f[k], src: k });
       }
-      if (near && !(part && q.blind)) for (let k = 0; k < frames.length; k++) { const g = frames[k], N = frames.length, prev = frames[(k + N - 1) % N], next = frames[(k + 1) % N], wrap = (a: typeof g, e: typeof g) => { const cr = a.f.tx * e.f.tz - a.f.tz * e.f.tx, dt = a.f.tx * e.f.tx + a.f.tz * e.f.tz; return cr <= 0 ? 0 : Math.min(1.2, cr / (1 + dt + 1e-3)); };
+      if (near && !(part && q.blind) && !relic) for (let k = 0; k < frames.length; k++) { const g = frames[k], N = frames.length, prev = frames[(k + N - 1) % N], next = frames[(k + 1) % N], wrap = (a: typeof g, e: typeof g) => { const cr = a.f.tx * e.f.tz - a.f.tz * e.f.tx, dt = a.f.tx * e.f.tx + a.f.tz * e.f.tz; return cr <= 0 ? 0 : Math.min(1.2, cr / (1 + dt + 1e-3)); };
         // edges run right to left, so the next edge continues at the left end
         wallDetails(kit!, cyl!, g.l, q, g.f, { endL: next.fl & Edge.Party ? 0 : wrap(g, next), endR: prev.fl & Edge.Party ? 0 : wrap(prev, g), words: o.words, type, pitched: plan.kind !== 'flat', party: (g.fl & Edge.Party) !== 0, wordsVertical: upright, r, pal }); }
     };
@@ -89,7 +91,7 @@ export function buildCell(c: CellIn, o: BuildOpts): CellOut {
       const id: number[] = []; for (let k = 0; k < m; k++) { const x = pts[k * 3], z = pts[k * 3 + 2]; id.push(s.v(x, pts[k * 3 + 1], z, nx, 0, nz, -((x - (ax + bx) / 2) * (bx - ax) + (z - (az + bz) / 2) * (bz - az)) / L, pts[k * 3 + 1] - y0)); }
       for (let k = 1; k + 1 < m; k++) s.t(id[0], id[k], id[k + 1]); s.set(KEEP); // the roof goes on in its own material
     });
-    if (lod < 2) roofDetails(s, kit, cyl, plan, q, { pal, style: st, country: o.country, type, nf: q.nf, H, lod, seed, part, historic: (fl & BFlag.Historic) !== 0, layouts, groundY: y0 });
+    if (lod < 2 && !relic) roofDetails(s, kit, cyl, plan, q, { pal, style: st, country: o.country, type, nf: q.nf, H, lod, seed, part, historic: (fl & BFlag.Historic) !== 0, layouts, groundY: y0 });
   }
   return { shell: s.done(), kit: kit ? kit.done() : null, cyl: cyl ? cyl.done() : null, minY: s.nv ? s.minY : 0, maxY: s.nv ? s.maxY : 0, stats: { buildings: count, walls, ms: performance.now() - t0 } };
 }

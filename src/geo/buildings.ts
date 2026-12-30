@@ -208,7 +208,13 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
   // ---- ruins and free-standing walls: slivers without any attribute, many of them together (Forum Romanum, Pompeii, Ephesus)
   const thin = new PointGrid(30), dig = new BlockRaster(R, 8, 40); for (const f of [...ctx.landUse, ...ctx.land]) if (f.type === 3 && /archaeological_site|ruins/.test(String(f.p.source_tags))) dig.polygon(f.parts, 1);
   const slight = (b: B) => { let p = 0; for (const r of b.rings) for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; p += Math.hypot(r[j] - r[i], r[j + 1] - r[i + 1]); } return (2 * b.area) / p; };
-  const mute = (b: B) => !b.dead && !b.ml && !b.f.cls && !b.f.sub && !b.f.name && b.f.p.height === undefined && b.f.p.num_floors === undefined && b.f.p.has_parts !== true;
+  // mastabas, tombs and temples of an excavation are outlines without storeys: solid stone, never a block of flats
+  const plain = (b: B) => !b.dead && !b.ml && !b.f.cls && !b.f.sub && b.f.p.height === undefined && b.f.p.num_floors === undefined && b.f.p.has_parts !== true, TOMB = /\btombs?\b|mastaba|tumulus|\btombe|مقبرة|مصطبة/i, ANCIENT = /^(EG|SD|GR|IT|TR|CY|JO|LB|SY|TN|LY|DZ|MA|MT|PE|MX|GT)$/.test(ctx.area.country);
+  for (let i = 0; i < nOut; i++) {
+    const b = all[i]; if (b.dead) continue; const old = dig.at(b.x, b.z) === 1, temple = ANCIENT && b.f.cls === 'temple' && b.f.p.height === undefined; if (!temple && !(plain(b) && (TOMB.test(b.f.name ?? '') || (old && b.area >= 60)))) continue;
+    b.type = BType.Small; b.flags |= BFlag.Historic; b.floors = 1; b.ruin = true; b.top = (temple ? 3.4 : 1.5) + Math.min(3.2, Math.sqrt(b.area) * 0.09) + 1.3 * hash2(b.seed, 41);
+  }
+  const mute = (b: B) => !b.dead && !b.ruin && !b.ml && !b.f.cls && !b.f.sub && !b.f.name && b.f.p.height === undefined && b.f.p.num_floors === undefined && b.f.p.has_parts !== true;
   for (let i = 0; i < nOut; i++) { const b = all[i]; if (mute(b) && b.area < 90 && slight(b) < 1.25) thin.add(b.x, b.z); }
   for (let i = 0; i < nOut; i++) { const b = all[i]; if (!mute(b)) continue; const t = slight(b), n = thin.count(b.x, b.z, 45); if (t < 0.95 || n >= 4 || (dig.at(b.x, b.z) && (n > 0 || b.area < 60))) { b.type = BType.Small; b.flags |= BFlag.Historic; b.floors = 1; b.top = n >= 4 || dig.at(b.x, b.z) ? 0.8 + 2.4 * hash2(b.seed, 41) * Math.min(1, 0.5 + t * 0.3) : 2.4; b.ruin = true; } }
   // ---- types, names, colours, tagged roof
@@ -225,7 +231,7 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
       if (b.type === BType.Castle || b.flags & BFlag.Monument && (b.f.sub === 'religious' || famous.count(b.x, b.z, Math.sqrt(b.area)) > 0)) b.flags |= BFlag.Historic;
     }
     b.color = colour(p.facade_color) || (up ? up.color : 0); if (!b.color && p.facade_material) b.color = FACADE_MAT[String(p.facade_material)] ?? 0; if (b.color) b.flags |= BFlag.ColorKnown;
-    b.roofColor = tiled(colour(p.roof_color)) || ROOF_MAT[String(p.roof_material ?? '')] || (up ? up.roofColor : 0) || (b.part ? b.color : 0); // untagged roofs of parts are of the same stuff as the walls
+    b.roofColor = tiled(colour(p.roof_color)) || (b.part && /^(round|spherical)$/.test(String(p.roof_shape)) && String(p.roof_material) === 'roof_tiles' && (up?.type === BType.Civic || up?.type === BType.Entertainment) ? 0xf1ede2 /* shells of a concert hall wear glazed ceramic, not clay */ : 0) || ROOF_MAT[String(p.roof_material ?? '')] || (up ? up.roofColor : 0) || (b.part ? b.color : 0); // untagged roofs of parts are of the same stuff as the walls
   }
 
   // ---- heights: what the data says
@@ -395,8 +401,12 @@ function chooseRoof(b: B, ctx: BlockContext, style: StyleProfile, cov: number) {
     let q = style.pitched; if (b.type === BType.House) q = q > 0.15 ? Math.min(1, q * 1.3) : q; if (b.type === BType.Roof || b.type === BType.Tower) q = 0; if (b.type === BType.Industrial) q = Math.max(q * 0.5, 0.25);
     if (b.type === BType.Church) q = 1; if (b.type === BType.Temple && b.area > 40) q = 1; if (b.type === BType.Office || b.type === BType.Transport || b.type === BType.Medical) q *= 0.35; if (b.floors > 6) q *= 0.25; if (b.area > 900) q *= 0.4; if (b.area < 22) q *= 0.5;
     const simple = fill > 0.8 && n <= 9 && b.rings.length === 1 && W > 2.6 && W < 24 && b.area < 1600;
+    // blocks with wings and courtyards are roofed like their neighbours: old towns are red or slate grey from above, not concrete
+    let per = 0; if (!simple && style.pitched > 0.55 && cov > 0.25 && b.floors <= 6 && b.area > 40 && b.area < 5000 && b.rings.length < 8) for (const s of b.rings) for (let i = 0, j = s.length - 2; i < s.length; j = i, i += 2) per += Math.hypot(s[i] - s[j], s[i + 1] - s[j + 1]);
+    const wing = per ? (4 * b.area) / per : 0, winged = wing > 3 && wing < 34 && b.rings.reduce((s, q) => s + q.length, 0) < 160 && !(b.type === BType.Office || b.type === BType.Roof || b.type === BType.Tower || b.type === BType.Medical || b.type === BType.Industrial || b.type === BType.Transport) && r < style.pitched;
     if (ctx.area.country === 'FR' && cov > 0.33 && b.floors >= 4 && b.floors <= 8 && b.area > 90 && fill > 0.72 && n <= 12 && b.rings.length === 1 && W > 7 && r < 0.8) b.roof = Roof.Mansard;
     else if (simple && r < q) b.roof = b.type === BType.Church || b.type === BType.Industrial || L / W > 1.9 ? Roof.Gabled : L / W < 1.12 && hash2(b.seed, 6) < 0.35 ? Roof.Pyramidal : hash2(b.seed, 7) < 0.5 ? Roof.Hipped : Roof.Gabled;
+    else if (winged) { b.roof = Roof.Hipped; b.roofH = clamp(wing * 0.24, 1.1, 4.6); if (!b.known || Number.isNaN(num(p.height))) b.top += b.roofH; else b.roofH = Math.min(b.roofH, wall * 0.4); }
   }
   if (b.roof === Roof.Mansard && (W < 5 || wall < 5)) b.roof = Roof.Hipped;
   b.axis = across ? h + Math.PI / 2 : h;
