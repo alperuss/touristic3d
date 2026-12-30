@@ -2,7 +2,7 @@
 import type { Place } from '../contracts';
 import { sightList } from '../geo/places';
 import type { Description, Endpoint } from './api';
-import { GROUPS, badge, catTile, cityName, endIcon, endName, groupOf, legible, lineOf, localName, nameOf, position, stopName, type Ctx } from './ctx';
+import { GROUPS, badge, catTile, cityName, endIcon, endName, groupOf, lineOf, localName, nameOf, position, stopName, type Ctx } from './ctx';
 import { debounce, fillEl, h, setAttr } from './dom';
 import { fold, matchName, type TextKey } from './i18n';
 import { icon } from './icons';
@@ -44,10 +44,15 @@ export class Explore {
       const e = c.s[f], label = i.t(f === 'from' ? 'fromLabel' : 'toLabel');
       return h('div', { class: 'fld', 'data-f': f }, h('i', f === 'from' ? 'ring' : 'pin'), h('input', { type: 'text', 'data-field': f, id: `t3-${f}`, role: 'combobox', 'aria-label': label, 'aria-autocomplete': 'list', 'aria-controls': 't3-found', 'aria-expanded': 'false', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search', placeholder: label, value: endName(c, e) }), h('button', { class: 'sq clear', a: 'clear', p: f, 'aria-label': `${i.t('clear')}: ${label}`, hidden: !e }, icon('close', 16)));
     };
-    const country = i.country(a.country), region = legible(c, a.city?.region, a.country);
-    fillEl(this.p.head, h('div', 'city', h('div', 'city-t', h('h1', { class: (cityName(c, a).length > 14 ? 'long' : '') || null }, cityName(c, a)), h('p', null, a.city ? country : region ?? '')), h('button', { class: 'btn', a: 'changeCity' }, h('span', null, i.t('changeCity')))),
+    fillEl(this.p.head, h('div', 'city', h('div', 'city-t'), h('button', { class: 'btn', a: 'changeCity' }, h('span', null, i.t('changeCity')))),
       h('form', { class: 'ends', role: 'search', onsubmit: null }, row('from'), row('to'), h('button', { class: 'sq swap', a: 'swap', 'aria-label': i.t('swap'), title: i.t('swap') }, icon('swap', 20))));
-    this.p.head.querySelector('form')!.addEventListener('submit', (e) => e.preventDefault());
+    this.p.head.querySelector('form')!.addEventListener('submit', (e) => e.preventDefault()); this.title();
+  }
+  /** the town, headed by its own name and never by that of the country while that is on its way */
+  title() {
+    const { c } = this, a = c.s.area, box = this.p.head.querySelector('.city-t'); if (!a || !box) return; const country = c.i.country(a.country), wait = c.s.naming && !a.city, n = cityName(c, a);
+    fillEl(box, wait ? h('h1', { class: 'gh-t', 'aria-label': c.i.t('buildingHere') }, h('i', 'gh')) : h('h1', { class: (n.length > 14 ? 'long' : '') || null }, n), h('p', null, a.city || wait ? country : ''));
+    const list = this.p.body.querySelector('h2[data-in]'); if (list && a.city) list.textContent = c.i.t('sightsIn', { city: n });
   }
   /** clear buttons follow the state without touching the input that has the focus */
   private sides() { for (const f of ['from', 'to'] as Field[]) this.p.head.querySelector<HTMLElement>(`[data-f="${f}"] .clear`)!.hidden = !this.c.s[f]; }
@@ -97,7 +102,7 @@ export class Explore {
     });
     fillEl(this.p.body, h('div', 'quick', h('button', { class: 'btn', a: 'pick', p: f }, icon('map', 20), i.t('pickMap')), f === 'from' && !this.c.init.packed && h('button', { class: 'btn', a: 'here', p: f }, icon('locate', 20), i.t('useLocation'))),
       h('div', { id: 't3-found', class: 'opts flat', role: 'listbox', 'aria-label': i.t(f === 'from' ? 'fromLabel' : 'toLabel') }, rows),
-      this.status === 'done' && !this.found.length && h('p', 'note', i.t('noMatch', { q: this.q.trim() })), this.status === 'error' && h('p', 'note', i.t('searchErr')));
+      this.status === 'busy' && h('div', { class: 'seek', role: 'status' }, h('div', 'runner', h('i')), !this.found.length && h('p', null, i.t('seeking'))), this.status === 'done' && !this.found.length && h('p', 'note', i.t('noMatch', { q: this.q.trim() })), this.status === 'error' && h('p', 'note', i.t('searchErr')));
     for (const x of ['from', 'to'] as Field[]) { const el = this.input(x); if (el) { setAttr(el, 'aria-expanded', String(x === f && this.found.length > 0)); setAttr(el, 'aria-activedescendant', x === f && this.cursor >= 0 ? `t3-f${this.cursor}` : null); } }
   }
 
@@ -105,15 +110,15 @@ export class Explore {
   private body() {
     if (this.field) return this.results(); if (this.card) return this.drawCard(); if (this.stop) return this.drawStop();
     const { c } = this, { i } = c, a = c.s.area; if (!a) return; const start = position(c, c.s.from);
-    const groups = GROUPS.map((g) => [g, this.all.filter((p) => g.cats.includes(p.cat)).length] as const).filter((g) => g[1] > 0), list = this.group ? this.all.filter((p) => groupOf(p.cat).key === this.group) : this.sorted, keep = this.p.body.scrollTop;
+    const groups = GROUPS.map((g) => [g, this.all.filter((p) => g.cats.includes(p.cat)).length] as const).filter((g) => g[1] > 0), list = this.group ? this.all.filter((p) => groupOf(p.cat).key === this.group) : this.sorted, keep = this.p.body.firstChild ? this.p.body.scrollTop : 0;
     fillEl(this.p.body,
       c.s.from && c.s.to && h('div', 'quick', h('button', { class: 'btn go wide', a: 'ways' }, i.t('showWays'))),
-      h('h2', null, a.city ? i.t('sightsIn', { city: cityName(c, a) }) : i.t('sightsHere')),
+      h('h2', { 'data-in': '' }, a.city ? i.t('sightsIn', { city: cityName(c, a) }) : i.t('sightsHere')),
       !this.sorted.length && h('p', 'note', i.t('noSights')),
       groups.length > 1 && h('div', { class: 'chips', role: 'group' }, h('button', { class: 'chip', a: 'group', p: null, 'aria-pressed': this.group === null }, i.t('cAll')), groups.map(([g]) => h('button', { class: 'chip', a: 'group', p: g.key, 'aria-pressed': this.group === g.key }, icon(g.icon, 18), i.t(g.key)))),
       h('ol', 'sights', list.slice(0, this.shown).map((p) => { const loc = localName(c, p), d = start ? i.dist(Math.hypot(start.x - p.x, start.z - p.z)) : ''; return h('li', null, h('button', { class: 'sight', a: 'place', p }, h('span', { class: 'no', dir: 'ltr' }, this.rank.get(p.id)), catTile(p.cat, 44), h('span', 'opt-t', h('b', null, nameOf(c, p)), h('small', null, h('span', null, i.t(p.cat)), loc && h('span', { dir: 'auto' }, loc)), d && h('small', 'far', d)))); })),
       list.length > this.shown && h('div', 'quick', h('button', { class: 'btn wide', a: 'more' }, icon('chevron', 18), `${i.t('panelMore')} (${i.num(list.length - this.shown)})`)));
-    this.p.body.scrollTop = this.scroll || keep; this.scroll = 0;
+    if (this.scroll || keep) this.p.body.scrollTop = this.scroll || keep; /* asking and setting for nothing makes the browser lay out the whole page here */ this.scroll = 0;
   }
 
   // --- cards ---

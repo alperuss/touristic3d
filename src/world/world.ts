@@ -12,15 +12,17 @@ import { detail } from './detail';
 import type { FrameInfo, TileLayer } from './layer';
 import { Obstacles } from './obstacles';
 
-export interface Focus { x: number; z: number; r: number /* blocks touching this circle are needed */; w: number /* lower = more urgent */ }
+export interface Focus { x: number; z: number; r: number /* blocks touching this circle are needed */; w: number /* lower = more urgent */; /** the camera comes close: trees, paths and furniture as well */ fine?: boolean }
 interface LayerState { lod: number; obj: THREE.Object3D | null; busy: boolean; want: number }
 interface CellState { data: CellData; group: THREE.Group; layers: LayerState[]; block: number; dist: number; box: THREE.Box3; /** its houses have come up */ risen?: boolean }
-export interface BlockHooks { add?(b: BlockData): void; remove?(key: number): void; nets?(n: NetBlock): void; /** houses and land of a block that is still on its way; `add` or `remove` follows */ early?(b: BlockData): void }
+export interface BlockHooks { add?(b: BlockData): void; remove?(key: number): void; nets?(n: NetBlock): void; /** streets of any kind have arrived, also those that only a search or a ride asked for: their names can be written on the map */ named?(n: NetBlock): void; /** houses and land of a block that is still on its way; `add` or `remove` follows */ early?(b: BlockData): void }
 
 const RADIUS: Record<Quality, number> = { low: 650, medium: 950, high: 1300, ultra: 2000 };
 const KEEP: Record<Quality, number> = { low: 8, medium: 12, high: 18, ultra: 30 };
 const NEARBY = 340; // m: what lies further off is looked at from above or from afar, its houses and land will do until he comes closer
 const FLIGHT = 140; // m between two plans (0.35 s): the view is on its way to another place
+const LATER = 4000; // seen from above a city is houses, land and streets: these come first, for all of the view; trees, gardens and furniture follow when the line is free
+const SEARCH = -1e6; // before every view, the most urgent ones have -500
 const HOLD = 30000; // ms: planning a trip reads the houses round every station, also where nobody looks
 const LODK: Record<Quality, number> = { low: 0.55, medium: 0.8, high: 1, ultra: 1.35 };
 
@@ -36,11 +38,14 @@ export class World {
   private back = () => { this.failed.clear(); };
   /** when a block or its streets last failed to arrive */ failedAt = -1;
   private fail(k: number, e: unknown) { this.failedAt = performance.now(); console.warn('block', k, e instanceof Error ? e.message : e); this.failed.set(k, { t: performance.now(), n: (this.failed.get(k)?.n ?? 0) + 1 }); }
-  private asked = new Set<number>();
+  /** the camera looks from above, nobody walks in the streets: see LATER. With a list of views (`setFocus`) only these are loaded, in their order */ above = true;
+  /** nothing is on its way and nothing in the list of views is missing */ settled = false;
+  /** the overview of the city is still on its way: the streets of the blocks, many times its size, leave it the line. A search gets its streets all the same */ drafting = false;
+  private asked = new Set<number>(); /** blocks whose streets were fetched for the view from above */ private sketched = new Set<number>();
   private resting(k: number) { const f = this.failed.get(k); return !!f && performance.now() - f.t < Math.min(180000, 12000 * 2 ** f.n); }
   get radius() { return device.shaky ? (device.shaky > 1 ? 320 : 480) : RADIUS[this.quality]; }
   /** a block of a dense quarter takes some seventy megabytes with all its geometry */
-  private get keep() { const n = KEEP[this.quality]; return device.lean || device.shaky ? Math.min(n, 6) : n; }
+  private get keep() { const n = KEEP[this.quality]; return (device.lean || device.shaky ? Math.min(n, 6) : n) * (this.above ? 1.5 : 1) /* without trees and furniture they are lighter */; }
   has(key: number) { return this.blocks.has(key); }
   /** at least its houses are there */ shown(key: number) { return this.blocks.has(key) || this.half.has(key); }
   blocksAround(x: number, z: number, r: number) { const k = this.frame.tilesAround(BLOCK_Z, x, z, r); return this.only ? k.filter(this.only) : k; }
@@ -54,10 +59,10 @@ export class World {
   }
   /** streets or tracks for a search or along a ride, without the block around them, a fifth of its bytes. `exact`: as wide as its houses allow */
   async needWays(points: { x: number; z: number; r: number }[], into: Nets, part: number, exact = false, progress?: (done: number, all: number) => void): Promise<void> {
-    const keys = [...new Set(points.flatMap((p) => this.blocksAround(p.x, p.z, p.r)))].filter((k) => !into.has(k, part)); let n = 0, line = Promise.resolve(); progress?.(0, keys.length);
+    const keys = [...new Set(points.flatMap((p) => this.blocksAround(p.x, p.z, p.r)))].filter((k) => !into.has(k, part)); for (const k of keys) { this.sketched.delete(k); this.searched.set(k, (this.searched.get(k) ?? 0) + 1); } /* somebody waits for them now */ let n = 0, line = Promise.resolve(); progress?.(0, keys.length);
     await Promise.all(keys.map(async (k) => {
-      try { const b = this.blocks.get(k)?.data.nets ?? (await this.pool.ways(k, -5, exact)); line = line.then(() => new Promise((r) => { setTimeout(r); })) /* one after the other, so that the picture moves on */; await line; if (!this.dead) into.add(this.blocks.get(k)?.data.nets ?? b, part); }
-      catch (e) { this.failedAt = performance.now(); console.warn('ways', k, e instanceof Error ? e.message : e); } progress?.(++n, keys.length);
+      try { const b = this.blocks.get(k)?.data.nets ?? (await this.pool.ways(k, SEARCH, exact)); line = line.then(() => new Promise((r) => { setTimeout(r); })) /* one after the other, so that the picture moves on */; await line; if (!this.dead) { into.add(this.blocks.get(k)?.data.nets ?? b, part); this.hooks.named?.(b); } }
+      catch (e) { this.failedAt = performance.now(); console.warn('ways', k, e instanceof Error ? e.message : e); } const w = this.searched.get(k)! - 1; if (w > 0) this.searched.set(k, w); else this.searched.delete(k); progress?.(++n, keys.length);
     }));
   }
   /** full blocks; used for the first view and before a journey starts. With `early` their houses and land stand there as soon as they can, and `early` is told */
@@ -65,8 +70,12 @@ export class World {
     const list = [...new Set(keys)].filter((k) => { const b = this.blocks.get(k); if (b) b.held = performance.now() + HOLD; return !b; }); let n = 0; progress?.(0, list.length); for (const k of list) this.awaited.set(k, (this.awaited.get(k) ?? 0) + 1);
     await Promise.all(list.map(async (k, i) => { try { this.addBlock(await this.pool.block(k, -2 + i * 0.01, early && ((b) => { this.addEarly(b); early(k); }))); } catch (e) { this.fail(k, e); } const w = this.awaited.get(k)! - 1; if (w) this.awaited.set(k, w); else this.awaited.delete(k); progress?.(++n, list.length); }));
   }
-  private awaited = new Map<number, number>(); // somebody waits for these, wherever the camera looks
-  private addNets(n: NetBlock) { if (this.netKeys.has(n.key)) return; this.netKeys.add(n.key); this.hooks.nets?.(n); }
+  /** the least that a view from above needs: houses, land and streets. `heard` is told when houses and land of a block are there */
+  async needSketch(keys: number[], heard?: (key: number) => void): Promise<void> {
+    await Promise.all(keys.map(async (k, i) => { try { if (!this.drafting && !this.netKeys.has(k) && !this.sketched.has(k)) { this.sketched.add(k); void this.pool.ways(k, -2.5 + i * 0.01).then((n) => { if (!this.dead) this.hooks.named?.(n); }, () => { this.sketched.delete(k); }); } if (!this.shown(k)) { this.glimpsed.add(k); this.addEarly(await this.pool.houses(k, -3 + i * 0.01)); } heard?.(k); } catch (e) { if ((e as Error).message !== 'dropped') this.fail(k, e); } finally { this.glimpsed.delete(k); } }));
+  }
+  private awaited = new Map<number, number>(); /** a search waits for the streets of these: no view may put them back in the queue */ private searched = new Map<number, number>(); // somebody waits for these, wherever the camera looks
+  private addNets(n: NetBlock) { if (this.netKeys.has(n.key)) return; this.netKeys.add(n.key); this.hooks.nets?.(n); this.hooks.named?.(n); }
 
   private half = new Map<number, BlockData>(); // houses and land are there, streets on their way
   /** blocks around the first view whose streets are still missing */
@@ -142,18 +151,29 @@ export class World {
 
   private over = { x: NaN, z: NaN }; // where the view was at the last plan
   private plan(f: FrameInfo) {
-    const want = new Map<number, number>(), near = new Set<number>(this.awaited.keys()), flight = !this.focus.length && Math.hypot(f.focus.x - this.over.x, f.focus.z - this.over.z) > FLIGHT; this.over.x = f.focus.x; this.over.z = f.focus.z;
+    const want = new Map<number, number>(), near = new Set<number>(this.awaited.keys()), guided = this.above && !!this.focus.length, flight = !this.focus.length && Math.hypot(f.focus.x - this.over.x, f.focus.z - this.over.z) > FLIGHT; this.over.x = f.focus.x; this.over.z = f.focus.z;
     const map = flight || f.camera.position.y - this.terrain.at(f.focus.x, f.focus.z) > 900; // from so high up nobody makes out a street or a tree, and what the view only flies over is not worth its megabytes
-    for (const p of [...(f.underground ? [] /* nobody sees the city; where he comes up is on the list */ : [{ x: f.focus.x, z: f.focus.z, r: this.radius, w: 0 }]), ...this.focus]) for (const k of this.blocksAround(p.x, p.z, p.r)) {
-      const [tx, ty] = keyTile(BLOCK_Z, k), q = this.frame.rect(BLOCK_Z, tx, ty), d = Math.hypot(Math.max(q.x0 - p.x, 0, p.x - q.x1), Math.max(q.z0 - p.z, 0, p.z - q.z1)), v = p.w * 1000 + d; if (v < (want.get(k) ?? Infinity)) want.set(k, v); if (d <= NEARBY && (p.w || !map)) near.add(k);
+    for (const p of [...(f.underground || guided ? [] /* nobody sees the city; where he comes up is on the list */ : [{ x: f.focus.x, z: f.focus.z, r: this.radius, w: 0 }]), ...this.focus]) for (const k of this.blocksAround(p.x, p.z, p.r)) {
+      const [tx, ty] = keyTile(BLOCK_Z, k), q = this.frame.rect(BLOCK_Z, tx, ty), d = Math.hypot(Math.max(q.x0 - p.x, 0, p.x - q.x1), Math.max(q.z0 - p.z, 0, p.z - q.z1)), v = p.w * 1000 + d; if (v < (want.get(k) ?? Infinity)) want.set(k, v); if (d <= NEARBY && ('fine' in p ? p.fine : (p.w || !map) && !guided)) near.add(k);
     }
     const list = [...want].sort((a, b) => a[1] - b[1]).slice(0, this.keep), keep = new Set(list.map((l) => l[0]));
     // what lies behind the camera comes last: the first look at a city shall be complete soon
-    const c = f.camera.position, q = f.camera.getWorldDirection(this.look); for (const [k] of list) { const [tx, ty] = keyTile(BLOCK_Z, k), r = this.frame.rect(BLOCK_Z, tx, ty), v = want.get(k)!; if (v > 0 && v < 1000 && Math.max((r.x0 - c.x) * q.x, (r.x1 - c.x) * q.x) + Math.max((r.z0 - c.z) * q.z, (r.z1 - c.z) * q.z) < 0) want.set(k, v + 2000); }
+    const c = f.camera.position, q = f.camera.getWorldDirection(this.look); for (const [k] of list) { const [tx, ty] = keyTile(BLOCK_Z, k), r = this.frame.rect(BLOCK_Z, tx, ty), v = want.get(k)!; if (!guided && v > 0 && v < 1000 && Math.max((r.x0 - c.x) * q.x, (r.x1 - c.x) * q.x) + Math.max((r.z0 - c.z) * q.z, (r.z1 - c.z) * q.z) < 0) want.set(k, v + 2000); }
     for (const [k] of list) { const b = this.blocks.get(k); if (b) b.used = ++this.stamp; }
-    this.pool.prioritise((k, kind) => (kind === 'nets' || kind === 'ways' || kind === 'lanes' ? -5 : this.awaited.has(k) && kind === 'block' ? -2 : near.has(k) !== (kind === 'block') ? Infinity : keep.has(k) ? want.get(k)! : want.has(k) ? 1e6 : Infinity));
-    for (const [k] of list) if (near.has(k) && !this.blocks.has(k) && !this.asked.has(k) && !this.resting(k)) { this.asked.add(k); this.pool.block(k, want.get(k)!).then((b) => { this.asked.delete(k); this.addBlock(b); }, (e: Error) => { this.asked.delete(k); if (e.message !== 'dropped') this.fail(k, e); }); }
-    for (const [k] of list) if (!near.has(k) && !this.shown(k) && !this.asked.has(k) && !this.glimpsed.has(k) && !this.resting(k)) { this.glimpsed.add(k); this.pool.houses(k, want.get(k)!, this.parksOf(k)).then((b) => { this.glimpsed.delete(k); this.addEarly(b); }, (e: Error) => { this.glimpsed.delete(k); if (e.message !== 'dropped') this.fail(k, e); }); }
+    const later = this.above ? LATER : 0, rank = (k: number, kind: string): number => {
+      if (kind === 'quarters') return 900;
+      const v = want.get(k); if (kind === 'ways' && this.sketched.has(k) && !this.blocks.has(k)) return (v ?? 1e6) + 60; /* after its houses */ if (kind === 'nets' || kind === 'ways' || kind === 'lanes') return SEARCH; // somebody waits for the answer
+      if (kind === 'block' && this.awaited.has(k)) return -2; if (v === undefined || (kind === 'block' ? !near.has(k) : near.has(k) && !this.above /* the complete one is on its way */)) return Infinity; return keep.has(k) ? v + (kind === 'block' ? later : 0) : 1e6;
+    };
+    this.pool.spare = guided; this.pool.prioritise(rank);
+    // from above a low rank is not enough: any free worker would start on them, and four megabytes of trees share the line with the map of the city
+    let turn = !this.above || (!this.drafting && !this.pool.pending && list.every(([k]) => this.shown(k) || this.resting(k)));
+    for (const [k] of list) if ((turn || this.awaited.has(k)) && near.has(k) && !this.blocks.has(k) && !this.asked.has(k) && !this.resting(k)) { if (this.above) turn = false; /* one at a time */ this.asked.add(k); this.pool.block(k, want.get(k)! + later).then((b) => { this.asked.delete(k); this.addBlock(b); }, (e: Error) => { this.asked.delete(k); if (e.message !== 'dropped') this.fail(k, e); }); }
+    for (const [k] of list) if ((this.above ? !this.awaited.has(k) : !near.has(k) && !this.asked.has(k)) && !this.shown(k) && !this.glimpsed.has(k) && !this.resting(k)) { this.glimpsed.add(k); this.pool.houses(k, want.get(k)!, this.parksOf(k)).then((b) => { this.glimpsed.delete(k); this.addEarly(b); }, (e: Error) => { this.glimpsed.delete(k); if (e.message !== 'dropped') this.fail(k, e); }); }
+    // seen from above a town without streets is a heap of boxes: they come alone, a fifth of the bytes of a block
+    if (!this.drafting) for (const [k] of list) if ((this.above || !near.has(k)) && !this.blocks.has(k) && !this.netKeys.has(k) && !this.sketched.has(k) && !this.searched.has(k) && !this.resting(k)) { this.sketched.add(k); this.pool.ways(k, want.get(k)! + 60).then((n) => { if (!this.dead) this.hooks.named?.(n); }, () => { this.sketched.delete(k); }); }
+    if (this.sketched.size > 44) for (const k of [...this.sketched].filter((k) => !keep.has(k)).slice(0, this.sketched.size - 44)) this.sketched.delete(k);
+    this.settled = !this.drafting && !this.pool.pending && !this.awaited.size && list.every(([k]) => this.shown(k) || this.resting(k));
     const now = performance.now(), over = this.blocks.size + this.half.size - this.keep; if (over > 0) for (const k of [...[...this.half.keys()].filter((k) => !keep.has(k) && !this.awaited.has(k)), ...[...this.blocks].filter(([k, b]) => !keep.has(k) && b.held < now).sort((a, b) => a[1].used - b[1].used).map(([k]) => k)].slice(0, over)) this.dropBlock(k);
   }
   /** the fine map of land and trees comes in pieces of four blocks: one of them has it already */

@@ -8,12 +8,13 @@ import { h, type Actions } from './dom';
 import { icon, modeIcon, type IconName } from './icons';
 import type { I18n, TextKey } from './i18n';
 
-export type Screen = 'landing' | 'explore' | 'routes' | 'journey' | 'arrived';
+export type Screen = 'landing' | 'explore' | 'routes' | 'journey';
 export interface State {
   screen: Screen; area: AreaInfo | null; from: Endpoint | null; to: Endpoint | null;
   routes: RouteOption[]; route: RouteOption | null; hour: number; quality: Quality | 'auto'; labels: boolean; muted: boolean;
   /** names given to the router for ends that have none of their own; shown in the current language instead */ said: string[];
   /** why an option has left the list */ gone: TextKey | null;
+  /** the name of the town is still being looked up: no other name stands in its place meanwhile */ naming: boolean;
 }
 export interface Ctx {
   readonly root: HTMLElement; readonly init: UiInit; readonly act: AppActions; readonly on: Actions; i: I18n; readonly s: State;

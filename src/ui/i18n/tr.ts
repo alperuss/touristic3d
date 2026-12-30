@@ -6,7 +6,7 @@ export const tr: Dict = {
   tagline: 'Yola çıkmadan önce yolu gör', demoTitle: 'Ya da örnek bir yolculuk izle',
 
   landTitle: 'Gitmeden önce yolu gör',
-  landSub: 'Bir şehir ve bir yer seç, sonra yolculuğun tamamını 3D modelde oynat: yürüyüş, durak, araç ve son köşe.',
+  landSub: 'Şehri, bulunduğun yeri ve gideceğin yeri seç. Yolun tamamı yarım dakikada kuş bakışı önünden geçsin: sokaklar, durak, araç, son köşe.',
   cityLabel: 'Şehir veya kasaba', cityPh: 'Şehir veya kasaba ara', cityNone: '“{q}” adında bir yer bulunamadı.', cityErr: 'Şehir araması şu anda yanıt vermiyor.',
   packNote: 'Bu önizlemede {n} şehir var. Tam sürüm dünyanın her yerinde çalışır.',
   useLocation: 'Konumumu kullan', locating: 'Konumun bulunuyor…', popular: 'Sevilen şehirler', backTo: '{city} haritasına dön',
@@ -24,7 +24,7 @@ export const tr: Dict = {
   swap: 'Başlangıç ile varışı değiştir', clear: 'Temizle', pickMap: 'Haritadan seç', pickHint: 'Haritada bir yere dokun', myLocation: 'Konumum', mapPoint: 'Haritadaki nokta',
   noMatch: 'Yakında “{q}” adında bir yer yok.', searchErr: 'Arama yanıt vermedi.', grpSights: 'Gezilecek yerler', grpStops: 'Duraklar', grpStreets: 'Sokaklar', suggestions: 'Öneriler',
   sightsIn: '{city}: görmeden dönme', sightsHere: 'Buralarda görmeden dönme', noSights: 'Burada kayıtlı, bilinen bir gezi yeri yok. Yine de sokak arayabilir ya da haritadan nokta seçebilirsin.',
-  noSightsCat: 'Burada bu türden bir yer yok.', showWays: 'Yolları göster', panelMore: 'Paneli büyüt', panelLess: 'Paneli küçült',
+  showWays: 'Yolları göster', panelMore: 'Paneli büyüt',
   takeMe: 'Beni götür', startHere: 'Buradan başla', lookAt: 'Yakından bak', localSigns: 'Tabelalarda', rankIn: '{city}: {n}. sırada', heightM: 'Yüksekliği {n}', distFrom: 'Başlangıç noktana {d}',
   descLoading: 'Açıklama yükleniyor', descNone: 'Şu anda gösterilecek bir açıklama yok.', source: 'Kaynak', linesHere: 'Bu duraktan geçen hatlar',
 
@@ -33,22 +33,25 @@ export const tr: Dict = {
   bridge: 'Köprü', park: 'Park', viewpoint: 'Seyir noktası', beach: 'Plaj', street: 'Cadde', stadium: 'Stadyum', theatre: 'Tiyatro', zoo: 'Hayvanat bahçesi', ruins: 'Antik alan', station: 'İstasyon',
   airport: 'Havalimanı', pier: 'İskele', hotel: 'Otel', building: 'Bina', nature: 'Doğa', other: 'Gezi yeri',
 
+  // --- the film from above: one sentence for every step
+  fOpen: '{n}: toplam {t}', fWalk: 'Şuraya {d} yürü: {n}', fWalkStop: '{n} durağına {d} yürü', fWalkTaxi: 'Taksiye kadar {d} yürü', fTake: '{h} yönündeki {l} hattına bin', fTakeLine: '{l} hattına bin', fTaxi: 'Taksiye bin', fRide: { other: '{n} durak git, {t}' }, fDrive: 'Taksiyle {d}, {t}', fEvery: '{t} arayla', fWait: 'yaklaşık {t} bekleme', fDone: 'Geldin: toplam {t}', stepsTitle: 'Adım adım', closer: 'Yakından gör', backToWay: 'Yola geri dön', seeking: 'Aranıyor…', print: 'Adımları yazdır',
+
   waysTitle: 'Gidiş yolları', searching: 'En iyi yollar aranıyor…', noRoutes: 'Bu iki nokta arasında yol bulunamadı. Sokağa daha yakın bir başlangıç noktası dene.',
   noTransit: 'Bu bölge için henüz açık toplu taşıma verisi yok; o yüzden yürüyüşü ve taksiyi gösteriyoruz.',
   fewTransit: 'Bu şehrin toplu taşıma verisi henüz eksik. Yerinde buradakinden daha çok hat bulabilirsin.', goneTaxi: 'Taksiyi listeden çıkardık: haritamızda bu iki yeri birbirine bağlayan bir yol yok. Arada deniz olabilir ya da harita verisi eksik olabilir.', goneTrip: 'Bu yolculuğu listeden çıkardık: yolun bir bölümü haritamızda eksik. Listedeki başka bir yolu ya da başka bir başlangıç noktasını dene.', stopPlain: 'Durak',
-  fastest: 'En hızlı', fastestPublic: 'Toplu taşımayla en hızlı', orderTaxi: 'En rahat yol başta, taksi en sonda', orderEasy: 'En rahat yol başta', lessWalking: 'Az yürüyüş', fewestTransfers: 'En az aktarma', scenic: 'Manzaralı', walkOnly: 'Yürüyerek', rail: 'Raylı sistemle', busTag: 'Otobüsle', ferryTag: 'Vapurla', taxiTag: 'Taksi', lastByCable: 'son bölüm teleferikle, {d}',
+  fastest: 'En hızlı', fastestPublic: 'Toplu taşımayla en hızlı', lessWalking: 'Az yürüyüş', fewestTransfers: 'En az aktarma', scenic: 'Manzaralı', walkOnly: 'Yürüyerek', rail: 'Raylı sistemle', busTag: 'Otobüsle', ferryTag: 'Vapurla', taxiTag: 'Taksi', lastByCable: 'son bölüm teleferikle, {d}',
   onFoot: '{d} yürüyüş', uphill: '{n} tırmanış', transfersN: { other: '{n} aktarma' }, direct: 'Aktarmasız',
-  playTrip: 'Yolculuğu oynat', details: 'Ayrıntılar', wait: '{t} bekleme', approx: 'yaklaşık', circa: 'yaklaşık', towards: '{h} yönü', walkTo: 'Şuraya yürü: {n}', getOn: 'Biniş: {n}', getOff: 'İniş: {n}', stopsN: { other: '{n} durak' },
+  details: 'Ayrıntılar', wait: '{t} bekleme', approx: 'yaklaşık', towards: '{h} yönü', getOff: 'İniş: {n}', stopsN: { other: '{n} durak' },
   via: '{s} üzerinden', estimate: 'Süreler ve sefer aralıkları tahminidir, canlı tarife değildir.', start: 'Başlangıç', destination: 'Varış',
   mWalk: 'Yürüyüş', mBus: 'Otobüs', mTrolleybus: 'Troleybüs', mTram: 'Tramvay', mMetro: 'Metro', mRail: 'Tren', mFunicular: 'Füniküler', mMonorail: 'Monoray', mFerry: 'Vapur', mTaxi: 'Taksi',
 
   goStart: 'Yola çık', goStraight: 'Düz devam et', goLeft: 'Sola dön', goRight: 'Sağa dön', goSlightLeft: 'Soldan devam et', goSlightRight: 'Sağdan devam et', goCross: 'Karşıya geç',
   goStairsUp: 'Merdivenden çık', goStairsDown: 'Merdivenden in', goBridge: 'Köprüden geç', goUnderpass: 'Alt geçitten geç', goArrive: 'Geldin', goStop: 'Durağa yürü',
-  inD: '{d} sonra', onStreet: '{s}', waitFor: 'Burada bekle', arrivesIn: '{t} içinde geliyor', arrivesAbout: 'yaklaşık {t} içinde geliyor', boardNow: 'Bin', alightNow: 'Burada in', rideUntil: 'İneceğin durak: {n}', nextIsYours: 'Sonraki durakta in',
+  waitFor: 'Burada bekle', boardNow: 'Bin', alightNow: 'Burada in', rideUntil: 'İneceğin durak: {n}', nextIsYours: 'Sonraki durakta in',
   gate: 'Turnikede kartını okut', descend: 'Perona in', ascend: 'Sokağa çık', taxiWait: 'Taksin geliyor', nextStop: 'Sıradaki durak', yourStop: 'Senin durağın', stopsLeft: { other: 'durak kaldı' },
 
   play: 'Oynat', pause: 'Duraklat', prevLeg: 'Önceki bölüm', nextLeg: 'Sonraki bölüm', speed: 'Hız', timeline: 'Yolculuğun zaman çizgisi', camera: 'Kamera', camTps: '3. şahıs', camFps: '1. şahıs', camBird: 'Kuş bakışı', camCinema: 'Sinema', camFree: 'Serbest',
-  dayTime: 'Günün saati', soundOn: 'Ses açık', soundOff: 'Ses kapalı', exit: 'Yolculuğu bitir', recenter: 'Yolcuya dön', ofTotal: '{a} / {b}', legN: 'Bölüm {n} / {m}', tip: 'Bilmekte fayda var',
+  dayTime: 'Günün saati', soundOn: 'Ses açık', soundOff: 'Ses kapalı', exit: 'Yolculuğu bitir', recenter: 'Yolcuya dön', ofTotal: '{a} / {b}', tip: 'Bilmekte fayda var',
 
   tipPayRide: 'Kartını ya da bozuk parayı hazırla, durağa az kaldı.', tipPayRail: 'Biletini turnikeye gelmeden al ya da kartına yükleme yap.',
   tipSideRight: 'Burada trafik sağdan akar. {m} solundan gelecek.', tipSideLeft: 'Burada trafik soldan akar. {m} sağından gelecek.', tipWave: 'Otobüs yaklaşınca el kaldır ki şoför dursun.',
@@ -59,7 +62,7 @@ export const tr: Dict = {
   tipFerry: 'En güzel manzara açık güvertede. Rüzgâra karşı bir hırka al.', tipFunicular: 'En geniş manzara vagonun ucunda.', tipWindow: 'Pencereden dışarı bak, yolun en güzel yeri burası.', tipExitSigns: 'Gideceğin sokağın adını taşıyan çıkış tabelasını izle.',
   tipTaxiMeter: 'Yola çıkarken taksimetrenin açık olduğuna bak.', tipTaxiShow: 'Şoföre bunu göster: {n}', tipWorship: 'Burası bir ibadet yeri: omuz ve dizler kapalı olsun, sessiz ol.', tipMosque: 'Camiye girerken ayakkabını çıkar; omuz ve dizler kapalı olsun, kadınlar başörtüsü takar.',
 
-  arrived: 'Vardın', recapTime: 'Yol süresi', recapWalk: 'Yürüyüş', recapClimb: 'Yokuş', recapStops: 'Geçilen durak', wayBack: 'Dönüş yolu', anotherPlace: 'Başka yer', playAgain: 'Yeniden oynat',
+  wayBack: 'Dönüş yolu', anotherPlace: 'Başka yer', playAgain: 'Yeniden izle',
 
   language: 'Dil', quality: 'Görüntü kalitesi', qAuto: 'Otomatik', qLow: 'Hafif', qMedium: 'Orta', qHigh: 'Yüksek', qUltra: 'En yüksek', qNote: 'Otomatik seçilince kalite cihazının hızına uyar.',
   labels: '3D görünümde adlar', labelsNote: 'Gezi yerleri, duraklar ve sokaklar', sound: 'Ses', soundNote: 'Sokak, araçlar, anonslar', keys: 'Klavye',
@@ -78,6 +81,6 @@ export const tr: Dict = {
   srcWikidata: 'Gezi yerlerinin adları ve bilinirliği', srcWikipedia: 'Açıklamalar, bir yeri açtığında yüklenir', srcFonts: 'Bu uygulamanın yazıları', srcLib: 'Açık kaynak kütüphaneler',
   srcWorld: 'Burada adı geçen kaynaklardan hazırladığımız şehir, gezi yeri ve toplu taşıma hattı derlemesi', srcPlaces: 'Dükkânlar, kafeler ve gezi yerleri, Overture Maps içinde', srcBase: 'Ek sokaklar, kara ve su, Overture Maps içinde',
 
-  hintDrag: 'Etrafa bakmak için sürükle', hintFree: 'Dönmek için sürükle, ilerlemek için iki parmak ya da tekerlek', hintLocation: 'Konumun alınamadı. Başlangıcı haritadan seçebilirsin.', hintFar: 'Bu iki nokta birbirinden çok uzak. Aynı şehirde bir başlangıç seç.',
-  hintSlow: 'Hareket akıcı kalsın diye görüntü kalitesi düşürüldü.', hintBuilding: 'Bu sokak hâlâ kuruluyor…', hintPicked: 'Nokta seçildi',
+  hintFree: 'Dönmek için sürükle, ilerlemek için iki parmak ya da tekerlek', hintLocation: 'Konumun alınamadı. Başlangıcı haritadan seçebilirsin.',
+
 };

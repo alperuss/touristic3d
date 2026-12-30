@@ -78,7 +78,11 @@ export interface NetPart {
 }
 export interface DriveNet extends NetPart { oneway: Uint8Array /* 1 = a->b only (already oriented) */; half: Float32Array /* half carriageway width */; lanes: Uint8Array; speed: Uint8Array /* km/h */; bus: Uint8Array /* buses allowed even if cars are not */; under?: Uint8Array /* 1 = in a tunnel: nobody gets in or out of a taxi there */ }
 export interface RailNet extends NetPart { under: Uint8Array }
-export interface NetBlock { key: number; walk: NetPart; drive: DriveNet; rail: RailNet; lifts?: Lift[]; /** street names in other scripts -> in Latin letters */ latin?: [string, string][] }
+export interface NetBlock { key: number; walk: NetPart; drive: DriveNet; rail: RailNet; lifts?: Lift[]; /** street names in other scripts -> in Latin letters */ latin?: [string, string][]; /** what a map writes along the streets */ streets?: StreetLines }
+/** Named streets of a block as long lines: line i is called names[name[i]] and runs through the points at[i] .. at[i+1] of v (x,z pairs, no more than 50 m apart). rank: 0 motorway .. 7 footpath, see geo/named.ts */
+/** a part of town as people call it; w: how well known */
+export interface Quarter { name: string; latin?: string; x: number; z: number; w: number }
+export interface StreetLines { names: string[]; name: Uint16Array; rank: Uint8Array; at: Uint32Array; v: Float32Array }
 /** a cable car as far as the map tile shows it: x,z pairs */
 export interface Lift { name: string; pts: number[] }
 

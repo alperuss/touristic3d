@@ -27,6 +27,8 @@ export const enum Part {
   Tint2 = 5, /** second colour: `tint2` / iTint2 */
   Brake = 6, /** tail lights: `uBrake` */
   Cabin = 7, /** inside of a vehicle: lit by lamps of its own, a little by day, warm at night */
+  Lot = 8, /** 8..15: the ground. Near the street every surface has a colour of its own, seen from above it takes the one of the printed map (`PAPER`) */
+  Square = 9, Street = 10, Lawn = 11, Wood = 12, Track = 13, Field = 14, Town = 15,
   Flood = 32, /** 32..63: stone of a monument, at night lit from below, the more the higher the number (landmarks/convert.ts); smooth across a face */
 }
 const NONE = 99;
@@ -42,20 +44,27 @@ export interface SolidOptions {
 }
 export type Solid = THREE.MeshLambertMaterial & { uniforms2: { uTint: { value: THREE.Color }; uTint2: { value: THREE.Color }; uBrake: { value: number }; uLit: { value: number } } };
 const PARS = /* glsl */`varying vec4 vE; flat varying float vPart; flat varying float vRnd;`;
-const TINT = /* glsl */`uniform vec3 uTint; uniform vec3 uTint2; uniform float uBrake; uniform float uLit;`;
+const TINT = /* glsl */`uniform vec3 uTint; uniform vec3 uTint2; uniform float uBrake; uniform float uLit; uniform float uMap; uniform vec3 uPaper[ 10 ];`;
 /** strength of the pencil lines 0..1 for everybody; bird's eye turns it down */
 export const LINES = { value: 1 };
+
+/** 0 = in the streets, 1 = seen from above: the city turns into a printed map with houses on it (world/scenery.ts sets it with the height of the camera) */
+export const MAP = { value: 0 };
+const paper = (...c: number[]) => ({ value: c.map((h) => new THREE.Color(h)) });
+/** colours of that map: Lot .. Town in the order of `Part`, then roofs and walls of ordinary houses */
+export const PAPER = paper(0xd3ccbd, 0xe2d8c3, 0xddd7ca, 0xb8c698, 0xa0b588, 0xc6c0b6, 0xc8c29d, 0xd3ccbd, 0xd5c2b5, 0xe0dace);
 
 /** the one material. Every call gives a new one with its own tint, all of them share one program per set of options */
 export function solid(o: SolidOptions = {}): Solid {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: o.side ?? THREE.FrontSide, transparent: !!o.transparent, opacity: o.opacity ?? 1 }) as Solid;
   m.uniforms2 = { uTint: { value: new THREE.Color(o.tint ?? 0xffffff) }, uTint2: { value: new THREE.Color(o.tint2 ?? 0xffffff) }, uBrake: { value: 0 }, uLit: { value: 0.55 } };
   extend(m, {
-    key: `solid ${o.key ?? ''} ${o.instanced ? 'i' : ''}${o.bones ? 'b' : ''}${o.cutaway ? 'c' : ''}`, uniforms: { ...m.uniforms2, uLines: LINES, ...o.uniforms }, cutaway: o.cutaway,
+    key: `solid ${o.key ?? ''} ${o.instanced ? 'i' : ''}${o.bones ? 'b' : ''}${o.cutaway ? 'c' : ''}`, uniforms: { ...m.uniforms2, uLines: LINES, uMap: MAP, uPaper: PAPER, ...o.uniforms }, cutaway: o.cutaway,
     vertexPars: `${PARS}\nattribute vec4 aE; ${o.bones ? 'attribute float aBone;' : ''}\n${TINT}\n${o.instanced ? 'attribute vec3 iTint; attribute vec3 iTint2;' : ''}\n${o.pars ?? ''}`,
     normal: o.normal,
     vertex: /* glsl */`
-      { float part = floor( color.a * 255.0 + 0.5 ); vPart = part; vE = aE; vec3 c = pow( color.rgb, vec3( 2.2 ) );
+      { float part = floor( color.a * 255.0 + 0.5 ); vPart = part; vE = aE; vec3 c = pow( color.rgb, vec3( 2.2 ) ); if ( part > 7.5 && part < 15.5 ) c = mix( c, uPaper[ int( part ) - 8 ], uMap * 0.88 ); else if ( part > 39.5 ) c *= mix( vec3( 1.0 ), vec3( 1.13, 1.02, 0.86 ), uMap ); // sights: warmer than the houses around them
+       
         ${o.instanced ? 'vec3 t1 = pow( iTint, vec3( 2.2 ) ), t2 = pow( iTint2, vec3( 2.2 ) );' : 'vec3 t1 = uTint, t2 = uTint2;'}
         if ( part == 1.0 ) c *= t1; else if ( part == 5.0 ) c *= t2; vColor = vec4( c, 1.0 ); if ( part >= 32.0 ) { vPart = 0.0; vColor.a = 1.0 + ( part - 32.0 ) / 31.0; }
         vec3 sp = position; ${o.instanced ? 'sp += instanceMatrix[ 3 ].xyz;' : ''} vRnd = fract( sin( dot( floor( sp * 0.41 ), vec3( 12.99, 78.23, 37.72 ) ) ) * 43758.5 ); }
@@ -77,6 +86,7 @@ const SOLID_GLOW = /* glsl */`
     else if ( vPart == 6.0 ) totalEmissiveRadiance += diffuseColor.rgb * uBrake * 1.3;
     else if ( vPart == 7.0 ) totalEmissiveRadiance += mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ) /* blue glass, but warm light behind it */, n * 0.8 ) * mix( vec3( 0.12 ), vec3( 0.6, 0.48, 0.33 ), n );
     else if ( vPart == 2.0 ) totalEmissiveRadiance += mix( diffuseColor.rgb * 0.22 * ( 1.0 - n ), vec3( 1.0, 0.72, 0.36 ) * 0.85, n * step( vRnd, uLit ) );
+    else if ( vPart > 7.5 && vPart < 15.5 ) totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.76, 0.46 ) * n * ( vPart == 10.0 ? 0.3 * uMap : vPart == 15.0 ? 0.1 : 0.0 );
     else if ( vColor.a > 1.0 ) totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.7, 0.4 ) * ( vColor.a - 1.0 ) * n * 1.5; }`;
 
 /** depth material for the shadow of a mesh whose vertices move (`bones`, `vertex`): mesh.customDepthMaterial = shadowOf(options) */
@@ -163,9 +173,18 @@ export class Kit {
 }
 /** plain arrays, can be sent from a worker */
 export interface SolidArrays { position: Float32Array; normal: Int8Array /* xyz */; color: Uint8Array /* rgb sRGB, part */; aE: Uint16Array /* half floats */; aBone?: Uint8Array; index: Uint16Array | Uint32Array }
+let value: Float32Array | null = null;
+/** whole floats from the bits of half ones. By table: a call for each of half a million numbers stops the picture for a quarter of a second */
+export function floats(e: Uint16Array): Float32Array<ArrayBuffer> {
+  if (!value) { value = new Float32Array(65536); for (let i = 0; i < 65536; i++) value[i] = THREE.DataUtils.fromHalfFloat(i); } const t = value, o = new Float32Array(e.length); for (let i = 0; i < e.length; i++) o[i] = t[e[i]]; return o;
+}
+/** the distances to the lines for the graphics card, from the bits of half floats as a Pen or a Kit writes them. Not THREE.Float16BufferAttribute: that takes numbers since r188, and bits read as numbers are kilometres */
+export function halves(e: Uint16Array): THREE.BufferAttribute {
+  const F = (globalThis as { Float16Array?: new (b: ArrayBufferLike, at: number, n: number) => unknown }).Float16Array; return new THREE.BufferAttribute((F ? new F(e.buffer, e.byteOffset, e.length) : floats(e)) as THREE.TypedArray, 4);
+}
 export function toGeometry(a: SolidArrays): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a.position, 3)); const n = new Int8Array((a.normal.length / 3) * 4); for (let i = 0, k = 0; i < n.length; i += 4) { n[i] = a.normal[k++]; n[i + 1] = a.normal[k++]; n[i + 2] = a.normal[k++]; } g.setAttribute('normal', new THREE.BufferAttribute(n, 4, true)); // four bytes, or the driver has to unpack them
-  g.setAttribute('color', new THREE.BufferAttribute(a.color, 4, true)); g.setAttribute('aE', new THREE.Float16BufferAttribute(a.aE, 4)); if (a.aBone) g.setAttribute('aBone', new THREE.BufferAttribute(a.aBone, 1)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); return g;
+  g.setAttribute('color', new THREE.BufferAttribute(a.color, 4, true)); g.setAttribute('aE', halves(a.aE)); if (a.aBone) g.setAttribute('aBone', new THREE.BufferAttribute(a.aBone, 1)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); return g;
 }
 
 /** Many copies of one geometry with colours of their own. */

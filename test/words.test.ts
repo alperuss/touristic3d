@@ -14,7 +14,7 @@ describe('Turkish endings', () => {
   });
   it('a stop is called a stop unless its name says what it is; foreign names keep their spelling', () => {
     expect(walkToTr('Sultanahmet', true, true)).toBe('Sultanahmet durağına yürü'); expect(walkToTr('Kabataş İskelesi', true, true)).toBe('Kabataş İskelesi’ne yürü');
-    expect(walkToTr('Galata Kulesi', false, true)).toBe('Galata Kulesi’ne yürü'); expect(walkToTr('Louvre', false, false)).toBe('Şuraya yürü: Louvre');
+    expect(walkToTr('Galata Kulesi', false, true)).toBe('Galata Kulesi’ne yürü'); expect(walkToTr('Louvre', false, false)).toBe('Şuraya yürü: Louvre'); expect(walkToTr('Yatan Buda Tapınağı (Wat Pho)', false, true)).toBe('Yatan Buda Tapınağı’na (Wat Pho) yürü');
   });
 });
 describe('clock', () => {

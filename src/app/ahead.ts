@@ -1,6 +1,6 @@
 /**
  * Everything about a city that can be done before the visitor has decided: the start page hires the workers and opens the archives of the
- * map, and as soon as a suggestion is marked its first streets are fetched and built. Whoever then clicks waits for the rest only.
+ * map, and as soon as a suggestion is marked its first houses are fetched and built. Whoever then clicks waits for the rest only.
  */
 import { BLOCK_Z, type AreaDef, type City } from '../contracts';
 import { demTile } from '../geo/dem';
@@ -40,11 +40,11 @@ export class Ahead {
     const def = this.map, f = new Frame(makeArea(lon, lat)), far = (k: number) => { const [x, y] = keyTile(BLOCK_Z, k), r = f.rect(BLOCK_Z, x, y); return Math.hypot(Math.max(r.x0, 0, -r.x1), Math.max(r.z0, 0, -r.z1)); }, own = f.blockAt(0, 0);
     const keys = f.tilesAround(BLOCK_Z, 0, 0, VIEW).filter((k) => this.o.only?.(k) ?? true).sort((a, b) => (a === own ? -1 : b === own ? 1 : far(a) - far(b)));
     const known = 'pop' in t && (!t.sort || t.sort === 'area') ? t : this.o.known(lon, lat), cc = country || ('country' in t && t.country) || '', late = !!cc && !known, city = known || late ? Promise.resolve(known) : this.o.town(lon, lat).catch(() => null), hills = this.baseline(def, lon, lat);
-    this.pool.warm(def, keys); // the tiles do not depend on what follows
     const area = Promise.all([cc ? null : city, Promise.race([hills, wait(2500, { y0: 0, flat: false }) /* only a comfort for the numbers, not worth a longer wait */])]).then(([c, low]) => ({ area: makeArea(lon, lat, low.y0, cc || c?.country || '', this.o.name(t) || c?.name || ''), def: low.flat && def.kind === 'live' ? { ...def, flat: true } : def }));
+    void area.then(() => { if (!this.pool.held) this.pool.warm(def, keys); }); // not before: on a slow line they would hold up the one tile that everything waits for
     const l: Lead = { id, lon, lat, keys, city, late, hills, area, begun: false }; this.lead = l; if (build) this.begin(l); return l;
   }
-  private begin(l: Lead) { if (l.begun) return; l.begun = true; void l.area.then(({ area, def }) => { if (this.lead !== l) return; this.pool.start(area, def); l.keys.forEach((k, i) => this.pool.ahead(k, -3 + i * 0.01)); }); }
+  private begin(l: Lead) { if (l.begun) return; l.begun = true; void l.area.then(({ area, def }) => { if (this.lead !== l) return; this.pool.start(area, def); l.keys.forEach((k, i) => this.pool.ahead(k, -3 + i * 0.01)); /* houses and land; the streets follow when the city is really opened */ }); }
   /** the city is being opened, the last one is gone: the lead belongs to it now */
   take(l: Lead, area: AreaDef, def: SourceDef) { if (this.lead === l) this.lead = null; if (!l.begun) { l.begun = true; this.pool.start(area, def); } }
   /** without a terrain server: the same place on flat land */
@@ -55,3 +55,5 @@ export class Ahead {
     catch { return { y0: 0, flat: (globalThis.navigator as Navigator | undefined)?.onLine !== false }; }
   }
 }
+/** how the line was with the last elevation tile, a hundred kilobytes: then the houses wait longer for the map of the city. The browser measures it, so a busy page does not count */
+export function slowLine(): boolean { const l = performance.getEntriesByType?.('resource').filter((e) => /\.png$|terrarium/.test(e.name)) ?? [], e = l[l.length - 1]; return !!e && e.duration > 700; }

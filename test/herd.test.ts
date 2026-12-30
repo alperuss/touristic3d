@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CELL_Z, type CellData } from '../src/contracts';
 import { tileKey } from '../src/geo/frame';
-import { Herd } from '../src/world/herd';
+import { flatFrom, Herd } from '../src/world/herd';
 
 /** a cell with two boxes, the first one big, as whole numbers like the houses or in metres like the ground */
 function make(x: number, y: number, whole: boolean) {
@@ -30,4 +30,16 @@ describe.each([['houses', true], ['ground', false]] as const)('far cells of a bl
     run(0.2, camera(400, 5000, 200)); expect(drawn(root).length).toBe(6 * cells[0].cut); for (const c of cells) c.group.visible = c === cells[2]; run(0.2); expect(drawn(root).length).toBe(cells[2].all); for (const c of cells) c.group.visible = true;
   });
   it('goes when the block has gone', () => { for (const c of cells) { c.group.remove(c.o); herd.leave(c.o); } run(6); expect(bodies(root).length).toBe(0); expect(herd.counts).toEqual({ bodies: 0, poured: 0, loose: 0 }); });
+});
+
+describe('houses from very high up', () => {
+  it('a heavy city lies flat from lower down than a light one, but never where houses can be told apart', () => { expect(flatFrom(100_000)).toBe(3600); expect(flatFrom(400_000)).toBe(1800); expect(flatFrom(5_000_000)).toBe(1700); });
+  it('they go down into the ground, are not drawn there, and stand where they stood when the camera comes back', () => {
+    const root = new THREE.Group(), herd = new Herd('x', undefined, { sinks: true }), cells = Array.from({ length: 4 }, (_, i) => { const c = make(i, 0, true), group = new THREE.Group(); root.add(group); group.add(c.o); herd.put(c.cell, 1, c.o, c.m, c.cut); return c; }), run = (s: number, y: number) => { const c = camera(400, y, 200); for (let t = 0; t < s; t += 0.05) herd.update({ dt: 0.05, camera: c }); }, top = () => Math.max(...drawn(root).map((p) => p.y));
+    run(3, 1200); expect(bodies(root).length).toBe(2); expect(top()).toBeCloseTo(17, 1); run(0.1, 3400); expect(top()).toBeLessThan(16.5); expect(top()).toBeGreaterThan(-20); run(0.05, 4500); expect(drawn(root).length).toBe(0); run(0.2, 3000); expect(top()).toBeLessThan(16.9); // they come up in their own time
+    run(1, 3000); expect(top()).toBeCloseTo(17, 1); run(1, 1200); expect(drawn(root).length).toBe(cells.length * cells[0].all);
+  });
+  it('a cell that comes from its worker while everything is down does not show either', () => {
+    const root = new THREE.Group(), herd = new Herd('x', undefined, { sinks: true }), c = make(0, 0, true), group = new THREE.Group(), high = camera(0, 5000, 0); for (let i = 0; i < 40; i++) herd.update({ dt: 0.05, camera: high }); root.add(group); group.add(c.o); herd.put(c.cell, 1, c.o, c.m, c.cut); herd.update({ dt: 0.05, camera: high }); expect(c.m.visible).toBe(false); for (let i = 0; i < 40; i++) herd.update({ dt: 0.05, camera: camera(0, 900, 0) }); expect(c.m.visible).toBe(true);
+  });
 });

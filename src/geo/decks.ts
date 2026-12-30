@@ -105,7 +105,7 @@ interface Group {
   need: Float64Array; easy: Float64Array /* wishes that only gentle slopes may fulfil */; ground: Float64Array;
 }
 /** height of a deck of this level over the land; upper railway levels are lower than two road storeys */
-const storey = (fam: Fam, lv: number) => (fam === 'rail' ? 5.6 + 3.6 * (lv - 1) : 5.6 * lv);
+export const storey = (fam: Fam, lv: number) => (fam === 'rail' ? 5.6 + 3.6 * (lv - 1) : 5.6 * lv);
 const BIN = 3, famOf = (e: RoadEdge): Fam => (e.kind === 'rail' ? 'rail' : isFootClass(e.cls) ? 'foot' : 'car'), TRAM = new Set(['tram', 'light_rail']);
 const RANK: Record<string, number> = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2, residential: 1, unclassified: 1, living_street: 1 };
 /** steepest slope a deck may take to clear an obstacle / to give ships room */

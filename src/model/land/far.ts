@@ -3,13 +3,14 @@
  * and snow high, the coast cut exactly along the waterline, a few clay blocks for the towns. A quadtree of map tiles (so its squares
  * are the cells of the city) with small facets near and big ones far; next to a loaded cell its edge takes the very heights of that cell.
  */
-import { CELL_Z, GRID, type AreaDef } from '../../contracts';
+import { CELL_Z, GRID, Mat, type AreaDef } from '../../contracts';
 import { hash2 } from '../../core/math';
 import { decodePng, distance, fromSea, rasterize } from '../../geo/dem';
 import { Frame, latOfTile, tileKey, tileX, tileY, wrapX } from '../../geo/frame';
 import { decode } from '../../geo/tiles';
 import type { LandLook } from './palette';
 import { mix, Pen, type LandMesh } from './pen';
+import { buildPrint, readGreens, readRoads, type Green, type PrintBox, type PrintMesh, type Road } from './print';
 import { ROW } from './ranges';
 
 /** elevation and cover around the visitor, elevation out to the horizon: one or two dozen kilometres and 150 of them per tile */
@@ -44,14 +45,14 @@ function plains(t: Float32Array, mpp: number): void {
 export const snowLine = (lat: number) => Math.max(500, 5000 - Math.max(0, Math.abs(lat) - 18) * 88);
 
 export class FarLand {
-  private f: Frame; private dem = new Map<string, Float32Array>(); private cover = new Map<string, Cover>(); private low: boolean;
+  private f: Frame; private dem = new Map<string, Float32Array>(); private cover = new Map<string, Cover>(); private green = new Map<string, Green[]>(); private roads = new Map<string, Road[]>(); private low: boolean;
   constructor(readonly area: AreaDef, readonly look: LandLook) { this.f = new Frame(area); this.low = area.country === 'NL'; /* land below the sea: only depths count as water */ }
   async addDem(z: number, x: number, y: number, b: ArrayBuffer): Promise<void> {
     const { data, ch } = await decodePng(b), o = new Float32Array(65536), r = this.f.rect(z, x, y), mpp = (r.x1 - r.x0) / 256; for (let i = 0; i < 65536; i++) o[i] = data[i * ch] * 256 + data[i * ch + 1] + data[i * ch + 2] / 256 - 32768;
     const t = despike(fromSea(o, z, wrapX(x, z), y), mpp); plains(t, mpp); this.dem.set(`${z}/${x}/${y}`, t);
   }
   addCover(x: number, y: number, b: ArrayBuffer): void {
-    const r = this.f.rect(NEAR_Z, x, y), sx = (r.x1 - r.x0) / PX, sz = (r.z1 - r.z0) / PX, cls = new Uint8Array(PX * PX), kind = new Uint8Array(PX * PX), L = decode(b, this.f, NEAR_Z, x, y, ['land_cover', 'water']);
+    const r = this.f.rect(NEAR_Z, x, y), sx = (r.x1 - r.x0) / PX, sz = (r.z1 - r.z0) / PX, cls = new Uint8Array(PX * PX), kind = new Uint8Array(PX * PX), L = decode(b, this.f, NEAR_Z, x, y, ['land_cover', 'land_use', 'land', 'water']); this.green.set(`${x}/${y}`, readGreens(L));
     for (const q of L.land_cover ?? []) { const k = q.type === 3 ? (COVER[q.sub] ?? COVER[q.cls]) : 0; if (k) rasterize(q.parts, PX, r.x0, r.z0, sx, sz, cls, k); }
     for (const q of L.water ?? []) if (q.type === 3 && q.sub !== 'human_made') rasterize(q.parts, PX, r.x0, r.z0, sx, sz, kind, q.sub === 'ocean' || /^(ocean|sea|strait|bay)$/.test(q.cls) ? 2 : 1);
     const land = new Uint8Array(PX * PX), wet = new Uint8Array(PX * PX); let nw = 0; for (let i = 0; i < PX * PX; i++) if (kind[i]) nw++; else land[i] = 1; const m = (sx + sz) / 2, sd = new Float32Array(PX * PX).fill(nw ? -5000 : 5000);
@@ -60,6 +61,12 @@ export class FarLand {
       for (let i = 0; i < PX * PX; i++) if (kind[i] && dc && dc[i] * m < 60) wet[i] = 1; const dw = any ? distance(wet, PX).d : null; for (let i = 0; i < PX * PX; i++) sd[i] = wet[i] ? (0.5 - dl[i]) * m : dw ? Math.min(5000, (dw[i] - 0.5) * m) : 5000;
     }
     this.cover.set(`${x}/${y}`, { cls, kind, sd });
+  }
+  addRoads(z: number, x: number, y: number, b: ArrayBuffer): void { const r = this.f.rect(z, x, y); this.roads.set(`${z}/${x}/${y}`, readRoads(decode(b, this.f, z, x, y, ['segment']).segment ?? [], (a, c) => a >= r.x0 && a < r.x1 && c >= r.z0 && c < r.z1)); }
+  /** the map on the land inside a box, with the roads of one level */
+  print(box: PrintBox, z: number): PrintMesh {
+    const f = this.f, y0 = this.area.y0, at = (x: number, q: number) => [tileX(f.lon(x), 0), tileY(f.lat(q), 0)] as const; return buildPrint(box, [...this.roads].flatMap(([k, l]) => (k.startsWith(`${z}/`) ? l : [])), [...this.green.values()].flat(), this.look, {
+      y: (x, q) => Math.max(1.2, this.raw(...at(x, q))) - y0, shore: (x, q) => { const c = this.at(...at(x, q)); return c ? c.c.sd[c.i] : 0; }, cell: (x, q) => f.cellAt(x, q), rect: (k) => f.rect(CELL_Z, k % 2 ** CELL_Z, Math.floor(k / 2 ** CELL_Z)) });
   }
   has(kind: 'dem' | 'cover', k: string) { return this[kind].has(k); }
 
@@ -112,10 +119,10 @@ export class FarLand {
     const G = new Pen(), sea = new Pen(), snow = snowLine(this.area.lat0), dry = mix(L.wood, L.bare, 0.75), pale = 0xc3d0dc; sea.ink(0);
     const flat = (x: number[], y: number[], z: number[]) => {
       const ax = x[1] - x[0], ay = y[1] - y[0], az = z[1] - z[0], bx = x[2] - x[0], by = y[2] - y[0], bz = z[2] - z[0]; let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz); if (l < 1e-3) return; nx /= l; ny /= l; nz /= l;
-      const mx = (x[0] + x[1] + x[2]) / 3, my = (y[0] + y[1] + y[2]) / 3 + y0, mz = (z[0] + z[1] + z[2]) / 3, d = Math.hypot(mx - p.x, mz - p.z), c = this.at(tileX(f.lon(mx), 0), tileY(f.lat(mz), 0)), k = c ? c.c.cls[c.i] : K.None, r = hash2(Math.round(mx * 0.37), Math.round(mz * 0.37)), high = my + (r - 0.5) * 260, steep = 1 - ny;
+      const mx = (x[0] + x[1] + x[2]) / 3, my = (y[0] + y[1] + y[2]) / 3 + y0, mz = (z[0] + z[1] + z[2]) / 3, d = Math.hypot(mx - p.x, mz - p.z), c = this.at(tileX(f.lon(mx), 0), tileY(f.lat(mz), 0)), k = c ? c.c.cls[c.i] : d < 9000 ? K.Town /* the map is still on its way: paper, not meadows that turn into a city */ : K.None, r = hash2(Math.round(mx * 0.37), Math.round(mz * 0.37)), high = my + (r - 0.5) * 260, steep = 1 - ny;
       let t = k === K.Town ? L.town : k === K.Forest ? L.wood : k === K.Crop ? L.crop : k === K.Bare ? L.bare : k === K.Shrub ? L.grass : k === K.Snow ? L.snow : steep > 0.035 ? (L.bare === dry ? L.bare : mix(L.wood, L.grass, r * 0.6)) : c ? L.land : mix(L.land, L.town, Math.max(0, 1 - d / 9000)) /* nobody knows yet: a city goes on beyond its loaded part */;
       if (k !== K.Town) { const green = k === K.Shrub || k === K.Forest; if (high > snow - 700) t = mix(t, L.rock, Math.min(1, (high - snow + 700) / 500)); const s0 = green ? 0.32 : 0.2; if (steep > s0) t = mix(t, L.rock, Math.min(1, (steep - s0) * 3.5)); if (high > snow && steep < 0.42) t = L.snow; }
-      if (k === K.Town && steep < 0.1) t = mix(t, r > 0.62 ? 0xb4b9bb : 0xd9c9bd, 0.22); /* the roofs of many houses nobody can tell apart */ t = mix(t, r < 0.5 ? 0x4f6a5a : 0xffffff, Math.abs(r - 0.5) * 0.1); if (d > 22000) t = mix(t, pale, Math.min(0.85, (d - 22000) / 26000)); G.ink(t, k === K.Town ? 34 : 0 /* street lamps nobody can tell apart */); const v = G.vert(x[0], y[0], z[0], nx, ny, nz); G.vert(x[1], y[1], z[1], nx, ny, nz); G.vert(x[2], y[2], z[2], nx, ny, nz); G.tri(v, v + 1, v + 2);
+      if (k === K.Town && steep < 0.1) t = mix(t, r > 0.62 ? 0xb4b9bb : 0xd9c9bd, 0.22); /* the roofs of many houses nobody can tell apart */ t = mix(t, r < 0.5 ? 0x4f6a5a : 0xffffff, Math.abs(r - 0.5) * 0.1); if (d > 22000) t = mix(t, pale, Math.min(0.85, (d - 22000) / 26000)); G.ink(t, steep > 0.22 || high > snow - 700 || d > 22000 ? 0 : k === K.Town ? look.print[Mat.Count] /* street lamps nobody can tell apart */ : k === K.Forest ? look.print[Mat.Wood] : k === K.Shrub ? look.print[Mat.Grass] : k === K.Crop ? look.print[Mat.Farmland] : 0); const v = G.vert(x[0], y[0], z[0], nx, ny, nz); G.vert(x[1], y[1], z[1], nx, ny, nz); G.vert(x[2], y[2], z[2], nx, ny, nz); G.tri(v, v + 1, v + 2);
     };
     const wetV = new Map<number, number>(), cut = new Map<number, number>(), swim = (i: number) => { let v = wetV.get(i); if (v === undefined) wetV.set(i, (v = sea.vert(X[i], Q[i], Z[i], 0, 1, 0))); return v; };
     /** where the waterline crosses the side a-b */

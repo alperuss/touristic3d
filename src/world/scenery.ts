@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BFlag, BType, Mat, Roof, type AreaDef, type BlockData, type Place, type Quality, type ShrineDef, type TransitData, type TransitLine, type TransitStop } from '../contracts';
 import { TrafficCars, carMix } from '../model/vehicles/cars';
-import { clamp } from '../core/math';
+import { clamp, smoothstep } from '../core/math';
 import type { StyleProfile } from '../core/style';
 import type { Frame } from '../geo/frame';
 import type { Nets } from '../geo/nets';
@@ -12,6 +12,8 @@ import { HousesLayer } from '../model/houses';
 import type { Backdrop } from '../model/land/Backdrop';
 import { GroundLayer } from '../model/land/GroundLayer';
 import { Water } from '../model/land/Water';
+import { Ways } from '../model/land/Ways';
+import { MAP } from '../model/kit';
 import { detail } from './detail';
 import type { FrameInfo, TileLayer, WorldPart } from './layer';
 import { updateLamps } from './life/lamps';
@@ -36,7 +38,7 @@ export function buildLayers(style: StyleProfile, _left: boolean, area: AreaDef, 
 }
 
 /** the code of the parts that every city has, fetched while the start page is quiet */
-export function preloadParts() { for (const p of [import('../model/land'), import('../model/landmarks/field'), import('../model/landmarks/heroes'), import('./life/marine'), import('../model/people/crowd')]) p.catch(() => {}); }
+export function preloadParts() { void import('../model/land').then((m) => m.wake(), () => {}); for (const p of [import('../model/land'), import('../model/landmarks/field'), import('../model/landmarks/heroes'), import('./life/marine'), import('../model/people/crowd')]) p.catch(() => {}); }
 /** loads one part in its own chunk; a lost connection costs that part, never the city */
 const part = <M, T>(load: Promise<M>, make: (m: M) => T): Promise<T | null> => load.then(make).catch((e) => { console.warn('scenery: a part is missing', e); return null; });
 type BlockPart = WorldPart & { addBlock(b: BlockData): void | Promise<void>; removeBlock(key: number): void };
@@ -53,28 +55,34 @@ export interface SceneryState { door: { x: number; z: number; since: number } | 
 export class Scenery {
   readonly object = new THREE.Group(); readonly ready: Promise<void>;
   private blocks = new Map<number, BlockData>(); private world: World | null = null; private quality: Quality; private dead = false;
-  private water: Water; private parts: BlockPart[] = []; private stops: Stops | null = null; private shrines: ShrineField | null = null; private heroes: Heroes | null = null; private marine: MarineLife | null = null; private squares: Squares | null = null; private backdrop: Backdrop | null = null;
+  private water: Water; /** streets as a map draws them */ readonly ways = new Ways(); private parts: BlockPart[] = []; private stops: Stops | null = null; private shrines: ShrineField | null = null; private heroes: Heroes | null = null; private marine: MarineLife | null = null; private squares: Squares | null = null; private backdrop: Backdrop | null = null;
   private cars!: TrafficCars; private traffic!: Traffic; private crowd: Crowd | null = null; private people: People | null = null;
   private transit: TransitData | null = null; private sights: Place[] = []; private heroAt: Placed[]; private replan = 0; private stopsAt = new THREE.Vector3(1e9, 0, 0); private scene: { stop: TransitStop; arriving: boolean; side: 1 | -1 } | null = null;
   private tone = { coast: 0, green: 0, busy: 0 }; private toneT = 0; private toneAt = new THREE.Vector3(1e9, 0, 0);
 
   constructor(private d: SceneryDeps) {
-    this.quality = d.quality; this.heroAt = placeHeroes(d.frame); this.object.name = 'scenery'; this.water = new Water(d.area.lat0); this.object.add(this.water.object); this.parts.push(this.water); this.makeTraffic(); this.ready = this.load();
+    this.quality = d.quality; this.heroAt = placeHeroes(d.frame); this.object.name = 'scenery'; this.water = new Water(d.area.lat0); this.object.add(this.water.object, this.ways.object); this.parts.push(this.water); this.makeTraffic(); this.ready = this.load();
   }
   private async load() {
     const { style, area, frame, source } = this.d, q = this.quality;
-    const ground = import('../model/land'), [bridges, backdrop, shrines, heroes, marine, crowd] = await Promise.all([
-      part(ground, (m) => new m.Bridges(area.country, area.lat0, area.lon0)), part(ground, (m) => new m.Backdrop(area, source)),
+    const ground = import('../model/land'); this.land = part(ground, (m) => new m.Backdrop(area, source)).then((b) => { if (!b) return null; if (this.dead) { b.dispose(); return null; } b.streets = (k) => this.ways.has(k); b.survey(this.wish); this.backdrop = b; this.object.add(b.object); return b; }) /* the map of the whole city is the first thing in the picture: it waits for nobody */;
+    const [bridges, shrines, heroes, marine, crowd] = await Promise.all([
+      part(ground, (m) => new m.Bridges(area.country, area.lat0, area.lon0)),
       part(import('../model/landmarks/field'), (m) => new m.ShrineField(style, q, area.country)), part(import('../model/landmarks/heroes'), (m) => new m.Heroes(frame, q)),
       part(import('./life/marine'), (m) => new m.MarineLife({ frame, quality: q, seed: 7, country: area.country })), part(import('../model/people/crowd'), (m) => new m.Crowd(FOLK.ultra[0] + 24, q, style))]);
-    if (this.dead) return; const stops = new Stops(style, area.country); for (const p of [bridges, backdrop, stops, shrines, heroes, marine, crowd]) if (p) this.object.add(p.object);
-    if (bridges) this.parts.push(bridges); this.backdrop = backdrop; this.stops = stops; stops.connect(this.around); this.shrines = shrines; this.heroes = heroes; this.marine = marine; this.crowd = crowd;
+    if (this.dead) return; const stops = new Stops(style, area.country); for (const p of [bridges, stops, shrines, heroes, marine, crowd]) if (p) this.object.add(p.object);
+    if (bridges) this.parts.push(bridges); this.stops = stops; stops.connect(this.around); this.shrines = shrines; this.heroes = heroes; this.marine = marine; this.crowd = crowd;
     if (crowd) { this.squares = new Squares({ ground: (x, z) => this.world?.terrain.at(x, z) ?? 0, blocked: (x, z) => !!this.world?.obstacles.at(x, z) }); this.people = new People(crowd, FOLK[q][0], this.squares); this.people.setBusy((x, z) => this.busyAt(x, z)); this.people.setTraffic((x, z) => this.traffic.coming(x, z)); }
     for (const b of this.drafts.values()) shrines?.add(b.key, this.ownShrines(b));
     this.loaded = true; for (const b of this.blocks.values()) { if (bridges) this.pass(() => void bridges.addBlock(b)); this.addLate(b); } this.stopsAt.x = 1e9; if (this.scene) this.setScene(this.scene.stop, this.scene.arriving, this.scene.side);
   }
   /** the far hills and the sea of the first view; gives up after a while on slow lines */
-  async horizon(ms = 7000) { await Promise.race([this.ready.then(() => this.backdrop?.load(0, 0, 8000)).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); }
+  async horizon(ms = 7000) { await Promise.race([this.land.then((b) => b?.load(0, 0, 8000)).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); }
+  private land: Promise<Backdrop | null> = Promise.resolve(null); private wish: { x: number; z: number; r: number } | null = null;
+  /** resolves with true when the map of the city stands in the picture, with false when it will not come */
+  async overview(): Promise<boolean> { const b = await this.land.catch(() => null); return !!b && b.chart(0, 0); }
+  /** the way that is shown lies in this circle: the overview covers it, null = what is around the visitor */
+  survey(w: { x: number; z: number; r: number } | null) { this.wish = w; this.backdrop?.survey(w); }
   /** what street furniture needs to know about its surroundings */
   get around(): StopsContext { const w = this.world; return { nets: this.d.nets, ...(w ? { ground: (x: number, z: number) => w.terrain.at(x, z), blocked: (x: number, z: number) => !!w.obstacles.at(x, z) } : {}) }; }
   private makeTraffic() {
@@ -106,7 +114,7 @@ export class Scenery {
   attach(world: World) { this.world = world; this.stops?.connect(this.around); }
   addBlock(b: BlockData) {
     this.hideUnderHeroes(b); this.aroundShrines(b, [b, ...this.blocks.values()].flatMap((q) => q.shrines)); if (b.shrines.length) for (const q of this.blocks.values()) this.aroundShrines(q, b.shrines); /* a temple across the border of two blocks: only one of them has the model */ this.blocks.set(b.key, b); this.replan = 1.2;
-    for (const p of this.parts) this.pass(() => void p.addBlock(b)); this.pass(() => { this.traffic.addBlock(b.nets); this.signals(); }); this.addLate(b);
+    for (const p of this.parts) this.pass(() => void p.addBlock(b)); this.pass(() => void this.ways.add(b.nets)); this.pass(() => { this.traffic.addBlock(b.nets); this.signals(); }); this.addLate(b);
   }
   /** Which houses stay hidden has to be known at once; the rest of a new block waits for its turn, one piece a frame: two blocks that arrive together would stop the picture. */
   private turns: (() => void)[] = []; private pass(f: () => void) { this.turns.push(f); }
@@ -125,7 +133,7 @@ export class Scenery {
   /** The map often has halls inside the outline of a temple that is now a model, and cloisters around it without a height; onion domes come without a colour. */
   private aroundShrines(b: BlockData, shrines: ShrineDef[]) {
     const slav = /^(RU|UA|BY|KZ)$/.test(this.d.area.country); if (!slav && !shrines.length) return; const parts: { q: BlockData['cells'][number]['buildings']; i: number; x: number; z: number }[] = [];
-    for (const c of b.cells) { const q = c.buildings; for (let i = 0; i < q.n; i++) {
+    const all = shrines; for (const c of b.cells) { const q = c.buildings, shrines = all.filter((s) => Math.abs(s.x - c.cx) < c.w / 2 + 500 && Math.abs(s.z - c.cz) < c.d / 2 + 500); /* an old town has a hundred of them */ if (!slav && !shrines.length) continue; for (let i = 0; i < q.n; i++) {
       if (q.flags[i] & BFlag.Hidden) continue; const k = q.ringV[q.ring[i]], n = q.ringV[q.ring[i] + 1]; if (!slav) { const ax = c.cx + q.v[k * 2], az = c.cz + q.v[k * 2 + 1]; let near = false; for (const s of shrines) if (Math.abs(ax - s.x) < 400 && Math.abs(az - s.z) < 400) { near = true; break; } if (!near) continue; } let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let v = k; v < n; v++) { const x = c.cx + q.v[v * 2], z = c.cz + q.v[v * 2 + 1]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
       const x = (x0 + x1) / 2, z = (z0 + z1) / 2; if (slav && q.type[i] === BType.Church && !(q.flags[i] & BFlag.ColorKnown)) parts.push({ q, i, x, z });
       for (const s of shrines) {
@@ -161,6 +169,7 @@ export class Scenery {
   private busyAt(x: number, z: number) { let b = 0.7; for (const s of this.sights) { const d = Math.hypot(s.x - x, s.z - z); if (d < 160) b += (s.fame / 100) * 2.6 * (1 - d / 160); } return Math.min(3, b); }
 
   update(f: FrameInfo, o: SceneryState) {
+    MAP.value = f.underground ? 0 : smoothstep(45, 100, o.height); this.ways.update(f, typeof window === 'undefined' ? 800 : window.innerHeight);
     this.turns.shift()?.(); for (const p of this.parts) p.update?.(f); this.backdrop?.update(f); updateLamps(f.focus, f.camera, o.height, !f.underground); this.object.visible = !f.underground /* water and rails of the street would cut through the station below */; const day = !f.underground, live = { ...f, dt: f.dt * Math.max(1, o.pace) };
     if (this.stops && this.transit) { if (Math.hypot(f.focus.x - this.stopsAt.x, f.focus.z - this.stopsAt.z) > 60) { this.stopsAt.copy(f.focus); this.stops.setStops(this.transit.stops, this.transit.lines, f.focus); } if (this.replan > 0 && (this.replan -= f.dt) <= 0) this.stops.connect(this.around); /* walls and streets of new blocks */ this.stops.update(f); }
     for (const [o, r] of [[this.cars.object, 260], [this.marine?.object, 260], [this.crowd?.object, 110]] as const) o?.traverse((m) => { m.castShadow = (m.userData.casts ??= m.castShadow) && detail.r < r; }); /* small things seen from high up: their shadows are a pixel or two, and cost as much as they do */
@@ -179,5 +188,5 @@ export class Scenery {
   }
   mood(_focus: THREE.Vector3) { return { ...this.tone, gulls: this.marine?.calling ?? 0 }; }
   get counts() { return { cars: this.cars.count, people: this.crowd?.count ?? 0, parts: { bridges: this.parts.length > 1, backdrop: !!this.backdrop, stops: !!this.stops, shrines: !!this.shrines, heroes: !!this.heroes, marine: !!this.marine } }; }
-  dispose() { this.dead = true; for (const k of [...this.blocks.keys(), ...this.drafts.keys()]) this.removeBlock(k); for (const t of this.turns.splice(0)) t(); this.cars.dispose(); for (const p of [this.water, ...this.parts.filter((p) => p !== this.water) as { dispose?(): void }[], this.backdrop, this.stops, this.shrines, this.heroes, this.marine, this.crowd]) p?.dispose?.(); this.object.removeFromParent(); }
+  dispose() { this.dead = true; for (const k of [...this.blocks.keys(), ...this.drafts.keys()]) this.removeBlock(k); for (const t of this.turns.splice(0)) t(); this.ways.dispose(); this.cars.dispose(); for (const p of [this.water, ...this.parts.filter((p) => p !== this.water) as { dispose?(): void }[], this.backdrop, this.stops, this.shrines, this.heroes, this.marine, this.crowd]) p?.dispose?.(); this.object.removeFromParent(); }
 }

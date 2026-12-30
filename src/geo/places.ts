@@ -100,7 +100,7 @@ const HOME: Partial<Record<Lang, string>> = { tr: 'TR CY', de: 'DE AT CH', fr: '
 const LANDS: Record<string, string> = { US: 'usa,america,amerika,abd,birlesik devletler,etats unis,estados unidos,stati uniti,сша,америка,米国,アメリカ', GB: 'uk,great britain,britain,ingiltere', TR: 'turkey,turkiye,turkei', NL: 'holland,hollanda,pays bas', CZ: 'czech republic,cek cumhuriyeti', AE: 'uae,emirates,bae', KR: 'korea,guney kore', RU: 'russia', MM: 'burma,myanmar', CI: 'ivory coast', XK: 'kosovo', XW: 'palestine,filistin', CD: 'congo', MK: 'macedonia,makedonya' };
 
 // ---------------------------------------------------------------------------------------- decoding
-export type Reader = (url: string) => Promise<ArrayBuffer>;
+export type Reader = (url: string, off?: AbortSignal) => Promise<ArrayBuffer>;
 /** long work on the page in small pieces: the picture goes on. Nothing to wait for = null */
 function breather(ms = 8): () => Promise<void> | null { let t = performance.now(); return () => (performance.now() - t < ms ? null : new Promise((r) => setTimeout(() => { t = performance.now(); r(); }))); }
 const text = (a: TypedArray) => new TextDecoder().decode(a as Uint8Array).split('\n');
@@ -149,12 +149,15 @@ export class PlacesWorld {
   /** Loads the shard list and the world's most famous places (small). search() works on what is loaded. */
   async ready(): Promise<void> { await Promise.all([this.list(), this.top()]); }
   /** downloads the town list ahead of the first keystroke */
-  async preloadCities(): Promise<void> { void this.top().catch(() => {}); await this.cityTable(); }
+  async preloadCities(): Promise<void> { void this.top().catch(() => {}); if (!this.table) this.early = new AbortController(); await this.cityTable(this.early?.signal); this.early = null; }
+  private early: AbortController | null = null;
+  /** a city is being opened: three megabytes that nobody has asked for yet must not share the line with it */
+  yield(): void { this.early?.abort(); this.early = null; }
 
   // --- towns ---
-  private cityTable(): Promise<CityTable> {
-    return (this.table ??= (async () => {
-      const rest = breather(), { meta, a } = parseZpk<{ n: number; areas?: number; countries: string[] }>(await inflate(await this.read(`${this.base}/cities.bin`))), n = meta.n, towns = n - (meta.areas ?? 0), name = text(a.name); await rest();
+  private cityTable(ahead?: AbortSignal): Promise<CityTable> {
+    if (!ahead) this.early = null; /* somebody waits for it now */ return (this.table ??= (async () => {
+      const rest = breather(), { meta, a } = parseZpk<{ n: number; areas?: number; countries: string[] }>(await inflate(await (ahead ? Promise.race([this.read(`${this.base}/cities.bin`, ahead), new Promise<never>((_, no) => ahead.addEventListener('abort', () => no(new Error('yielded')), { once: true }))]) : this.read(`${this.base}/cities.bin`)))), n = meta.n, towns = n - (meta.areas ?? 0), name = text(a.name); await rest();
       const col: Partial<Record<Lang, string[]>> = {}; for (const l of LANGS) if (a[`n_${l}`]) { col[l] = text(a[`n_${l}`]); await rest(); } const alt = text(a.alt); await rest();
       const lon = deltas(a.lon, n), lat = deltas(a.lat, n), pop = varints(a.pop, n), known = (i: number) => a.weight[i] / 2.3 + 12 * Math.log10(1 + pop[i]) /* of a country people mean New York and Istanbul rather than its capital */, order = new Uint32Array(n).map((_, i) => i), grid = new Map<number, number[]>(); await rest();
       { const w = Array.from({ length: 256 }, () => [] as number[]); for (let i = 0; i < n; i++) w[a.weight[i]].push(i); let k = 0; for (let v = 255; v >= 0; v--) for (const i of w[v]) order[k++] = i; } await rest(); // best first; 256 weights need no comparing

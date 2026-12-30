@@ -6,7 +6,7 @@ export const ja: Dict = {
   tagline: '出かける前に、道を見よう', demoTitle: 'または旅の例を見る',
 
   landTitle: '出かける前に、道を見よう',
-  landSub: '街と行き先を選ぶと、道のりのすべてを3D模型で再生できます。歩道、停留所、乗り物、最後の曲がり角まで。',
+  landSub: '街、出発地、行き先を選ぶと、道のり全体を上空から約30秒で見られます。通り、停留所、乗り物、最後の曲がり角まで。',
   cityLabel: '都市・町', cityPh: '世界の都市や町を検索', cityNone: '「{q}」という場所は見つかりませんでした。', cityErr: '現在、都市の検索に接続できません。',
   packNote: 'このプレビューでは{n}都市を試せます。完全版は世界中で使えます。',
   useLocation: '現在地を使う', locating: '現在地を確認しています…', popular: '人気の都市', backTo: '{city}に戻る',
@@ -24,7 +24,7 @@ export const ja: Dict = {
   swap: '出発地と目的地を入れ替える', clear: '消去', pickMap: '地図から選ぶ', pickHint: '地図上の場所をタップしてください', myLocation: '現在地', mapPoint: '地図上の地点',
   noMatch: '近くに「{q}」は見つかりません。', searchErr: '検索の応答がありません。', grpSights: '見どころ', grpStops: '停留所・駅', grpStreets: '通り', suggestions: '候補',
   sightsIn: '{city}の必見スポット', sightsHere: '周辺の必見スポット', noSights: 'この辺りには有名な見どころの登録がありません。通りを検索するか、地図から地点を選べます。',
-  noSightsCat: 'この種類の場所はありません。', showWays: '行き方を見る', panelMore: 'パネルを広げる', panelLess: 'パネルをたたむ',
+  showWays: '行き方を見る', panelMore: 'パネルを広げる',
   takeMe: 'ここへ行く', startHere: 'ここから出発', lookAt: '近くで見る', localSigns: '現地の表記', rankIn: '{city}で{n}番目に有名', heightM: '高さ{n}', distFrom: '出発地から{d}',
   descLoading: '説明を読み込んでいます', descNone: '今は表示できる説明がありません。', source: '出典', linesHere: 'この停留所の路線',
 
@@ -33,22 +33,25 @@ export const ja: Dict = {
   bridge: '橋', park: '公園', viewpoint: '展望地', beach: 'ビーチ', street: '通り', stadium: 'スタジアム', theatre: '劇場', zoo: '動物園', ruins: '遺跡', station: '駅',
   airport: '空港', pier: '桟橋', hotel: 'ホテル', building: '建物', nature: '自然', other: '見どころ',
 
+  // --- the film from above: one sentence for every step
+  fOpen: '{n}まで合計{t}', fWalk: '{n}まで{d}歩く', fWalkStop: '「{n}」の乗り場まで{d}歩く', fWalkTaxi: 'タクシーまで{d}歩く', fTake: '{l}の{h}方面に乗る', fTakeLine: '{l}に乗る', fTaxi: 'タクシーに乗る', fRide: { other: '{n}区間乗車、{t}' }, fDrive: '{d}乗車、{t}', fEvery: '{t}間隔', fWait: '待ち時間 約{t}', fDone: '到着です。合計{t}', stepsTitle: '行き方の手順', closer: '近くで見る', backToWay: '道のりに戻る', seeking: '検索中…', print: '手順を印刷',
+
   waysTitle: '行き方', searching: '最適な行き方を探しています…', noRoutes: 'この2地点を結ぶ道が見つかりません。通りに近い出発地をお試しください。',
   noTransit: 'この地域には公共交通のオープンデータがまだないため、徒歩とタクシーを表示しています。',
   fewTransit: 'この街の公共交通データはまだ不完全です。現地にはここに出ていない路線もあるかもしれません。', goneTaxi: 'タクシーを一覧から外しました。この地図では二つの場所を結ぶ道路が見つかりません。間に水面があるか、データが欠けている可能性があります。', goneTrip: 'この行き方を一覧から外しました。途中の道が地図にありません。ほかの行き方か、別の出発地をお試しください。', stopPlain: '停留所',
-  fastest: '最速', fastestPublic: '公共交通で最速', orderTaxi: '楽な行き方から順に、タクシーは最後', orderEasy: '楽な行き方から順に', lessWalking: '歩きが少ない', fewestTransfers: '乗り換えが少ない', scenic: '景色がよい', walkOnly: '徒歩', rail: '鉄道', busTag: 'バス', ferryTag: '船', taxiTag: 'タクシー', lastByCable: '最後はロープウェイ、{d}',
+  fastest: '最速', fastestPublic: '公共交通で最速', lessWalking: '歩きが少ない', fewestTransfers: '乗り換えが少ない', scenic: '景色がよい', walkOnly: '徒歩', rail: '鉄道', busTag: 'バス', ferryTag: '船', taxiTag: 'タクシー', lastByCable: '最後はロープウェイ、{d}',
   onFoot: '徒歩{d}', uphill: '上り{n}', transfersN: { other: '乗り換え{n}回' }, direct: '直通',
-  playTrip: '旅を再生する', details: '詳細', wait: '待ち時間 {t}', approx: '目安', circa: '約', towards: '{h}方面', walkTo: '{n}まで歩く', getOn: '{n}で乗車', getOff: '{n}で下車', stopsN: { other: '{n}駅' },
+  details: '詳細', wait: '待ち時間 {t}', approx: '目安', towards: '{h}方面', getOff: '{n}で下車', stopsN: { other: '{n}駅' },
   via: '{s}経由', estimate: '所要時間と運行間隔は目安です。リアルタイムの時刻表ではありません。', start: '出発地', destination: '目的地',
   mWalk: '徒歩', mBus: 'バス', mTrolleybus: 'トロリーバス', mTram: '路面電車', mMetro: '地下鉄', mRail: '電車', mFunicular: 'ケーブルカー', mMonorail: 'モノレール', mFerry: 'フェリー', mTaxi: 'タクシー',
 
   goStart: '出発', goStraight: '直進', goLeft: '左に曲がる', goRight: '右に曲がる', goSlightLeft: '左方向へ', goSlightRight: '右方向へ', goCross: '道路を渡る',
   goStairsUp: '階段を上る', goStairsDown: '階段を下りる', goBridge: '橋を渡る', goUnderpass: '地下道を通る', goArrive: '到着です', goStop: '停留所へ',
-  inD: '{d}先', onStreet: '{s}', waitFor: 'ここで待つ', arrivesIn: 'あと{t}で到着', arrivesAbout: 'あと約{t}で到着', boardNow: '乗車', alightNow: 'ここで下車', rideUntil: '{n}で下車', nextIsYours: '次で下車',
+  waitFor: 'ここで待つ', boardNow: '乗車', alightNow: 'ここで下車', rideUntil: '{n}で下車', nextIsYours: '次で下車',
   gate: '改札にカードをタッチ', descend: 'ホームへ下りる', ascend: '地上へ出る', taxiWait: 'タクシーが向かっています', nextStop: '次は', yourStop: '降りる場所', stopsLeft: { other: '駅先' },
 
   play: '再生', pause: '一時停止', prevLeg: '前の区間', nextLeg: '次の区間', speed: '速度', timeline: '旅のタイムライン', camera: 'カメラ', camTps: '後ろから', camFps: '自分の目線', camBird: '上空から', camCinema: '映画風', camFree: '自由',
-  dayTime: '時刻', soundOn: '音声オン', soundOff: '音声オフ', exit: '旅を終える', recenter: '旅行者に戻る', ofTotal: '{a} / {b}', legN: '区間 {n} / {m}', tip: '知っておくと便利',
+  dayTime: '時刻', soundOn: '音声オン', soundOff: '音声オフ', exit: '旅を終える', recenter: '旅行者に戻る', ofTotal: '{a} / {b}', tip: '知っておくと便利',
 
   tipPayRide: '停留所はすぐそこです。ICカードか小銭を用意しましょう。', tipPayRail: '改札の前で切符の購入かチャージを済ませましょう。',
   tipSideRight: 'ここは右側通行です。{m}は左から来ます。', tipSideLeft: 'ここは左側通行です。{m}は右から来ます。', tipWave: 'バスが来たら手を上げて合図しましょう。',
@@ -59,7 +62,7 @@ export const ja: Dict = {
   tipFerry: '景色は外のデッキがいちばん。風が強いので上着があると安心です。', tipFunicular: '車両の端がいちばん見晴らしのよい場所です。', tipWindow: '窓の外をどうぞ。ここが景色のよい区間です。', tipExitSigns: '通りの名前が書かれた出口案内に従いましょう。',
   tipTaxiMeter: '出発時にメーターが動いているか確認しましょう。', tipTaxiShow: '運転手にこれを見せましょう：{n}', tipWorship: '祈りの場所です。肩と膝を覆い、静かにしましょう。', tipMosque: 'モスクでは靴を脱ぎ、肩と膝を覆います。女性はスカーフも用意しましょう。',
 
-  arrived: '到着しました', recapTime: '所要時間', recapWalk: '徒歩', recapClimb: '上り', recapStops: '通過駅数', wayBack: '帰り道', anotherPlace: '別の場所', playAgain: 'もう一度見る',
+  wayBack: '帰り道', anotherPlace: '別の場所', playAgain: 'もう一度見る',
 
   language: '言語', quality: '画質', qAuto: '自動', qLow: '軽い', qMedium: '中', qHigh: '高', qUltra: '最高', qNote: '自動は端末の性能に合わせます。',
   labels: '3D表示の地名', labelsNote: '見どころ、停留所、通り', sound: '音', soundNote: '街の音、乗り物、案内放送', keys: 'キーボード',
@@ -78,6 +81,6 @@ export const ja: Dict = {
   srcWikidata: '見どころの名称と知名度', srcWikipedia: '説明文。見どころを開いたときに読み込みます', srcFonts: 'このアプリのフォント', srcLib: 'オープンソースライブラリ',
   srcWorld: 'ここに挙げた出典から作った、都市・見どころ・路線の独自データ集', srcPlaces: 'Overture Mapsに含まれる店舗、カフェ、見どころ', srcBase: 'Overture Mapsに含まれる追加の道路、陸地、水域',
 
-  hintDrag: 'ドラッグして見回せます', hintFree: 'ドラッグで回転、2本指かホイールで移動', hintLocation: '現在地を取得できません。地図から出発地を選んでください。', hintFar: '2つの地点が離れすぎています。同じ街の中の出発地を選んでください。',
-  hintSlow: '動きをなめらかに保つため、画質を下げました。', hintBuilding: 'この通りはまだ準備中です…', hintPicked: '地点を選びました',
+  hintFree: 'ドラッグで回転、2本指かホイールで移動', hintLocation: '現在地を取得できません。地図から出発地を選んでください。',
+
 };

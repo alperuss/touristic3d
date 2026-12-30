@@ -3,7 +3,7 @@
  * A few hundred posts and benches are some ten thousand corners, which takes less than a millisecond; instances would need a draw call per model.
  */
 import * as THREE from 'three';
-import { solid, type Solid, type SolidArrays } from '../kit';
+import { halves, solid, type Solid, type SolidArrays } from '../kit';
 import { AMBER, CYCLE, GREEN, RED_AMBER } from '../../world/props/signals';
 
 /** lamps of the traffic lights, in aBone of a template: 1 + code * CYCLE; the clock offset of the junction (whole seconds) is added per copy */
@@ -28,7 +28,7 @@ export class Merged {
   private room(v: number, i: number) {
     if (this.p && v <= this.p.length / 3 && i <= this.ix.length) return; const grow = <T extends { length: number; set(a: T): void }>(old: T | undefined, a: T): T => { if (old) a.set(old); return a; }, V = Math.max(this.p ? this.p.length / 3 : 0, Math.ceil(v * 1.4)), I = Math.max(this.ix?.length ?? 0, Math.ceil(i * 1.4));
     this.p = grow(this.p, new Float32Array(V * 3)); this.n = grow(this.n, new Int8Array(V * 4)); this.c = grow(this.c, new Uint8Array(V * 4)); this.e = grow(this.e, new Uint16Array(V * 4)); this.b = grow(this.b, new Uint8Array(V)); this.ix = grow(this.ix, new Uint32Array(I)); this.g?.dispose(); const g = (this.g = new THREE.BufferGeometry()), D = THREE.DynamicDrawUsage;
-    g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(D)); g.setAttribute('normal', new THREE.BufferAttribute(this.n, 4, true).setUsage(D)); g.setAttribute('color', new THREE.BufferAttribute(this.c, 4, true).setUsage(D)); { const a = new THREE.Float16BufferAttribute(this.e, 4).setUsage(D); this.e = a.array as Uint16Array; /* it makes a copy */ g.setAttribute('aE', a); } g.setAttribute('aBone', new THREE.BufferAttribute(this.b, 1).setUsage(D)); g.setIndex(new THREE.BufferAttribute(this.ix, 1).setUsage(D)); this.mesh.geometry = g;
+    g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(D)); g.setAttribute('normal', new THREE.BufferAttribute(this.n, 4, true).setUsage(D)); g.setAttribute('color', new THREE.BufferAttribute(this.c, 4, true).setUsage(D)); g.setAttribute('aE', halves(this.e).setUsage(D)); g.setAttribute('aBone', new THREE.BufferAttribute(this.b, 1).setUsage(D)); g.setIndex(new THREE.BufferAttribute(this.ix, 1).setUsage(D)); this.mesh.geometry = g;
   }
   begin() { this.v = this.i = this.copies = 0; }
   /** a copy standing at x, y, z, its front turned to heading h; `s` = size (things grow out of the ground where their range ends), `tint` for the parts that take a colour, `bone` added to moving parts */
@@ -42,7 +42,7 @@ export class Merged {
     e.set(a.aE, v0 * 4); const I = a.index, i0 = this.i; for (let i = 0; i < k; i++) ix[i0 + i] = I[i] + v0; this.v += n; this.i += k; this.copies++;
   }
   end() {
-    this.mesh.visible = this.i > 0; this.g.setDrawRange(0, this.i); if (!this.i) return; for (const [k, a] of Object.entries(this.g.attributes)) { const t = a as THREE.BufferAttribute; t.clearUpdateRanges(); t.addUpdateRange(0, this.v * (k === 'position' ? 3 : k === 'aBone' ? 1 : 4)); t.needsUpdate = true; } const t = this.g.index!; t.clearUpdateRanges(); t.addUpdateRange(0, this.i); t.needsUpdate = true;
+    this.mesh.visible = this.i > 0; this.g.setDrawRange(0, this.i); if (!this.i) return; { const f = this.g.attributes.aE.array; if (f instanceof Float32Array) for (let i = 0; i < this.v * 4; i++) f[i] = THREE.DataUtils.fromHalfFloat(this.e[i]); /* a browser without half floats: not the same memory */ } for (const [k, a] of Object.entries(this.g.attributes)) { const t = a as THREE.BufferAttribute; t.clearUpdateRanges(); t.addUpdateRange(0, this.v * (k === 'position' ? 3 : k === 'aBone' ? 1 : 4)); t.needsUpdate = true; } const t = this.g.index!; t.clearUpdateRanges(); t.addUpdateRange(0, this.i); t.needsUpdate = true;
   }
   dispose() { this.mesh.removeFromParent(); this.g.dispose(); }
 }

@@ -80,6 +80,8 @@ export class Puck {
     const c = document.createElement('canvas'), x = c.getContext('2d')!; c.width = c.height = 128; x.translate(64, 64); x.fillStyle = 'rgba(57,206,212,.34)'; x.beginPath(); x.arc(0, 0, 60, 0, 7); x.fill(); x.fillStyle = '#ffffff'; x.beginPath(); x.moveTo(-17, -24); x.lineTo(0, -52); x.lineTo(17, -24); x.fill(); x.beginPath(); x.arc(0, 0, 33, 0, 7); x.fill(); x.fillStyle = '#f37a2c'; x.beginPath(); x.arc(0, 0, 25, 0, 7); x.fill();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.object = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false, fog: false, toneMapped: false })); this.object.renderOrder = 58; this.object.visible = false;
   }
+  /** what it covers of the picture */
+  box(cam: THREE.PerspectiveCamera, W: number, H: number): number[][] { if (!this.object.visible) return []; const p = this.a.copy(this.object.position).project(cam), x = (p.x * 0.5 + 0.5) * W, y = (0.5 - p.y * 0.5) * H; return [[x - 24, y - 24, x + 24, y + 24]]; }
   update(at: THREE.Vector3 | null, heading: number, cam: THREE.PerspectiveCamera, H: number) {
     this.object.visible = !!at; if (!at) return; const o = this.object, k = (46 * 2 * Math.tan((cam.fov * Math.PI) / 360)) / H; o.position.copy(at); o.scale.set(k, k, 1);
     this.a.copy(at).project(cam); this.b.set(at.x + Math.sin(heading) * 3, at.y, at.z - Math.cos(heading) * 3).project(cam); o.material.rotation = Math.atan2(this.b.y - this.a.y, (this.b.x - this.a.x) * cam.aspect) - Math.PI / 2;
@@ -88,7 +90,7 @@ export class Puck {
 
 interface Cover { top: number; left: number; right: number; bottom: number; /** x0, y0, x1, y1 */ boxes?: number[][] }
 /** What the plates must respect during a journey. */
-export interface PlateRules { /** free line from the camera to a plate */ see?(p: THREE.Vector3): boolean; /** the traveller on screen: x0, y0, x1, y1 in pixels */ keep?: [number, number, number, number] | null; /** most sights at a time */ sights?: number; /** pixels at the top that belong to buttons: a plate with a foot stays below them */ top?: number }
+export interface PlateRules { /** free line from the camera to a plate */ see?(p: THREE.Vector3): boolean; /** the traveller on screen: x0, y0, x1, y1 in pixels */ keep?: [number, number, number, number] | null; /** most sights at a time */ sights?: number; /** where no plate may stand: x0, y0, x1, y1 in pixels */ away?: number[][]; /** pixels at the top that belong to buttons: a plate with a foot stays below them */ top?: number }
 /** Names as small white cards on a thin line with a dot at the thing itself. Constant size, they avoid each other. */
 export class Plates {
   readonly object = new THREE.Group(); private items = new Map<string, Item>(); private v = new THREE.Vector3(); private clock = 0; enabled = true; max = 22; font = FONT; /** what the interface covers at the edges: no card looks out from under a panel */ cover: Cover = { top: 0, left: 0, right: 0, bottom: 0 };
@@ -116,7 +118,7 @@ export class Plates {
   }
   update(dt: number, cam: THREE.PerspectiveCamera, W: number, H: number, hidden = false, rules: PlateRules = {}) {
     this.clock -= dt; const choose = this.clock <= 0; if (choose) this.clock = 0.2; this.object.visible = this.enabled && !hidden; if (!this.object.visible) return;
-    const cov = this.cover, boxes: number[][] = [...(cov.boxes ?? []), ...(rules.keep ? [rules.keep] : [])]; let n = 0, sights = 0; const list = [...this.items.values()];
+    const cov = this.cover, boxes: number[][] = [...(cov.boxes ?? []), ...(rules.keep ? [rules.keep] : []), ...(rules.away ?? [])]; let n = 0, sights = 0; const list = [...this.items.values()];
     for (const i of list) { i.y = i.p.y; if (i.p.foot !== undefined) { const top = 1 - (2 * ((i.h || 38) + (rules.top ?? 10))) / H, at = (y: number) => this.v.set(i.p.x, y, i.p.z).project(cam).y; if (this.v.set(i.p.x, i.p.foot, i.p.z).applyMatrix4(cam.matrixWorldInverse).z < -8 && at(i.p.y) > top && at(i.p.foot) < top) { let a = i.p.foot, b = i.p.y; for (let k = 0; k < 9; k++) { const m = (a + b) / 2; if (at(m) > top) b = m; else a = m; } i.y = a; } }
       const d = this.v.set(i.p.x, i.y, i.p.z).distanceTo(cam.position); this.v.project(cam); i.sx = (this.v.x * 0.5 + 0.5) * W; i.sy = (0.5 - this.v.y * 0.5) * H; const behind = this.v.set(i.p.x, i.y, i.p.z).applyMatrix4(cam.matrixWorldInverse).z > -1; if (choose) i.on = !behind && i.sx > -80 && i.sx < W + 80 && i.sy > -20 && i.sy < H + 60 && d < (i.p.far ?? 1e9) && d > 6; }
     if (choose) for (const i of list.filter((q) => q.on).sort((a, b) => b.p.prio - a.p.prio)) { const w = i.w || Math.min(24, i.p.text.length) * 8 + 30, h = i.h || 34, x0 = cov.left ? cov.left + 4 : 0, x1 = W - (cov.right ? cov.right + 4 : 0), lean = i.p.kind === 'sight' || i.p.kind === 'street' ? 0 : i.sx - w / 2 < x0 ? 1 : i.sx + w / 2 > x1 ? -1 : 0, m = i.sx + lean * LEAN * w, b = [m - w / 2 - 4, i.sy - h - 3, m + w / 2 + 4, i.sy + 3]; if (n >= this.max || b[0] < x0 - 4 || b[2] > x1 + 4 /* half a name helps nobody */ || (cov.bottom && i.sy - h * 0.4 > H - cov.bottom) || (i.p.kind === 'sight' && sights >= (rules.sights ?? 1e9)) || b[1] < (cov.top || (i.p.kind !== 'to' && i.p.kind !== 'from') ? rules.top ?? cov.top : 0) - 8 || boxes.some((q) => q[0] < b[2] && q[2] > b[0] && q[1] < b[3] && q[3] > b[1]) || (rules.see && !rules.see(this.v.set(i.p.x, i.y, i.p.z)))) { i.on = false; continue; } if (lean !== i.lean) { this.kill(i); i.sprite = null as never; i.lean = lean; } boxes.push(b); n++; if (i.p.kind === 'sight') sights++; }
@@ -124,6 +126,10 @@ export class Plates {
     let left = 2; // writing on a small canvas takes a few milliseconds: a full map of names comes over some frames
     for (const i of list) { if (i.on && !i.sprite && left-- > 0) this.paint(i); if (!i.sprite) continue; i.a += ((i.on ? 1 : 0) - i.a) * Math.min(1, dt * 9); i.sprite.visible = i.a > 0.02; i.sprite.material.opacity = i.a; i.sprite.position.set(i.p.x, i.y, i.p.z); i.sprite.scale.set(i.tw * k, i.th * k, 1); }
   }
+  /** the names on them, for those who write into the same picture */
+  get said(): string[] { const o: string[] = []; for (const i of this.items.values()) if (i.on && i.w) o.push(i.p.text); return o; }
+  /** what the cards cover now: x0, y0, x1, y1 */
+  get taken(): number[][] { const o: number[][] = []; for (const i of this.items.values()) if (i.on && i.w) { const m = i.sx + i.lean * LEAN * i.w; o.push([m - i.w / 2 - 4, i.sy - i.h - 3, m + i.w / 2 + 4, i.sy + 5]); } return o; }
   /** plate under a screen point */
   hit(x: number, y: number): Plate | null { if (!this.object.visible) return null; for (const i of this.items.values()) if (i.on && i.a > 0.4 && Math.abs(x - i.sx - i.lean * LEAN * i.w) < i.w / 2 + 4 && y < i.sy + 6 && y > i.sy - i.h - 6) return i.p; return null; }
   clear() { this.set([]); }

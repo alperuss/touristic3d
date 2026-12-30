@@ -7,6 +7,7 @@
  * out the small things (`cut`, see below) of far cells and of their shadows.
  */
 import * as THREE from 'three';
+import { clamp } from '../core/math';
 import { CELL_Z, CELLS, type CellData } from '../contracts';
 import { keyTile } from '../geo/frame';
 import { detail, forget, shadowReach } from './detail';
@@ -14,12 +15,16 @@ import type { FrameInfo } from './layer';
 
 type Span = [from: number, count: number];
 interface Part { id: string; block: string; order: number; data: CellData; handle: THREE.Object3D | null; mesh: THREE.Mesh | null; since: number; body: Body | null; /** big things, small things */ spans: [Span, Span]; kept: [ArrayLike<number>, ArrayLike<number>] | null; c: THREE.Vector3; r: number }
-interface Body { parts: Part[]; meshes: THREE.Mesh[]; /** what to draw of big and small things: in the picture, in the shadow */ draw: [Span, Span][]; idle: number }
+interface Body { parts: Part[]; meshes: THREE.Mesh[]; /** what to draw of big and small things: in the picture, in the shadow */ draw: [Span, Span][]; idle: number; /** where it stands, and how far it is out of the ground */ y: number; up: number }
 /** along this path through the 4 x 4 cells of a block, cells that are seen together lie together in the index list */
 const PATH = [0, 1, 14, 15, 3, 2, 13, 12, 4, 7, 8, 11, 5, 6, 9, 10];
 /** seconds a cell stands by itself, cells that are worth a body, metres from which small things are not missed */
 const REST = 1.8, LEAST = 3, SMALL = 1700;
 const v = new THREE.Vector3(), box = new THREE.Box3();
+/** metres above the ground from which houses are only a grain on the map, and the triangles from which on that happens lower down */
+const TOP = 3600, HEAVY = 200_000;
+/** from which height on a city whose far bodies have `triangles` lies flat: streets and water tell more there, and the picture stays light */
+export const flatFrom = (triangles: number) => Math.max(1700, TOP * Math.min(1, HEAVY / Math.max(1, triangles)));
 
 /** a mesh by itself: the same rule for the small things */
 export function sparing(m: THREE.Mesh, cut: number): void {
@@ -32,13 +37,14 @@ const plain = () => detail.r > 300;
 
 export class Herd {
   private loose = new Map<string, Part[]>(); private poured = new Map<string, Part>(); private bodies = new Set<Body>(); private clock = 0; private now = 0;
+  /** 1 = everything stands, 0 = everything is down in the ground (seen from very high) */ private up = 1;
   /** @param same are the data a cell was built from still good? */
-  constructor(private name: string, private same: (a: CellData, b: CellData) => boolean = (a, b) => a === b) {}
+  constructor(private name: string, private same: (a: CellData, b: CellData) => boolean = (a, b) => a === b, private o: { /** seconds a cell stands by itself */ rest?: number; /** goes down into the ground when the camera is very high */ sinks?: boolean } = {}) {}
   /** a handle for a cell that is part of a body already */
   take(cell: CellData, lod: number): THREE.Group | null { const p = this.poured.get(`${cell.key}/${lod}`); if (!p || p.handle || !this.same(p.data, cell)) return null; const h = (p.handle = new THREE.Group()); h.userData.part = p; this.fill(p, true); return h; }
   /** `mesh` hangs in `handle`; its arrays are still there. `cut` = index count of the big things, which come first */
   put(cell: CellData, lod: number, handle: THREE.Object3D, mesh: THREE.Mesh, cut = mesh.geometry.index!.count): void {
-    const [x, y] = keyTile(CELL_Z, cell.key), n = mesh.geometry.index!.count, block = `${Math.floor(x / CELLS)}/${Math.floor(y / CELLS)}/${lod}`, p: Part = { id: `${cell.key}/${lod}`, block, order: PATH[(y % CELLS) * CELLS + (x % CELLS)], data: cell, handle, mesh, since: this.now, body: null, spans: [[0, cut], [cut, n - cut]], kept: null, c: new THREE.Vector3(), r: 0 };
+    const [x, y] = keyTile(CELL_Z, cell.key), n = mesh.geometry.index!.count, block = `${Math.floor(x / CELLS)}/${Math.floor(y / CELLS)}/${lod}`, p: Part = { id: `${cell.key}/${lod}`, block, order: PATH[(y % CELLS) * CELLS + (x % CELLS)], data: cell, handle, mesh, since: this.now + (cell.early ? 1.5 : 0) /* the streets may be on their way, then this part is thrown away */, body: null, spans: [[0, cut], [cut, n - cut]], kept: null, c: new THREE.Vector3(), r: 0 };
     handle.userData.part = p; const l = this.loose.get(block); if (l) l.push(p); else this.loose.set(block, [p]);
   }
   /** the world lets go of a handle. false = nothing is known about it or its mesh is still its own: free it as usual */
@@ -48,14 +54,20 @@ export class Herd {
   get counts() { return { bodies: this.bodies.size, poured: this.poured.size, loose: [...this.loose.values()].reduce((n, l) => n + l.length, 0) }; }
 
   update(f: Pick<FrameInfo, 'dt' | 'camera'>): void {
-    this.now += f.dt; if ((this.clock -= f.dt) < 0) { this.clock = 0.3; for (const [k, l] of this.loose) if (this.ready(l)) { const own = l.filter((p) => this.rests(p)); this.loose.set(k, l.filter((p) => !own.includes(p))); this.pour(own); break; /* one at a time: this is work for the picture's own thread */ } }
-    const cam = f.camera.position, small = !plain(); for (const b of this.bodies) {
+    this.now += f.dt; if ((this.clock -= f.dt) < 0) { this.clock = 0.2; for (const [k, l] of this.loose) if (this.ready(l)) { const own = l.filter((p) => this.rests(p)); this.loose.set(k, l.filter((p) => !own.includes(p))); this.pour(own); break; /* one at a time: this is work for the picture's own thread */ } }
+    const cam = f.camera.position, small = !plain(); if (this.o.sinks) this.sink(f); for (const b of this.bodies) {
       let used = false; for (const d of b.draw) for (const s of d) s[1] = 0;
       for (const p of b.parts) { if (!p.handle) continue; used = true; if (!p.handle.parent?.visible) continue; const [A, B] = p.spans; add(b.draw[0][0], A); if (B[1] && p.c.distanceTo(cam) - p.r < SMALL * detail.reach) add(b.draw[1][0], B); if (shadowReach(p.c) < detail.r * 3 + p.r) { add(b.draw[0][1], A); if (small && B[1]) add(b.draw[1][1], B); } }
-      b.meshes.forEach((m, i) => { const [seen, dark] = b.draw[i]; m.visible = seen[1] > 0; m.castShadow = m.userData.casts && dark[1] > 0; }); b.idle = used ? 0 : b.idle + f.dt; if (b.idle > 4) { this.free(b); this.bodies.delete(b); for (const p of b.parts) if (this.poured.get(p.id) === p) this.poured.delete(p.id); }
+      b.meshes.forEach((m, i) => { const [seen, dark] = b.draw[i]; m.visible = seen[1] > 0 && this.up > 0; m.castShadow = m.userData.casts && dark[1] > 0; }); b.idle = used ? 0 : b.idle + f.dt; if (b.idle > 4) { this.free(b); this.bodies.delete(b); for (const p of b.parts) if (this.poured.get(p.id) === p) this.poured.delete(p.id); }
     }
   }
-  private rests = (p: Part) => !!p.handle?.parent?.parent && this.now - p.since > REST;
+  private sink(f: Pick<FrameInfo, 'dt' | 'camera'>) {
+    let n = 0, y = 0, k = 0; for (const b of this.bodies) { for (const p of b.parts) if (p.handle) n += p.spans[0][1] / 3; y += b.y; k++; } const h = f.camera.position.y - (k ? y / k : 0), top = flatFrom(n);
+    const up = (this.up = Math.min(clamp((top - h) / (top * 0.12), 0, 1), this.up + Math.min(f.dt, 0.05) / 0.7)); // down at once when the view jumps up: not one picture may be too heavy
+    for (const l of this.loose.values()) for (const p of l) if (p.mesh) p.mesh.visible = up > 0;
+    for (const b of this.bodies) { if (up === b.up) continue; b.up = up; const g = b.meshes[0].geometry.boundingBox!, deep = (g.max.y - g.min.y) * b.meshes[0].scale.y * (1 - up) ** 3; for (const m of b.meshes) { m.position.y = b.y - deep; m.updateMatrix(); m.matrixWorldNeedsUpdate = true; } }
+  }
+  private rests = (p: Part) => !!p.handle?.parent?.parent && this.now - p.since > (this.o.rest ?? REST);
   private ready(l: Part[]) { let n = 0; for (const p of l) if (this.rests(p)) n++; return n >= LEAST && (n === l.length || n >= (CELLS * CELLS) / 2); }
   private free(b: Body) { for (const m of b.meshes) m.removeFromParent(); b.meshes[0].geometry.dispose(); }
   /** shows or hides the part of a cell */
@@ -74,7 +86,7 @@ export class Herd {
     }
     const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let o = 0; for (const k of [0, 1] as const) { let v0 = 0; l.forEach((p, i) => { const I = G[i].index!.array, [s, n] = p.spans[k], at = o; for (let q = s; q < s + n; q++) idx[o++] = I[q] + v0; v0 += G[i].attributes.position.count; p.spans[k] = [at, n]; }); }
     g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingBox = new THREE.Box3(all.min.clone().sub(O).divideScalar(scale), all.max.clone().sub(O).divideScalar(scale)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere()); forget(g, true);
-    const b: Body = { parts: l, meshes: [], draw: [], idle: 0 }; for (const k of l.some((p) => p.spans[1][1]) ? [0, 1] : [0]) {
+    const b: Body = { parts: l, meshes: [], draw: [], idle: 0, y: O.y, up: 1 }; for (const k of l.some((p) => p.spans[1][1]) ? [0, 1] : [0]) {
       const m = new THREE.Mesh(g, first.material), d: [Span, Span] = [[0, 0], [0, 0]]; m.name = `${this.name} of a block${k ? ', small' : ''}`; m.position.copy(O); m.scale.setScalar(scale); m.matrixAutoUpdate = false; m.updateMatrix(); m.receiveShadow = first.receiveShadow; m.renderOrder = first.renderOrder; m.castShadow = m.userData.casts = first.castShadow;
       m.onBeforeRender = () => g.setDrawRange(...d[0]); m.onBeforeShadow = () => g.setDrawRange(...d[1]); b.draw.push(d); b.meshes.push(m); root.add(m);
     }

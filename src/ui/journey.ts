@@ -13,7 +13,7 @@ import { Scale, stepsOf } from './steps';
 import { tipFor, type Tip } from './tips';
 
 export const SPEEDS = [0.5, 1, 2, 4, 8];
-export const CAMERAS: [CameraMode, TextKey][] = [['tps', 'camTps'], ['fps', 'camFps'], ['bird', 'camBird'], ['cinema', 'camCinema'], ['free', 'camFree']];
+export const CAMERAS: [CameraMode, TextKey][] = [['tps', 'camTps'], ['fps', 'camFps'], ['cinema', 'camCinema'], ['free', 'camFree']];
 const TIP_MIN = 4000, TIP_MAX = 11000, TEXT_EVERY = 100;
 const speedText = (c: Ctx, v: number) => `${c.i.num(v, 1)}×`;
 
@@ -39,7 +39,7 @@ export class Journey {
   // --- fixed parts ---
   render() {
     const { i } = this.c, b = (a: string, ico: Parameters<typeof icon>[0], label: string, p?: unknown, cls = 'sq') => h('button', { class: cls, a, p, 'aria-label': label, title: label }, icon(ico, 22));
-    fillEl(this.el.querySelector('.exit')!, icon('close', 18), h('span', null, i.t('exit'))); this.el.querySelector('.exit')!.setAttribute('aria-label', i.t('exit'));
+    fillEl(this.el.querySelector('.exit')!, icon('bird', 20), h('span', null, i.t('camBird'))); this.el.querySelector('.exit')!.setAttribute('aria-label', i.t('camBird'));
     this.track = h('div', 'segs'); this.now = h('b', 'st-now'); this.head = h('i', 'playhead');
     this.scrub = h('div', { class: 'scrub', role: 'slider', tabindex: 0, dir: 'ltr', 'aria-label': i.t('timeline'), 'aria-valuemin': 0 }, this.track, this.head);
     this.scrub.addEventListener('pointerdown', (e) => this.dragStart(e)); this.scrub.addEventListener('pointermove', (e) => this.dragMove(e)); for (const n of ['pointerup', 'pointercancel'] as const) this.scrub.addEventListener(n, () => this.dragEnd());

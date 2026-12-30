@@ -61,13 +61,13 @@ function bridge(me: Deck, D: Decks, S: BlockSurface, roads: BridgeInput['roads']
   // --- deck ------------------------------------------------------------------------------
   const carW = W - (walk > 0.5 ? walk : 0), top = walk > 0.5 ? LIFT : 0, edgeH = stone ? 0.3 : Math.min(sup === 'suspension' ? 1.1 : 0.6, T), bb = -Math.max(T, edgeH + 0.25), O = W + 0.1;
   const shuts = [-1, 1].map((s) => st.map((q) => !D.joined(me, q, s))), wall = (s: number) => (i: number) => shuts[s > 0 ? 1 : 0][i] && shuts[s > 0 ? 1 : 0][i + 1], parapet = !stone && walk <= 0.5 && (b.kind === 'road' || (b.kind === 'rail' && sup === 'none' && L > 30)); // the viaducts of the railways have walls as well
-  K.ink(b.kind === 'rail' ? look.bed : b.kind === 'foot' ? look.col[2] : look.col[surface]); const edge = top ? 0 : O - W; run(-carW - edge, 0, carW + edge, 0, top || parapet ? 0 : 5);
-  if (top) { run(carW, 0, carW, LIFT, 0, undefined, look.kerb); run(-carW, LIFT, -carW, 0, 0, undefined, look.kerb); K.ink(look.col[2]); run(carW, LIFT, O, LIFT, 5); run(-O, LIFT, -carW, LIFT, 5); }
+  { const m = b.kind === 'rail' ? Mat.Ballast : b.kind === 'foot' ? Mat.Sidewalk : surface; K.ink(b.kind === 'rail' ? look.bed : look.col[m], look.print[m]); } const edge = top ? 0 : O - W; run(-carW - edge, 0, carW + edge, 0, top || parapet ? 0 : 5);
+  if (top) { run(carW, 0, carW, LIFT, 0, undefined, look.kerb); run(-carW, LIFT, -carW, 0, 0, undefined, look.kerb); K.ink(look.col[2], look.print[2]); run(carW, LIFT, O, LIFT, 5); run(-O, LIFT, -carW, LIFT, 5); }
   if (b.kind === 'road') lanes(F, at, L, carW, walk <= 0.5, look);
   // the promenade of a quay often runs across the end of a bridge: the carriageway goes on over it
   if (b.kind === 'road') for (const [q, d] of [[st[0], -1], [st[st.length - 1], 1]] as const) {
     const pos = (e: number): Station => ({ ...q, x: q.x + q.tx * d * e, z: q.z + q.tz * d * e }), mat = (e: number) => { const v = pos(e); return S.mat(v.x, v.z); }; let e = 0.4; while (e < 7 && isPaved(mat(e)) && mat(e) !== NONE) e += 0.4; if (e < 0.7 || e >= 7 || !isLow(mat(e))) continue;
-    const h = (k: number, up: number): Station => { const v = pos(k); return { ...v, y: S.lat.y(v.x, v.z) + up }; }, L4 = [{ ...pos(-0.5), y: q.y + 0.012 }, h(0, LIFT + 0.014), h(e, LIFT + 0.014), h(e + 0.7, 0.014)]; K.ink(look.col[1]); for (let i = 0; i < 3; i++) { const [a, c] = d > 0 ? [L4[i], L4[i + 1]] : [L4[i + 1], L4[i]]; K.face([P(a, -carW, 0), P(c, -carW, 0), P(c, carW, 0), P(a, carW, 0)], 0); }
+    const h = (k: number, up: number): Station => { const v = pos(k); return { ...v, y: S.lat.y(v.x, v.z) + up }; }, L4 = [{ ...pos(-0.5), y: q.y + 0.012 }, h(0, LIFT + 0.014), h(e, LIFT + 0.014), h(e + 0.7, 0.014)]; K.ink(look.col[1], look.print[1]); for (let i = 0; i < 3; i++) { const [a, c] = d > 0 ? [L4[i], L4[i + 1]] : [L4[i + 1], L4[i]]; K.face([P(a, -carW, 0), P(c, -carW, 0), P(c, carW, 0), P(a, carW, 0)], 0); }
   }
   // a wall without thickness on the edge of a road deck: the side of the slab goes up into it. None where another deck joins
   if (stone) { const o = W + 0.3; K.ink(look.stone); run(o, top, o, -1.2, 0, (i) => !wall(1)(i)); run(-o, -1.2, -o, top, 0, (i) => !wall(-1)(i)); } // no parapet where another deck joins, but no slit either

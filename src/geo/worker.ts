@@ -1,16 +1,17 @@
 /** Web worker: downloads and builds blocks. One message in, one out; geometry travels as transferables. */
-import type { AreaDef, BlockData, NetBlock } from '../contracts';
+import { BLOCK_Z, type AreaDef, type BlockData, type NetBlock } from '../contracts';
 import { buildBlockFrom, buildEarly, buildNets } from './block';
 import { fetchBlock, loadContext, type BlockContext, type Share } from './context';
-import { wrapX } from './frame';
+import { Frame, keyTile, wrapX } from './frame';
+import { quartersOf } from './named';
 import { PackSource } from './pack';
-import { FolderSource, LiveSource, type Theme, type TileSource } from './tiles';
+import { decode, FolderSource, LiveSource, THEME_Z, type Theme, type TileSource } from './tiles';
 
 export type SourceDef = { kind: 'live'; release: string; flat?: boolean /* no terrain server today */ } | { kind: 'folder' | 'pack'; base: string };
 export type ToWorker = { type: 'init'; area: AreaDef; source: SourceDef; lean?: boolean /* small caches */ }
   | { type: 'warm'; source: SourceDef; lean?: boolean; keys?: number[] } /* somebody may open a city soon: tables of contents, and the tiles of these blocks. Their heights need no area yet */
   | { type: 'block'; id: number; key: number; early?: boolean /* send houses and land first */ } | { type: 'nets'; id: number; key: number }
-  | { type: 'ways' | 'lanes'; id: number; key: number } /* streets and tracks alone, for a route search; `lanes` as wide as the houses beside them allow, for a ride */ | { type: 'houses'; id: number; key: number; parks: boolean } /* what is looked at from afar; `parks`: the fine map of the land is there anyway */;
+  | { type: 'ways' | 'lanes'; id: number; key: number } /* streets and tracks alone, for a route search; `lanes` as wide as the houses beside them allow, for a ride */ | { type: 'quarters'; id: number; key: number } | { type: 'houses'; id: number; key: number; parks: boolean } /* what is looked at from afar; `parks`: the fine map of the land is there anyway */;
 export type FromWorker = { id: number; ok: true; data: unknown } | { id: number; ok: false; error: string } | { id: number; loaded: true } | { id: number; early: BlockData } | { id: number; nets: NetBlock } /* the streets of a block that is still being built: a search may wait for them */;
 
 /** remembers the last tiles: a block also reads the shores and roofs beside it, which are the next blocks' own tiles */
@@ -42,9 +43,10 @@ export function serve(post: (msg: FromWorker, t?: Transferable[]) => void): (m: 
   const context = (key: number, early?: (c: BlockContext) => void) => { let c = ctx.get(key); if (c) ctx.delete(key); else { c = loadContext(src, area, key, early); c.catch(() => ctx.delete(key)); } ctx.set(key, c); while (ctx.size > keep) ctx.delete(ctx.keys().next().value!); return c; };
   return async (m) => {
     if (m.type === 'init') { area = m.area; use(m.source, m.lean); ctx.clear(); return; }
-    if (m.type === 'warm') { use(m.source, m.lean); if (!m.keys?.length) void src.warm(); for (const k of m.keys ?? []) { const t = fetchBlock(src, k); t.houses.catch(() => {}); } return; }
+    if (m.type === 'warm') { use(m.source, m.lean); if (!m.keys?.length) void src.warm(); for (const k of m.keys ?? []) { const t = fetchBlock(src, k, 'houses'); t.houses.catch(() => {}); /* the first picture: streets and trees must not share the line with it */ } return; }
     busy++; clearTimeout(rest); const mine = area; // a worker outlives its city
     try {
+      if (m.type === 'quarters') { const [x, y] = keyTile(BLOCK_Z, m.key), d = BLOCK_Z - THEME_Z.divisions, b = await src.vector('divisions', THEME_Z.divisions, x >> d, y >> d); if (mine !== area) return; post({ id: m.id, ok: true, data: b ? quartersOf(decode(b, new Frame(area), THEME_Z.divisions, x >> d, y >> d, ['division']).division ?? [], area.country) : [] }); return; }
       if (m.type === 'ways' || m.type === 'lanes' || m.type === 'houses') { const share: Share = m.type === 'lanes' ? 'block' : m.type, c = await loadContext(src, area, m.key, undefined, share, m.type === 'houses' && m.parks); if (mine !== area) return; post({ id: m.id, loaded: true }); const data = m.type === 'houses' ? buildEarly(c) : buildNets(c); post({ id: m.id, ok: true, data }, [...buffersOf(data)]); return; }
       const c = await context(m.key, m.type === 'block' && m.early ? (h) => { if (mine !== area) throw new Error('another city'); const early = buildEarly(h); post({ id: m.id, early }, [...buffersOf(early)]); } : undefined); if (mine !== area) return;
       post({ id: m.id, loaded: true }); const nets = buildNets(c); if (m.type === 'block') { post({ id: m.id, nets }); await new Promise((r) => setTimeout(r)); if (mine !== area) return; } const data = m.type === 'nets' ? nets : buildBlockFrom(c, undefined, nets); if (m.type === 'block') ctx.delete(m.key); post({ id: m.id, ok: true, data }, [...buffersOf(data)]);

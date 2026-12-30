@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Leg, Mode, RouteOption, TransitData, TransitLine, TransitStop } from '../src/contracts';
 import { romanize } from '../src/core/romanize';
-import { alike, choose, felt } from '../src/routing/choose';
+import { alike, choose, felt, goesOn } from '../src/routing/choose';
 import { Router, type Kerb, type RouterDeps } from '../src/routing/router';
 import { fakeTransit, gridWalk } from './fake-city';
 
@@ -18,6 +18,9 @@ const taxi = (min: number, km: number): RouteOption => ({ ...trip(0), id: 'taxi'
 const pick = (...o: RouteOption[]) => choose(o.map((option) => ({ option })), K).map((r) => r.option);
 
 describe('choice', () => {
+  it('lets the running film go on when the exact times arrive, unless another way is clearly better', () => {
+    const now = trip(400, ['metro', 'Q', 0, 6, 15, 2, 6000]), a = trip(400, ['metro', 'N', 0, 6, 13, 2, 6000]), b = trip(400, ['metro', 'N', 0, 6, 8, 2, 6000]); expect(goesOn(now, now)).toBe(true); expect(goesOn(now, a)).toBe(true); expect(goesOn(now, b)).toBe(false);
+  });
   it('prefers a direct train to one stop by metro and a long wait for a bus', () => {
     const silly = trip(500, ['metro', '1', 0, 1, 5, 2, 600], ['bus', '69', 1, 5, 24, 10, 3500]), direct = trip(900, ['rail', 'C', 2, 5, 14, 3, 3200]), out = pick(silly, direct);
     expect(felt(direct)).toBeLessThan(felt(silly)); expect(out[0]).toBe(direct);

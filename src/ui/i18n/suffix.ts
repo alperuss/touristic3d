@@ -11,6 +11,8 @@ export function dative(name: string): string | null {
 }
 /** names that say already what they are: "Kabataş İskelesi" needs no "stop" behind it */
 const NAMED_STOP = /(iskele|istasyon|gar|durak|durağ|terminal|otogar|havaliman)[ıiuü]?(s[ıi])?$/;
-export function walkToTr(name: string, stop: boolean, turkish: boolean): string {
-  if (stop && !NAMED_STOP.test(name.toLocaleLowerCase('tr'))) return `${name} durağına yürü`; const d = turkish || stop ? dative(name) : null; return d ? `${name}’${d} yürü` : `Şuraya yürü: ${name}`;
+/** `d`: how far, "Karaköy durağına 370 m yürü" */
+export function walkToTr(name: string, stop: boolean, turkish: boolean, d = ''): string {
+  const go = d ? `${d} yürü` : 'yürü'; if (stop && !NAMED_STOP.test(name.toLocaleLowerCase('tr'))) return `${name} durağına ${go}`; const e = turkish || stop ? dative(name) : null; return e ? `${name.replace(/(\s*\([^)]*\))?$/, (p) => `’${e}${p}`) /* Yatan Buda Tapınağı’na (Wat Pho) */} ${go}` : `Şuraya ${go}: ${name}`;
 }
+export const getOffTr = (name: string) => (NAMED_STOP.test(name.toLocaleLowerCase('tr')) ? `Burada in: ${name}` : `${name} durağında in`);

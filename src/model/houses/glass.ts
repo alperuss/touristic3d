@@ -10,6 +10,7 @@ import { EU, V0 } from './mesh';
 const lin = (c: number) => [16, 8, 0].map((s) => Math.pow(((c >> s) & 255) / 255, 2.2).toFixed(4)).join(', ');
 const PARS = /* glsl */`varying vec2 vW; flat varying vec4 vN; flat varying vec4 vM; flat varying vec4 vK; flat varying vec3 vBand;`;
 const VERTEX = /* glsl */`
+  vColor.rgb = mix( vColor.rgb, uPaper[ normal.y > 0.3 ? 8 : 9 ], uMap * ( normal.y > 0.3 ? 0.62 : 0.68 ) ); // seen from above a town keeps the colours of its country, but quietly
   { vec4 f = floor( aF * 255.0 + 0.5 ), g = floor( aG * 255.0 + 0.5 ); vE = aE / ${EU.toFixed(1)}; vW = vec2( 0.0 ); vN = vM = vK = vec4( 0.0 ); vBand = vec3( 0.0 );
     if ( g.w > 127.5 ) {
       const float SILL[ 8 ] = float[ 8 ]( 0.0, 0.2, 0.32, 0.29, 0.3, 0.07, 0.16, 0.6 ), HIGH[ 8 ] = float[ 8 ]( 0.0, 0.62, 0.45, 0.5, 0.46, 0.86, 0.66, 0.28 );
@@ -49,7 +50,7 @@ const COLOR = /* glsl */`
     float bar = 0.0; if ( near > 0.0 ) { float old = vM.x < 0.9 ? near : 0.0, sy = 0.11 / fh, sx = 0.1 / pitch, sill = kind > 0.5 && vW.y < gh ? 0.0 : hRow( s, wx, n, a - sx, b + sx ) * ( vW.y < gh ? hBox( vW.y / fh, wy, vM.y - sy, vM.y ) : hRow( up, wy, rows, vM.y - sy, vM.y ) );
       if ( vK.y > 0.5 && vW.y < gh && abs( bay + 1.0 - vK.y ) < 0.5 ) sill = 0.0; bar = pane * ( kind > 0.5 && vW.y < gh ? near * hRow( split.x, split.y, split.z, 0.5 - 0.03 / split.w, 0.5 + 0.03 / split.w ) : old * hRow( s, wx, n, 0.5 - 0.035 / pitch, 0.5 + 0.035 / pitch ) );
       float band = rows > 1.5 && vL > 0.0 ? max( hBox( vE.z, px.y, 0.0, 0.34 ), hBox( vW.y, px.y, gh - 0.06, gh + 0.12 ) ) : 0.0; diffuseColor.rgb = mix( diffuseColor.rgb, min( diffuseColor.rgb * 1.16 + 0.03, 0.92 ), max( sill * ( 1.0 - pane ), band ) * old ); }
-    pane *= 1.0 - bar; diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.80, 0.80, 0.76 ), bar );
+    pane *= ( 1.0 - bar ) * ( 1.0 - 0.6 * uMap * ( 1.0 - gEnv.y ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.80, 0.80, 0.76 ), bar );
     float r = hRnd( vec3( id * vec2( 7.0, 13.0 ) + vK.z, vK.z ) ), shade = pane * near * ( vW.y < gh && kind > 0.5 ? 0.0 : smoothstep( top - 0.16 / fh, top - 0.09 / fh, vW.y < gh ? vW.y / fh : fract( up ) ) );
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${lin(C.glass)} ) * mix( 0.9 + 0.2 * r, 1.0, far ) * ( 1.0 - 0.3 * shade ), pane ); if ( vM.x > 0.9 ) diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.61, 0.645, 0.65 ), pane * 0.72 ); // whole walls of glass: paler, or they take the blue of the trip
     diffuseColor.rgb = mix( diffuseColor.rgb, mix( vBand, vec3( ${lin(C.dark)} ), 0.72 ), door );

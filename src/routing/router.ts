@@ -274,7 +274,7 @@ export class Router {
         const c0 = this.kerb(from, it.ends[0], false), c1 = this.kerb(to, it.ends[1], true), dr = this.d.drive?.(c0 ? { ...from, ...c0 } : from, c1 ? { ...to, ...c1 } : to), n = dr?.pts.length ?? 0; if (!dr && (exact || it.sea)) return null;
         const k0 = dr && n >= 6 ? { x: dr.pts[0], y: dr.pts[1], z: dr.pts[2] } : c0 ?? from, k1 = dr && n >= 6 ? { x: dr.pts[n - 3], y: dr.pts[n - 2], z: dr.pts[n - 1] } : c1 ?? to, far = (e: RouteEnd, k: { x: number; z: number }) => Math.hypot(e.x - k.x, e.z - k.z) > KERB, at = (k: { x: number; y: number; z: number }): Point => { const m = this.d.nearest(k.x, k.z, 80); return { p: { x: k.x, y: k.y, z: k.z, name: '' }, nodes: m >= 0 ? [m] : [], name: '' }; };
         if (far(from, k0)) stroll(door(from, 0), at(k0), true); end = k1;
-        const d = dr?.length ?? Math.hypot(k0.x - k1.x, k0.z - k1.z) * this.detour, ride = dr?.time ?? d / (6.2 + Math.min(2.5, Math.max(0, d - 9000) / 9000)), wait = 240;
+        const d = dr?.length ?? Math.hypot(k0.x - k1.x, k0.z - k1.z) * this.detour, ride = dr?.time ?? (d * 1.25) / (6.2 + Math.min(2.5, Math.max(0, d - 9000) / 9000)) + (this.d.kerbs ? 240 : 0) /* old towns: one-way streets, and some way on foot to the car */, wait = 240;
         legs.push({ kind: 'ride', mode: 'taxi', from: { name: from.name, place: from.place }, to: { name: to.name, place: to.place }, duration: wait + ride, distance: d, t0: t, wait, stopsBetween: 0, path: dr?.pts }); t += wait + ride;
         if (far(to, k1)) stroll(at(k1), door(to, 1), true);
       }

@@ -6,7 +6,7 @@ export const ar: Dict = {
   tagline: 'شاهد الطريق قبل أن تنطلق', demoTitle: 'أو شاهد رحلة نموذجية',
 
   landTitle: 'شاهد الطريق قبل أن تنطلق',
-  landSub: 'اختر مدينة ومَعلمًا، ثم شاهد الرحلة كاملة في مجسّم ثلاثي الأبعاد: المشي والموقف والركوب حتى آخر منعطف.',
+  landSub: 'اختر المدينة ومكانك والوجهة. سترى الطريق كله من الأعلى في نصف دقيقة: الشوارع والموقف والركوب حتى آخر منعطف.',
   cityLabel: 'مدينة أو بلدة', cityPh: 'ابحث عن مدينة أو بلدة', cityNone: 'لم نجد مكانًا باسم «{q}».', cityErr: 'البحث عن المدن لا يستجيب الآن.',
   packNote: 'تضم هذه المعاينة {n} مدن. النسخة الكاملة تعمل في كل أنحاء العالم.',
   useLocation: 'استخدم موقعي', locating: 'نحدد موقعك…', popular: 'مدن محبوبة', backTo: 'العودة إلى {city}',
@@ -24,7 +24,7 @@ export const ar: Dict = {
   swap: 'تبديل البداية والوجهة', clear: 'مسح', pickMap: 'اختر من الخريطة', pickHint: 'المس مكانًا على الخريطة', myLocation: 'موقعي', mapPoint: 'نقطة على الخريطة',
   noMatch: 'لا يوجد مكان قريب باسم «{q}».', searchErr: 'لم يستجب البحث.', grpSights: 'المعالم', grpStops: 'المواقف', grpStreets: 'الشوارع', suggestions: 'اقتراحات',
   sightsIn: 'لا تفوّت في {city}', sightsHere: 'لا تفوّت هنا', noSights: 'لا توجد معالم معروفة مسجلة هنا. يمكنك البحث عن شارع أو اختيار نقطة على الخريطة.',
-  noSightsCat: 'لا يوجد شيء من هذا النوع هنا.', showWays: 'اعرض الطرق', panelMore: 'توسيع اللوحة', panelLess: 'تصغير اللوحة',
+  showWays: 'اعرض الطرق', panelMore: 'توسيع اللوحة',
   takeMe: 'خذني إلى هناك', startHere: 'ابدأ من هنا', lookAt: 'شاهده عن قرب', localSigns: 'على اللافتات المحلية', rankIn: 'رقم {n} في {city}', heightM: 'الارتفاع {n}', distFrom: '{d} من نقطة البداية',
   descLoading: 'جارٍ تحميل الوصف', descNone: 'لا يوجد وصف لعرضه الآن.', source: 'المصدر', linesHere: 'الخطوط في هذا الموقف',
 
@@ -33,22 +33,25 @@ export const ar: Dict = {
   bridge: 'جسر', park: 'حديقة', viewpoint: 'مطل', beach: 'شاطئ', street: 'شارع', stadium: 'ملعب', theatre: 'مسرح', zoo: 'حديقة حيوان', ruins: 'موقع أثري', station: 'محطة',
   airport: 'مطار', pier: 'مرسى', hotel: 'فندق', building: 'مبنى', nature: 'طبيعة', other: 'معلم',
 
+  // --- the film from above: one sentence for every step
+  fOpen: '{n}: {t} إجمالًا', fWalk: 'امشِ {d} إلى {n}', fWalkStop: 'امشِ {d} إلى موقف {n}', fWalkTaxi: 'امشِ {d} إلى سيارة الأجرة', fTake: 'اركب {l} باتجاه {h}', fTakeLine: 'اركب {l}', fTaxi: 'اركب سيارة أجرة', fRide: { zero: 'ابقَ راكبًا، {t}', one: 'ابقَ راكبًا موقفًا واحدًا، {t}', two: 'ابقَ راكبًا موقفين، {t}', few: 'ابقَ راكبًا {n} مواقف، {t}', many: 'ابقَ راكبًا {n} موقفًا، {t}', other: 'ابقَ راكبًا {n} موقف، {t}' }, fDrive: 'الرحلة {d}، {t}', fEvery: 'كل {t}', fWait: 'انتظار نحو {t}', fDone: 'وصلت: {t} إجمالًا', stepsTitle: 'خطوة بخطوة', closer: 'انظر عن قرب', backToWay: 'العودة إلى الطريق', seeking: 'جارٍ البحث…', print: 'اطبع الخطوات',
+
   waysTitle: 'طرق الوصول', searching: 'نبحث عن أفضل الطرق…', noRoutes: 'لم نجد طريقًا بين هاتين النقطتين. جرّب بداية أقرب إلى شارع.',
   noTransit: 'لا توجد بعد بيانات مفتوحة للنقل العام في هذه المنطقة، لذلك نعرض المشي وسيارة الأجرة.',
   fewTransit: 'بيانات النقل العام في هذه المدينة غير مكتملة بعد. قد تجد هناك خطوطًا أكثر مما يظهر هنا.', goneTaxi: 'حذفنا سيارة الأجرة من القائمة: لا يوجد على خريطتنا طريق يصل بين المكانين. ربما يفصل بينهما الماء أو أن البيانات ناقصة.', goneTrip: 'حذفنا هذه الرحلة من القائمة: جزء من الطريق غير موجود على خريطتنا. جرّب خيارًا آخر أو نقطة بداية أخرى.', stopPlain: 'موقف',
-  fastest: 'الأسرع', fastestPublic: 'الأسرع بالنقل العام', orderTaxi: 'الأسهل أولًا وسيارة الأجرة أخيرًا', orderEasy: 'الأسهل أولًا', lessWalking: 'مشي أقل', fewestTransfers: 'تبديل أقل', scenic: 'مناظر جميلة', walkOnly: 'سيرًا على الأقدام', rail: 'بالقطار', busTag: 'بالحافلة', ferryTag: 'بالعبّارة', taxiTag: 'سيارة أجرة', lastByCable: 'ثم بالتلفريك، {d}',
+  fastest: 'الأسرع', fastestPublic: 'الأسرع بالنقل العام', lessWalking: 'مشي أقل', fewestTransfers: 'تبديل أقل', scenic: 'مناظر جميلة', walkOnly: 'سيرًا على الأقدام', rail: 'بالقطار', busTag: 'بالحافلة', ferryTag: 'بالعبّارة', taxiTag: 'سيارة أجرة', lastByCable: 'ثم بالتلفريك، {d}',
   onFoot: '{d} مشيًا', uphill: 'صعود {n}', transfersN: { zero: 'بدون تبديل', one: 'تبديل واحد', two: 'تبديلان', few: '{n} تبديلات', many: '{n} تبديلًا', other: '{n} تبديل' }, direct: 'مباشر',
-  playTrip: 'شغّل الرحلة', details: 'التفاصيل', wait: 'انتظار {t}', approx: 'تقريبًا', circa: 'حوالي', towards: 'باتجاه {h}', walkTo: 'امشِ إلى {n}', getOn: 'اركب من {n}', getOff: 'انزل في {n}', stopsN: { zero: 'بدون مواقف', one: 'موقف واحد', two: 'موقفان', few: '{n} مواقف', many: '{n} موقفًا', other: '{n} موقف' },
+  details: 'التفاصيل', wait: 'انتظار {t}', approx: 'تقريبًا', towards: 'باتجاه {h}', getOff: 'انزل في {n}', stopsN: { zero: 'بدون مواقف', one: 'موقف واحد', two: 'موقفان', few: '{n} مواقف', many: '{n} موقفًا', other: '{n} موقف' },
   via: 'عبر {s}', estimate: 'الأوقات وفترات الانتظار تقديرية وليست جدولًا مباشرًا.', start: 'البداية', destination: 'الوجهة',
   mWalk: 'مشي', mBus: 'حافلة', mTrolleybus: 'حافلة كهربائية', mTram: 'ترام', mMetro: 'مترو', mRail: 'قطار', mFunicular: 'قطار جبلي مائل', mMonorail: 'قطار أحادي', mFerry: 'عبّارة', mTaxi: 'سيارة أجرة',
 
   goStart: 'انطلق', goStraight: 'تابع إلى الأمام', goLeft: 'انعطف يسارًا', goRight: 'انعطف يمينًا', goSlightLeft: 'انحرف قليلًا إلى اليسار', goSlightRight: 'انحرف قليلًا إلى اليمين', goCross: 'اعبر الشارع',
   goStairsUp: 'اصعد الدرج', goStairsDown: 'انزل الدرج', goBridge: 'اعبر الجسر', goUnderpass: 'اعبر النفق', goArrive: 'وصلت', goStop: 'إلى الموقف',
-  inD: 'بعد {d}', onStreet: 'في {s}', waitFor: 'انتظر هنا', arrivesIn: 'يصل خلال {t}', arrivesAbout: 'يصل خلال {t} تقريبًا', boardNow: 'اركب', alightNow: 'انزل هنا', rideUntil: 'انزل في {n}', nextIsYours: 'انزل في الموقف التالي',
+  waitFor: 'انتظر هنا', boardNow: 'اركب', alightNow: 'انزل هنا', rideUntil: 'انزل في {n}', nextIsYours: 'انزل في الموقف التالي',
   gate: 'مرّر بطاقتك عند البوابة', descend: 'انزل إلى الرصيف', ascend: 'اصعد إلى الشارع', taxiWait: 'سيارة الأجرة في الطريق', nextStop: 'الموقف التالي', yourStop: 'موقفك', stopsLeft: { zero: 'مواقف متبقية', one: 'موقف متبقٍ', two: 'موقفان متبقيان', few: 'مواقف متبقية', many: 'موقفًا متبقيًا', other: 'موقف متبقٍ' },
 
   play: 'تشغيل', pause: 'إيقاف مؤقت', prevLeg: 'المرحلة السابقة', nextLeg: 'المرحلة التالية', speed: 'السرعة', timeline: 'الخط الزمني للرحلة', camera: 'الكاميرا', camTps: 'من الخلف', camFps: 'بعينيّ', camBird: 'من الأعلى', camCinema: 'سينما', camFree: 'حرّة',
-  dayTime: 'وقت اليوم', soundOn: 'الصوت مفعّل', soundOff: 'الصوت متوقف', exit: 'إنهاء الرحلة', recenter: 'العودة إلى المسافر', ofTotal: '{a} من {b}', legN: 'المرحلة {n} من {m}', tip: 'من المفيد أن تعرف',
+  dayTime: 'وقت اليوم', soundOn: 'الصوت مفعّل', soundOff: 'الصوت متوقف', exit: 'إنهاء الرحلة', recenter: 'العودة إلى المسافر', ofTotal: '{a} من {b}', tip: 'من المفيد أن تعرف',
 
   tipPayRide: 'جهّز بطاقتك أو بعض النقود المعدنية، الموقف قريب.', tipPayRail: 'اشترِ تذكرتك أو اشحن بطاقتك قبل البوابة.',
   tipSideRight: 'السير هنا على اليمين. {m}: تأتي من اليسار.', tipSideLeft: 'السير هنا على اليسار. {m}: تأتي من اليمين.', tipWave: 'ارفع يدك عندما تقترب الحافلة حتى يتوقف السائق.',
@@ -59,7 +62,7 @@ export const ar: Dict = {
   tipFerry: 'أجمل منظر من السطح الخارجي. خذ سترة، فالرياح قوية.', tipFunicular: 'أوسع منظر عند طرف العربة.', tipWindow: 'انظر من النافذة، هذا أجمل جزء.', tipExitSigns: 'اتبع لافتة الخروج التي تحمل اسم شارعك.',
   tipTaxiMeter: 'تأكد من تشغيل العداد عند الانطلاق.', tipTaxiShow: 'أرِ السائق هذا: {n}', tipWorship: 'هذا مكان عبادة: غطِّ الكتفين والركبتين واخفض صوتك.', tipMosque: 'عند زيارة المسجد: اخلع حذاءك وغطِّ الكتفين والركبتين، وللنساء غطاء رأس.',
 
-  arrived: 'لقد وصلت', recapTime: 'مدة الرحلة', recapWalk: 'مشيًا', recapClimb: 'صعود', recapStops: 'المواقف', wayBack: 'طريق العودة', anotherPlace: 'مكان آخر', playAgain: 'شغّل مجددًا',
+  wayBack: 'طريق العودة', anotherPlace: 'مكان آخر', playAgain: 'شغّل مجددًا',
 
   language: 'اللغة', quality: 'جودة الصورة', qAuto: 'تلقائية', qLow: 'خفيفة', qMedium: 'متوسطة', qHigh: 'عالية', qUltra: 'قصوى', qNote: 'الوضع التلقائي يتبع سرعة جهازك.',
   labels: 'الأسماء في العرض ثلاثي الأبعاد', labelsNote: 'المعالم والمواقف والشوارع', sound: 'الصوت', soundNote: 'الشارع والمركبات والإعلانات', keys: 'لوحة المفاتيح',
@@ -78,6 +81,6 @@ export const ar: Dict = {
   srcWikidata: 'أسماء المعالم وشهرتها', srcWikipedia: 'الأوصاف، تُحمَّل عند فتح المعلم', srcFonts: 'خطوط الكتابة في هذا التطبيق', srcLib: 'مكتبات مفتوحة المصدر',
   srcWorld: 'مجموعتنا الخاصة من المدن والمعالم وخطوط النقل، أُعدّت من المصادر المذكورة هنا', srcPlaces: 'متاجر ومقاهٍ ومعالم ضمن Overture Maps', srcBase: 'شوارع ويابسة ومياه إضافية ضمن Overture Maps',
 
-  hintDrag: 'اسحب لتنظر حولك', hintFree: 'اسحب للدوران، وإصبعان أو العجلة للتحرك', hintLocation: 'موقعك غير متاح. اختر البداية من الخريطة.', hintFar: 'النقطتان متباعدتان جدًا. اختر بداية في المدينة نفسها.',
-  hintSlow: 'خُفّضت جودة الصورة لتبقى الحركة سلسة.', hintBuilding: 'هذا الشارع ما زال قيد التجهيز…', hintPicked: 'تم اختيار النقطة',
+  hintFree: 'اسحب للدوران، وإصبعان أو العجلة للتحرك', hintLocation: 'موقعك غير متاح. اختر البداية من الخريطة.',
+
 };

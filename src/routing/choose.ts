@@ -69,3 +69,7 @@ export function quickest(list: RouteOption[]): void {
   const least = (l: RouteOption[]) => l.reduce<RouteOption | undefined>((a, b) => (!a || b.duration < a.duration ? b : a), undefined), pubs = list.filter((o) => o.modes.length && !isTaxi(o)), pub = least(pubs), any = least(list)!, win = pub && pub.duration < any.duration + 60 ? pub : any;
   if (win.modes.length) win.tags.unshift('fastest'); else win.tags.push('fastest'); if (pub && pub !== win && pubs.length > 1) pub.tags.unshift('fastestPublic');
 }
+/** A film of `now` runs when the exact times arrive. It goes on, unless the best way of the exact list is clearly the better one: a picture that begins anew by itself is worse than two minutes. */
+export const goesOn = (now: RouteOption, best: RouteOption): boolean => now.duration <= best.duration * 1.2 + 120;
+/** the exact version of an estimated trip that gets off a stop earlier: up to this leg nothing has changed for who is on the way */
+export const akin = (a: RouteOption, b: RouteOption, leg: number) => a.legs.length === b.legs.length && a.legs.every((l, i) => { const q = b.legs[i]; return l.kind === q.kind && l.line === q.line && l.mode === q.mode && (i > leg || l.fromIdx === q.fromIdx); });

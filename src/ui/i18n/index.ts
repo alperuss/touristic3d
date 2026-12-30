@@ -1,4 +1,4 @@
-import { walkToTr } from './suffix';
+import { getOffTr, walkToTr } from './suffix';
 import type { Lang } from '../../contracts';
 import type { Dict, Plural, PluralKey, TextKey } from './types';
 export type { Dict, Plural, PluralKey, TextKey } from './types';
@@ -26,6 +26,9 @@ export function detectLang(): Lang {
 export type Params = Record<string, string | number>;
 const fill = (s: string, p?: Params) => (p ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in p ? String(p[k]) : m)) : s);
 
+/** names that say already what they are */
+const STATION = /(^|[\s-])(station|stop|pier|terminal|gare|bahnhof|hbf|stazione|estaci[oó]n|iskelesi|durağı|istasyonu|вокзал|станция)($|[\s)-])|[駅站]$|^محطة/iu;
+
 /** Text and number formatting of one language. */
 export class I18n {
   readonly locale: string; readonly rtl: boolean;
@@ -36,7 +39,9 @@ export class I18n {
   }
   t = (k: TextKey, p?: Params): string => fill(this.d[k], p);
   /** walk to a stop or a place; `turkish`: the name is spelled the Turkish way, so its case ending is known */
-  walkTo(n: string, stop: boolean, turkish: boolean): string { return !n ? this.t('mWalk') : this.lang === 'tr' ? walkToTr(n, stop, turkish) : this.t('walkTo', { n }); }
+  /** the same with the distance: "Walk 370 m to the Karaköy stop" */
+  walkFor(d: string, n: string, stop: boolean, turkish: boolean): string { return !n ? `${this.t('mWalk')}, ${d}` : this.lang === 'tr' ? walkToTr(n, stop, turkish, d) : this.t(stop && !STATION.test(n) ? 'fWalkStop' : 'fWalk', { d, n }); }
+  getOff(n: string): string { return this.lang === 'tr' ? getOffTr(n) : this.t('getOff', { n }); }
   /** text for a count; {n} is the count */
   n = (k: PluralKey, n: number, p?: Params): string => { const f: Plural = this.d[k]; this.rules ??= new Intl.PluralRules(this.locale); return fill(f[this.rules.select(n)] ?? f.other, { n: this.num(n), ...p }); };
   private fmt(key: string, o: Intl.NumberFormatOptions) { let f = this.nf.get(key); if (!f) this.nf.set(key, f = new Intl.NumberFormat(this.locale, o)); return f; }

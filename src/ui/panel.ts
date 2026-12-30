@@ -13,7 +13,7 @@ export class Panel {
     this.grip = h('button', { class: 'grip', a: 'grip', 'aria-label': c.i.t('panelMore') }, h('i'));
     this.el = h('aside', 'panel', this.grip, this.head, this.body, this.foot);
     c.on.on('grip', () => { if (!this.drag?.moved) this.to(this.snap === 'full' ? 'half' : this.snap === 'half' ? 'full' : 'half'); });
-    const start = (e: PointerEvent) => { if (!isPhone() || (e.target as Element).closest('input,.swap,.chips')) return; this.drag = { y: e.clientY, h: this.el.offsetHeight, id: e.pointerId, moved: false }; };
+    const start = (e: PointerEvent) => { if (!isPhone() || (e.target as Element).closest('input,.swap,.chips,.picks,.reel')) return; this.drag = { y: e.clientY, h: this.el.offsetHeight, id: e.pointerId, moved: false }; };
     for (const x of [this.grip, this.head]) x.addEventListener('pointerdown', start);
     const move = (e: PointerEvent) => { const d = this.drag; if (!d || e.pointerId !== d.id) return; const dy = e.clientY - d.y; if (!d.moved && Math.abs(dy) < 6) return; if (!d.moved) { d.moved = true; this.el.classList.add('dragging'); } e.preventDefault(); this.el.style.height = `${Math.max(90, Math.min(this.max(), d.h - dy))}px`; };
     const end = (e: PointerEvent) => {

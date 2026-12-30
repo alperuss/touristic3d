@@ -5,9 +5,10 @@
  * Life cycle
  *   const ui = createUi({ root, actions, hour, dataDate });       // shows the landing poster
  *   user picks a city     -> actions.goTo(city); the app reports ui.loading(f, stage) and ends with ui.area(info)
- *   user picks two ends   -> actions.search(from, to), the UI lists the options and calls actions.preview(route)
- *   "play the trip"       -> actions.start(route); from then on the app calls ui.playback(p) every frame
- *   the trip is over      -> ui.finished(route)
+ *   user picks two ends   -> actions.search(from, to), the UI lists the options and calls actions.preview(route): the film from above
+ *                            plays at once and the app calls ui.tour(state) every frame
+ *   "look closer"         -> actions.start(route, leg); from then on the app calls ui.playback(p) every frame
+ *   "from above", or over -> actions.exit(): the film goes on at the same part of the way
  * The UI switches its own screens at once when it calls an action. `UiHandle.setMode` is only for changes that start
  * in the app (deep links, demo mode) and does nothing when that screen is already open.
  */
@@ -43,7 +44,7 @@ export interface AppActions {
   /** Cities and towns of the whole planet, best match first. Called with q.trim().length >= 1, debounced; late answers are dropped. */
   searchCities(q: string): Promise<City[]>;
   /** Loads that part of the world. Report progress with UiHandle.loading, then call UiHandle.area, then resolve. */
-  goTo(target: City | LonLat): Promise<void>;
+  goTo(target: City | LonLat, trip?: [string, string] /* ids of two sights: the houses around both come first */): Promise<void>;
   /** The visitor points at this suggestion (pointer over it, arrow keys, first of the list): the app may fetch it ahead. Costs nothing when called often. */
   prime?(target: City): void;
   /**
@@ -75,10 +76,12 @@ export interface AppActions {
    */
   preview(route: RouteOption | null): void;
   tourPlay(on: boolean): void;                         // go on (follows the traveller again) / stand still; from the start when it was over
-  tourTo(f: number): void;                             // film second, e.g. Tour.marks[i].f for a tap on a step
+  tourTo(f: number, held?: boolean): void;             // film second, e.g. Tour.marks[i].f for a tap on a step, and goes on from there. held: a finger drags along the bar, the film stands still under it
   /** "look closer": the same trip on the street in third person, first person ..., in real streets and vehicles */
   start(route: RouteOption, atLeg?: number): void;
-  exit(): void;                                        // leaves the journey, back to the route list
+  /** the visitor points at the button that starts the walk: what it needs is fetched from now on */
+  nearStart?(): void;
+  exit(): void;                                        // leaves the journey: the film from above goes on at the same place
 
   // --- journey
   play(): void; pause(): void; seek(t: number): void;

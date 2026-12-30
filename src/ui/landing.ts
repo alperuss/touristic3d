@@ -34,7 +34,7 @@ export class Landing {
     // a city under the pointer or the focus is fetched ahead: whoever clicks it then sees it twice as soon
     let hover = 0; const point = (e: Event) => { const p = payloadAt<City>(e.target, 'city') ?? payloadAt<Demo>(e.target, 'demo')?.city; if (!p) return; clearTimeout(hover); hover = window.setTimeout(() => { if (this.state === 'search') this.c.act.prime?.(p); }, 120); }; for (const t of ['pointerover', 'pointerdown', 'focusin']) this.el.addEventListener(t, point); this.el.addEventListener('pointerout', () => clearTimeout(hover));
     // phones: see .typing in landing.css. It ends a little later than the focus, or the answers would jump away under the finger
-    let gone = 0; this.el.addEventListener('focusin', (e) => { if ((e.target as Element).id !== 't3-city') return; clearTimeout(gone); this.el.classList.add('typing'); }); this.el.addEventListener('focusout', () => { clearTimeout(gone); gone = window.setTimeout(() => { if (!this.q.trim() && document.activeElement?.id !== 't3-city') this.el.classList.remove('typing'); }, 250); });
+    let gone = 0; this.el.addEventListener('focusin', (e) => { if ((e.target as Element).id !== 't3-city') return; clearTimeout(gone); this.el.classList.add('typing'); if (matchMedia('(pointer: coarse)').matches) void this.c.act.searchCities('').catch(() => {}); /* the list of towns is there before the first letter */ }); this.el.addEventListener('focusout', () => { clearTimeout(gone); gone = window.setTimeout(() => { if (!this.q.trim() && document.activeElement?.id !== 't3-city') this.el.classList.remove('typing'); }, 250); });
   } // drawn by the first relabel()
 
   // --- states ---
@@ -82,9 +82,9 @@ export class Landing {
   }
   private options() {
     const box = this.el.querySelector<HTMLElement>('#t3-cities'), inp = this.el.querySelector<HTMLInputElement>('#t3-city'); if (!box || !inp) return; const { i } = this.c;
-    const none = this.status === 'done' && !this.list.length, open = this.list.length > 0 || none || this.status === 'error';
+    const none = this.status === 'done' && !this.list.length, busy = this.status === 'busy' && !!this.q.trim(), open = this.list.length > 0 || none || busy || this.status === 'error';
     fillEl(box, this.list.map((p, k) => { const n = nameOf(this.c, p), loc = p.name !== n && p.sort !== 'area' /* those have an English name, not a local one */ ? p.name : ''; return h('button', { class: 'opt', role: 'option', id: `t3-c${k}`, tabindex: -1, 'aria-selected': k === this.cursor, a: 'city', p }, icon(p.sort && p.sort !== 'area' ? catIcon(p.sort) : 'suitcase', 22), h('span', 'opt-t', h('b', null, n), h('small', null, [loc, legible(this.c, p.region, p.country), i.country(p.country)].filter(Boolean).join(', ')))); }),
-      none && h('p', 'opt-note', i.t('cityNone', { q: this.q.trim() })), this.status === 'error' && h('p', 'opt-note', i.t('cityErr')));
+      busy && h('div', { class: 'seek', role: 'status' }, h('div', 'runner', h('i')), !this.list.length && h('p', null, i.t('seeking'))), none && h('p', 'opt-note', i.t('cityNone', { q: this.q.trim() })), this.status === 'error' && h('p', 'opt-note', i.t('cityErr')));
     box.hidden = !open; setAttr(inp, 'aria-expanded', String(open)); setAttr(inp, 'aria-activedescendant', this.cursor >= 0 ? `t3-c${this.cursor}` : null);
   }
 

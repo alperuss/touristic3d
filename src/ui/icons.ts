@@ -68,6 +68,7 @@ const I = {
   back: ['sM21 12H9', 'fM2 12l8-6.300v12.600z'],
   chevron: ['sM5.500 9l6.500 6.500L18.500 9'],
   swap: ['sM7.500 21.500V9M16.500 2.500V15', 'fM7.500 1.800l4.700 7H2.800zM16.500 22.200l4.700-7h-9.400z'],
+  print: ['sM7 8.500V3.500h10v5M7 17.500H4.200V8.500h15.600v9H17', 'sM7 14h10v6.500H7z'],
   locate: ['s' + c(12, 12, 6.500), 'f' + c(12, 12, 2.700), 'sM12 1.500v4M12 18.500v4M1.500 12h4M18.500 12h4'],
   map: ['sM2.700 5.700l6.300-2.500 6 2.500 6.300-2.500v15.100L15 20.800l-6-2.500-6.300 2.500zM9 3.500v14.700M15 5.800v14.800'],
   settings: ['sM3 6h7.500M16.500 6H21M3 12h1.500M10.500 12H21M3 18h9.500M18.500 18H21', 'f' + c(13.500, 6, 2.900) + c(7.500, 12, 2.900) + c(15.500, 18, 2.900)],
@@ -125,6 +126,8 @@ export function icon(name: IconName, size = 24, cls = ''): SVGSVGElement {
 }
 export function swapIcon(s: SVGSVGElement, name: IconName) { const u = s.firstElementChild!, v = `#t3i-${name}`; if (u.getAttribute('href') !== v) u.setAttribute('href', v); }
 export const ICONS = Object.keys(I) as IconName[];
+/** path data of a pictogram for a canvas: first letter f = filled (even-odd), s = stroked, 2.4 wide */
+export const pathsOf = (n: IconName): readonly string[] => I[n];
 export const modeIcon = (m: Mode | 'walk'): IconName => m;
 export const catIcon = (k: PlaceCat): IconName => k;
 export const turnIcon = (t: Turn): IconName => t;

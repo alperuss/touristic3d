@@ -6,7 +6,7 @@ export const de: Dict = {
   tagline: 'Den Weg sehen, bevor du losgehst', demoTitle: 'Oder eine Beispielfahrt ansehen',
 
   landTitle: 'Den Weg sehen, bevor du losgehst',
-  landSub: 'Wähle eine Stadt und ein Ziel und spiele den ganzen Weg im 3D-Modell ab: Fußweg, Haltestelle, Fahrt, bis zur letzten Ecke.',
+  landSub: 'Wähle Stadt, Start und Ziel. Der ganze Weg läuft dann in einer halben Minute von oben ab: Straßen, Haltestelle, Fahrt, letzte Ecke.',
   cityLabel: 'Stadt oder Ort', cityPh: 'Stadt oder Ort suchen', cityNone: 'Kein Ort namens „{q}“ gefunden.', cityErr: 'Die Ortssuche ist gerade nicht erreichbar.',
   packNote: 'Diese Vorschau enthält {n} Städte. Die Vollversion funktioniert weltweit.',
   useLocation: 'Meinen Standort verwenden', locating: 'Standort wird bestimmt…', popular: 'Beliebte Städte', backTo: 'Zurück nach {city}',
@@ -24,7 +24,7 @@ export const de: Dict = {
   swap: 'Start und Ziel tauschen', clear: 'Leeren', pickMap: 'Auf der Karte wählen', pickHint: 'Tippe auf einen Ort auf der Karte', myLocation: 'Mein Standort', mapPoint: 'Punkt auf der Karte',
   noMatch: 'In der Nähe heißt nichts „{q}“.', searchErr: 'Die Suche hat nicht geantwortet.', grpSights: 'Sehenswürdigkeiten', grpStops: 'Haltestellen', grpStreets: 'Straßen', suggestions: 'Vorschläge',
   sightsIn: 'Sehenswert in {city}', sightsHere: 'Sehenswert in der Nähe', noSights: 'Hier sind keine bekannten Sehenswürdigkeiten verzeichnet. Du kannst trotzdem eine Straße suchen oder einen Punkt auf der Karte wählen.',
-  noSightsCat: 'Nichts dieser Art hier.', showWays: 'Wege anzeigen', panelMore: 'Bereich vergrößern', panelLess: 'Bereich verkleinern',
+  showWays: 'Wege anzeigen', panelMore: 'Bereich vergrößern',
   takeMe: 'Bring mich hin', startHere: 'Hier starten', lookAt: 'Ansehen', localSigns: 'Auf Schildern vor Ort', rankIn: 'Nr. {n} in {city}', heightM: '{n} hoch', distFrom: '{d} von deinem Start',
   descLoading: 'Beschreibung wird geladen', descNone: 'Im Moment gibt es keine Beschreibung.', source: 'Quelle', linesHere: 'Linien an dieser Haltestelle',
 
@@ -33,22 +33,25 @@ export const de: Dict = {
   bridge: 'Brücke', park: 'Park', viewpoint: 'Aussichtspunkt', beach: 'Strand', street: 'Straße', stadium: 'Stadion', theatre: 'Theater', zoo: 'Zoo', ruins: 'Antike Stätte', station: 'Bahnhof',
   airport: 'Flughafen', pier: 'Anleger', hotel: 'Hotel', building: 'Gebäude', nature: 'Natur', other: 'Sehenswürdigkeit',
 
+  // --- the film from above: one sentence for every step
+  fOpen: '{n}: insgesamt {t}', fWalk: 'Geh {d} bis {n}', fWalkStop: 'Geh {d} zur Haltestelle {n}', fWalkTaxi: 'Geh {d} bis zum Taxi', fTake: 'Nimm die {l} Richtung {h}', fTakeLine: 'Nimm die {l}', fTaxi: 'Nimm ein Taxi', fRide: { one: 'Fahr {n} Station, {t}', other: 'Fahr {n} Stationen, {t}' }, fDrive: 'Fahr {d}, {t}', fEvery: 'alle {t}', fWait: 'etwa {t} warten', fDone: 'Du bist da: insgesamt {t}', stepsTitle: 'Schritt für Schritt', closer: 'Genauer ansehen', backToWay: 'Zurück zum Weg', seeking: 'Suche läuft…', print: 'Schritte drucken',
+
   waysTitle: 'So kommst du hin', searching: 'Die besten Wege werden gesucht…', noRoutes: 'Zwischen diesen Punkten wurde kein Weg gefunden. Wähle einen Start näher an einer Straße.',
   noTransit: 'Für diese Gegend gibt es noch keine offenen Daten zum Nahverkehr. Deshalb siehst du den Fußweg und eine Taxifahrt.',
   fewTransit: 'Die Daten zum Nahverkehr dieser Stadt sind noch unvollständig. Vor Ort gibt es vielleicht mehr Linien als hier.', goneTaxi: 'Das Taxi haben wir aus der Liste genommen: Auf unserer Karte verbindet keine Straße diese beiden Orte. Vielleicht liegt Wasser dazwischen, oder die Daten haben eine Lücke.', goneTrip: 'Diese Fahrt haben wir aus der Liste genommen: Ein Teil des Weges fehlt auf unserer Karte. Versuch eine andere Verbindung oder einen anderen Start.', stopPlain: 'Haltestelle',
-  fastest: 'Am schnellsten', fastestPublic: 'Schnellster Nahverkehr', orderTaxi: 'Bequemster Weg zuerst, Taxi zuletzt', orderEasy: 'Bequemster Weg zuerst', lessWalking: 'Kurze Fußwege', fewestTransfers: 'Wenige Umstiege', scenic: 'Schöne Strecke', walkOnly: 'Zu Fuß', rail: 'Mit der Bahn', busTag: 'Mit dem Bus', ferryTag: 'Mit dem Schiff', taxiTag: 'Taxi', lastByCable: 'zuletzt mit der Seilbahn, {d}',
+  fastest: 'Am schnellsten', fastestPublic: 'Schnellster Nahverkehr', lessWalking: 'Kurze Fußwege', fewestTransfers: 'Wenige Umstiege', scenic: 'Schöne Strecke', walkOnly: 'Zu Fuß', rail: 'Mit der Bahn', busTag: 'Mit dem Bus', ferryTag: 'Mit dem Schiff', taxiTag: 'Taxi', lastByCable: 'zuletzt mit der Seilbahn, {d}',
   onFoot: '{d} zu Fuß', uphill: '{n} bergauf', transfersN: { one: '{n} Umstieg', other: '{n} Umstiege' }, direct: 'Ohne Umstieg',
-  playTrip: 'Reise abspielen', details: 'Details', wait: '{t} warten', approx: 'ungefähr', circa: 'etwa', towards: 'Richtung {h}', walkTo: 'Zu Fuß bis {n}', getOn: 'Einstieg: {n}', getOff: 'Ausstieg: {n}', stopsN: { one: '{n} Halt', other: '{n} Halte' },
+  details: 'Details', wait: '{t} warten', approx: 'ungefähr', towards: 'Richtung {h}', getOff: 'Steig aus: {n}', stopsN: { one: '{n} Station', other: '{n} Stationen' },
   via: 'über {s}', estimate: 'Zeiten und Takte sind Schätzungen, kein Live-Fahrplan.', start: 'Start', destination: 'Ziel',
   mWalk: 'Fußweg', mBus: 'Bus', mTrolleybus: 'Oberleitungsbus', mTram: 'Straßenbahn', mMetro: 'U-Bahn', mRail: 'Zug', mFunicular: 'Standseilbahn', mMonorail: 'Einschienenbahn', mFerry: 'Fähre', mTaxi: 'Taxi',
 
   goStart: 'Los geht’s', goStraight: 'Geradeaus weiter', goLeft: 'Links abbiegen', goRight: 'Rechts abbiegen', goSlightLeft: 'Links halten', goSlightRight: 'Rechts halten', goCross: 'Straße überqueren',
   goStairsUp: 'Treppe hinauf', goStairsDown: 'Treppe hinunter', goBridge: 'Über die Brücke', goUnderpass: 'Durch die Unterführung', goArrive: 'Du bist da', goStop: 'Zur Haltestelle',
-  inD: 'in {d}', onStreet: 'auf {s}', waitFor: 'Hier warten', arrivesIn: 'kommt in {t}', arrivesAbout: 'kommt in etwa {t}', boardNow: 'Einsteigen', alightNow: 'Hier aussteigen', rideUntil: 'Aussteigen: {n}', nextIsYours: 'Am nächsten Halt aussteigen',
+  waitFor: 'Hier warten', boardNow: 'Einsteigen', alightNow: 'Hier aussteigen', rideUntil: 'Aussteigen: {n}', nextIsYours: 'Am nächsten Halt aussteigen',
   gate: 'Karte an die Sperre halten', descend: 'Hinunter zum Bahnsteig', ascend: 'Hinauf zur Straße', taxiWait: 'Dein Taxi kommt', nextStop: 'Nächster Halt', yourStop: 'Dein Halt', stopsLeft: { one: 'Halt noch', other: 'Halte noch' },
 
   play: 'Abspielen', pause: 'Pause', prevLeg: 'Voriger Abschnitt', nextLeg: 'Nächster Abschnitt', speed: 'Tempo', timeline: 'Zeitleiste der Reise', camera: 'Kamera', camTps: 'Von hinten', camFps: 'Ich-Sicht', camBird: 'Von oben', camCinema: 'Film', camFree: 'Frei',
-  dayTime: 'Tageszeit', soundOn: 'Ton an', soundOff: 'Ton aus', exit: 'Reise beenden', recenter: 'Zurück zur Figur', ofTotal: '{a} von {b}', legN: 'Abschnitt {n} von {m}', tip: 'Gut zu wissen',
+  dayTime: 'Tageszeit', soundOn: 'Ton an', soundOff: 'Ton aus', exit: 'Reise beenden', recenter: 'Zurück zur Figur', ofTotal: '{a} von {b}', tip: 'Gut zu wissen',
 
   tipPayRide: 'Halte Karte oder Kleingeld bereit, die Haltestelle ist gleich da.', tipPayRail: 'Kaufe oder lade dein Ticket vor der Sperre. Die Automaten haben meist auch ein englisches Menü.',
   tipSideRight: 'Hier herrscht Rechtsverkehr. {m} kommt von links.', tipSideLeft: 'Hier herrscht Linksverkehr. {m} kommt von rechts.', tipWave: 'Heb die Hand, wenn der Bus kommt, damit er hält.',
@@ -59,7 +62,7 @@ export const de: Dict = {
   tipFerry: 'Draußen auf dem Deck ist die Aussicht am besten. Nimm eine Jacke mit, es ist windig.', tipFunicular: 'Ganz vorn im Wagen ist die Aussicht am weitesten.', tipWindow: 'Schau aus dem Fenster, jetzt kommt der schöne Teil.', tipExitSigns: 'Folge den Ausgangsschildern mit dem Namen deiner Straße.',
   tipTaxiMeter: 'Achte beim Losfahren darauf, dass das Taxameter läuft.', tipTaxiShow: 'Zeig das dem Fahrer: {n}', tipWorship: 'Ein Gotteshaus: Schultern und Knie bedecken, leise sprechen.', tipMosque: 'In der Moschee: Schuhe aus, Schultern und Knie bedeckt, für Frauen ein Kopftuch.',
 
-  arrived: 'Du bist angekommen', recapTime: 'Reisezeit', recapWalk: 'Zu Fuß', recapClimb: 'Bergauf', recapStops: 'Halte', wayBack: 'Rückweg', anotherPlace: 'Anderes Ziel', playAgain: 'Noch einmal',
+  wayBack: 'Rückweg', anotherPlace: 'Anderes Ziel', playAgain: 'Noch einmal',
 
   language: 'Sprache', quality: 'Bildqualität', qAuto: 'Automatisch', qLow: 'Leicht', qMedium: 'Mittel', qHigh: 'Hoch', qUltra: 'Sehr hoch', qNote: 'Automatisch passt sich der Geschwindigkeit deines Geräts an.',
   labels: 'Namen in der 3D-Ansicht', labelsNote: 'Sehenswürdigkeiten, Haltestellen und Straßen', sound: 'Ton', soundNote: 'Straße, Fahrzeuge, Durchsagen', keys: 'Tastatur',
@@ -78,6 +81,6 @@ export const de: Dict = {
   srcWikidata: 'Namen und Bekanntheit der Sehenswürdigkeiten', srcWikipedia: 'Beschreibungen, geladen beim Öffnen eines Ortes', srcFonts: 'Die Schrift dieser App', srcLib: 'Quelloffene Bibliotheken',
   srcWorld: 'Unsere eigene Sammlung von Städten, Sehenswürdigkeiten und Linien, erstellt aus den hier genannten Quellen', srcPlaces: 'Läden, Cafés und Sehenswürdigkeiten, Teil von Overture Maps', srcBase: 'Weitere Straßen, Land- und Wasserflächen, Teil von Overture Maps',
 
-  hintDrag: 'Ziehen, um dich umzusehen', hintFree: 'Ziehen zum Drehen, zwei Finger oder Mausrad zum Bewegen', hintLocation: 'Dein Standort ist nicht verfügbar. Wähle den Start auf der Karte.', hintFar: 'Diese beiden Punkte liegen weit auseinander. Wähle einen Start in derselben Stadt.',
-  hintSlow: 'Die Bildqualität wurde gesenkt, damit alles flüssig läuft.', hintBuilding: 'Diese Straße wird noch aufgebaut…', hintPicked: 'Punkt gewählt',
+  hintFree: 'Ziehen zum Drehen, zwei Finger oder Mausrad zum Bewegen', hintLocation: 'Dein Standort ist nicht verfügbar. Wähle den Start auf der Karte.',
+
 };

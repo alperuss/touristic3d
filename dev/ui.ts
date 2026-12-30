@@ -1,7 +1,8 @@
 /**
  * Interface test page: the real UI on a mock app, with a still city block behind it.
- *   ?state=landing|search|loading|problem|explore|field|suggest|place|stop|pick|routes|details|notransit|walk|turn|cross|gate|wait|ride|last|taxi|arrive|arrived|settings|about|live
- *   &lang=tr|en|de|...  &city=istanbul|paris|tokyo|newyork  &trip=0..3  &cam=tps|bird..  &hour=10  &pop=cam|speed|more  &scene=0  &at=SEC (landing: the little scene stands still at that second)
+ *   ?state=landing|search|loading|problem|explore|field|suggest|place|stop|pick|seek|routes|steps|notransit|walk|turn|cross|gate|wait|ride|last|taxi|arrive|settings|about|live
+ *   routes = the film from above (without a picture of its own): &f=SECONDS stands still there, &step=N (0 ..) in the middle of that step, &over, &astray, &rough
+ *   &lang=tr|en|de|...  &city=istanbul|paris|tokyo|newyork  &trip=0..3  &cam=tps|fps..  &hour=10  &pop=cam|speed|more  &scene=0  &at=SEC (landing: the little scene stands still at that second)
  * "live" (default without a state) is fully interactive.
  */
 import * as THREE from 'three';
@@ -12,6 +13,9 @@ import { POPULAR } from '../src/ui/cities';
 import { createStage } from './stage';
 import { CITIES, MockWorld } from './ui-mock';
 import { Diorama } from '../src/model/diorama';
+import { Tour, type TourLine } from '../src/tour/tour';
+import type { TourState } from '../src/ui/api';
+import { filmSteps } from '../src/ui/steps';
 
 const q = new URLSearchParams(location.search), state = q.get('state') ?? 'live', lang = (q.get('lang') ?? undefined) as Lang | undefined, hour = Number(q.get('hour') ?? 10);
 const journeyState = /^(walk|turn|cross|gate|wait|ride|last|taxi|arrive)$/.test(state), wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -39,23 +43,26 @@ let T = 0, playing = false, speed = 1, camera = (q.get('cam') ?? 'tps') as Camer
 const log = (...a: unknown[]) => { if (state === 'live') console.info('app', ...a); };
 const info = () => ({ city: world.m.city, country: world.m.city.country, lon: world.m.city.lon, lat: world.m.city.lat, sights: world.sights, hasTransit: world.transit.lines.length > 0 });
 const actions: AppActions = {
-  latin: () => undefined, tourPlay: () => {}, tourTo: () => {}, async searchCities(s) { await wait(state === 'live' ? 220 : 0); const f = fold(s); return ALL.map((c) => [c, matchName(f, c.name, ...Object.values(c.names ?? {}))] as const).filter((x) => x[1]).sort((a, b) => b[1] - a[1] || b[0].pop - a[0].pop).map((x) => x[0]); },
+  latin: () => undefined, tourPlay(on) { if (!film) return; if (on && film.f >= film.tour.length) film.f = 0; film.playing = on; if (on) film.astray = false; }, tourTo(f, held) { if (film) { film.f = f; film.playing = !held; film.astray = false; } }, async searchCities(s) { await wait(state === 'live' ? 220 : 0); const f = fold(s); return ALL.map((c) => [c, matchName(f, c.name, ...Object.values(c.names ?? {}))] as const).filter((x) => x[1]).sort((a, b) => b[1] - a[1] || b[0].pop - a[0].pop).map((x) => x[0]); },
   async goTo(t) { const m = Object.values(CITIES).find((c) => 'country' in t && c.city.country === t.country) ?? CITIES.istanbul; world = new MockWorld(m); const st: [LoadStage, number][] = [['data', 0.35], ['world', 0.75], ['transit', 0.88], ['finish', 1]]; let f = 0; for (const [g, to] of st) while (f < to) { f = Math.min(to, f + 0.02); ui.loading(f, g); await wait(60); } ui.loading(1, 'ready'); await wait(250); ui.area(info()); },
   async locate() { await wait(500); if (!document.querySelector('.t3[data-screen="explore"]')) await actions.goTo({ lon: 0, lat: 0 }); return { kind: 'point', x: 120, z: -60, from: 'gps' }; },
   sights: () => world.sights, transit: () => world.transit,
   async searchPlaces(s) { await wait(state === 'live' ? 150 : 0); const f = fold(s), seen = new Set<string>(); return [...world.transit.stops.map((x, k) => ({ kind: 'stop' as const, stop: k, name: x.name, mode: x.mode, lines: world.transit.lines.filter((l) => l.patterns[0].stops.some((j) => world.transit.stops[j].name === x.name)).map((l) => l.id) })).filter((x) => matchName(f, x.name) && !seen.has(x.name) && seen.add(x.name)), ...world.m.streets.filter((x) => matchName(f, x)).map((x, k) => ({ kind: 'point' as const, x: k * 300, z: 200, label: x, from: 'street' as const }))]; },
   async describe() { await wait(state === 'live' ? 700 : 0); return { text: world.m.text, source: 'Wikipedia', url: 'https://www.wikipedia.org/', licence: 'CC BY-SA 4.0', licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' }; },
   flyTo: (p) => log('fly', p.name), pickOnMap: () => new Promise((r) => { picked = r; }), cancelPick() { picked?.(null); picked = null; },
-  async search() { await wait(state === 'live' ? 900 : 0); return world.routes; }, preview: (r) => log('preview', r?.id), start(r) { route = r; T = 0; playing = true; }, exit() { playing = false; route = null; },
+  async search() { await wait(state === 'live' ? 900 : state === 'seek' ? 1e8 : 0); return world.routes; }, preview(r) { log('preview', r?.id); film = r ? filmOf(r) : null; }, start(r, leg = 0) { route = r; T = r.legs[leg]?.t0 ?? 0; playing = true; }, exit() { playing = false; route = null; },
   play() { playing = true; }, pause() { playing = false; }, seek(t) { T = t; }, setSpeed(v) { speed = v; }, setCamera(m) { camera = m; }, recenter() {},
   setHour: (h) => log('hour', h), setQuality: (v) => log('quality', v), setMuted: (m) => log('muted', m), setLang: (l) => { log('lang', l); document.documentElement.lang = l; }, setLabels: (v) => log('labels', v), setInsets: (i) => { (window as never as { insets: unknown }).insets = i; log('insets', JSON.stringify(i)); },
 };
+/** a film without a picture: straight lines as long as the legs */
+let film: (TourState & { f: number }) | null = null;
+function filmOf(r: RouteOption): TourState & { f: number } { let z = 0; const lines = r.legs.map((l): TourLine => { const z0 = z, n = l.kind === 'ride' && l.toIdx !== undefined ? l.toIdx - l.fromIdx! : 0; z -= l.distance; return { kind: l.kind, mode: l.mode, pts: [0, 0, z0, 0, 0, z], stops: n ? Array.from({ length: n + 1 }, (_, k) => (k * l.distance) / n) : undefined }; }), tour = new Tour(r, lines), same = film?.route === r ? film.f : 0; return { route: r, tour, frame: tour.frame(same), playing: true, astray: false, exact: !q.has('rough'), f: same }; }
 await loadLang(lang ?? startLang());
 const root = document.getElementById('app')!, ui = createUi({ root, actions, lang, hour, dataDate: { overture: '2026-12-16.0', osm: '2026-12-21' }, attribution: state === 'about' ? ['Building outlines: İstanbul Büyükşehir Belediyesi open data'] : [] });
 root.addEventListener('pointerdown', (e) => { if (picked && e.target === root) { const r = picked; picked = null; r({ kind: 'point', x: 40, z: 80, from: 'map' }); } });
 const total = (r: RouteOption) => { const l = r.legs[r.legs.length - 1]; return l.t0 + l.duration + 9; };
 const push = () => { if (!route) return; const f = world.frame(route, T); ui.playback({ playing, speed, t: T, duration: total(route), route, camera, ...f }); };
-let last = performance.now(); const loop = () => { const n = performance.now(), dt = Math.min(0.1, (n - last) / 1000); last = n; if (route && playing && !frozen) { T += dt * speed * 6; if (T >= total(route)) { playing = false; T = total(route) - 0.01; push(); ui.finished(route); route = null; } } push(); requestAnimationFrame(loop); }; loop();
+let still = false, last = performance.now(); const loop = () => { const n = performance.now(), dt = Math.min(0.1, (n - last) / 1000); last = n; if (route && playing && !frozen) { T += dt * speed * 6; if (T >= total(route)) { playing = false; T = total(route) - 0.01; push(); ui.finished(route); route = null; } } push(); if (film && !route) { if (film.playing && !still) { film.f = Math.min(film.tour.length, film.f + dt); if (film.f >= film.tour.length) film.playing = false; } film.frame = film.tour.frame(film.f); ui.tour?.(film); } requestAnimationFrame(loop); }; loop();
 
 /** the start page with its little scene, as the app shows it */
 async function table() {
@@ -79,12 +86,14 @@ async function drive() {
   if (state === 'settings' || state === 'about') { await click(`[data-a="${state}"]`); if (q.has('scroll')) $('.dlg-b').scrollTop = Number(q.get('scroll')); return; }
   if (state === 'field') return void $('[data-field="from"]').focus(); if (state === 'suggest') return void await type('[data-field="to"]', q.get('q') ?? world.m.to.slice(0, 2)); if (state === 'place') { ui.placeTapped(world.sights.find((p) => p.name === world.m.to)!); return; } if (state === 'stop') return ui.stopTapped({ kind: 'stop', stop: 4, name: world.transit.stops[4].name, mode: world.transit.stops[4].mode, lines: world.transit.lines.map((l) => l.id) });
   if (state === 'pick') { $('[data-field="from"]').focus(); await wait(30); return void await click('[data-a="pick"]'); }
-  await ends(); const trip = Number(q.get('trip') ?? (state === 'taxi' ? world.routes.length - 1 : 0)); if (trip) await click(`.options > li:nth-child(${trip + 1}) .route`); if (state === 'details') { await click('.on .route'); if (q.has('scroll')) $('.p-body').scrollTop = Number(q.get('scroll')); return; } if (state === 'routes' || state === 'notransit') return;
-  await click('[data-a="playTrip"]'); frozen = true; const r = route!; const leg = q.has('leg') ? Number(q.get('leg')) : -1;
+  await ends(); const trip = Number(q.get('trip') ?? (state === 'taxi' ? world.routes.length - 1 : 0)); if (trip) await click(`.picks > :nth-child(${trip + 1})`); if (/^(routes|steps|notransit|seek)$/.test(state)) {
+    if (!film) return; still = true; if (q.has('step')) { const s = filmSteps(film.tour)[Number(q.get('step'))]; film.f = s.t0 + (s.t1 - s.t0) * 0.5; } if (q.has('f')) film.f = Number(q.get('f')); if (q.has('over')) { film.f = film.tour.length; film.playing = false; } film.astray = q.has('astray'); if (state === 'steps' && innerWidth < 720) await click('[data-a="grip"]'); if (q.has('scroll')) $('.p-body').scrollTop = Number(q.get('scroll')); return;
+  }
+  await click('.fabs [data-a="closer"]'); frozen = true; const r = route!; const leg = q.has('leg') ? Number(q.get('leg')) : -1;
   const is: Record<string, (f: JourneyFrame, t: number) => boolean> = { walk: (f) => f.phase === 'walk' && f.legS! > 12, turn: (f) => f.phase === 'walk' && f.legS! > 50, cross: (f) => f.phase === 'crossing', gate: (f) => f.phase === 'gate', wait: (f, t) => f.phase === 'wait' && t - r.legs[f.leg].t0 > 60, ride: (f) => f.phase === 'ride' && f.remain > 1 && r.legs[f.leg].mode !== 'funicular', last: (f) => f.phase === 'ride' && f.remain === 1 && r.legs[f.leg].mode !== 'funicular', taxi: (f) => f.phase === 'ride' || f.phase === 'wait', arrive: (f) => f.phase === 'arrive' };
   const want = is[state] ?? is.arrive; for (let t = 0; t < total(r); t += 1) { const f = world.frame(r, t).frame; if (want(f, t) && (leg < 0 || f.leg === leg)) { T = t + Number(q.get('dt') ?? 0); break; } }
   playing = !q.has('paused'); speed = 2; ui.setHour(hour); await wait(160); if (q.has('pop')) { document.querySelectorAll<HTMLElement>('.row-ctl > [data-a="pop"]')[['speed', 'cam', 'more'].indexOf(q.get('pop')!)].click(); await wait(30); }
-  if (state === 'arrived') { ui.finished(r); route = null; } if (state === 'free') ui.hint('hintFree');
+  if (state === 'free') ui.hint('hintFree');
 }
 void drive().catch((e) => console.error(e)).finally(async () => { await document.fonts.ready; await wait(260); (window as never as { __ready: boolean }).__ready = true; });
 Object.assign(window, { ui, actions });

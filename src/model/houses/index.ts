@@ -31,7 +31,7 @@ let shared: THREE.Material | null = null; // the same shader in every city: it s
 
 export class HousesLayer implements TileLayer {
   readonly name = 'buildings'; readonly lods = [{ radius: 260 }, { radius: Infinity }]; readonly stays = 1;
-  readonly style: StyleProfile; private crew: Crew; readonly material: THREE.Material; private herd = new Herd('houses', () => true /* see `stays` */);
+  readonly style: StyleProfile; private crew: Crew; readonly material: THREE.Material; private herd = new Herd('houses', () => true /* see `stays` */, { sinks: true });
   constructor(private o: HousesOptions) { this.style = o.style ?? styleFor(o.country, o.lat, o.lon); this.crew = new Crew(o.workers ?? 1); this.material = shared ??= houseMaterial(); }
   options(lod: number): BuildOpts { return { near: lod === 0, style: this.style, country: this.o.country }; }
   async build(cell: CellData, lod: number): Promise<THREE.Object3D | null> {

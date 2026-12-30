@@ -19,7 +19,7 @@ const LIKE: Record<number, number>[] = [{}, { [Mat.Sidewalk]: Mat.Base, [Mat.Qua
 export function buildCell(c: CellInput, look: LandLook, level: number): CellGround {
   if (!c.ground.index.length) return { ground: new Pen().done(), marks: null }; if (level) return { ground: buildPaper(c, look, level), marks: null };
   const S = new Surface(c, 512), G = new Pen(), P = partition(c, 0.1, 0.5, 0.4), put = pin(G, S, 0); let mat = -1;
-  const cut = rugged(c) ? facets(G, S, 0) : put; for (const r of P.list) { if (r.mat !== mat) { mat = r.mat; put.fresh(); G.ink(look.col[mat]); } const f = OPEN.has(mat) ? cut : put; drape(r.rings, S.lat, f.at, f.tri, 0.02); }
+  const cut = rugged(c) ? facets(G, S, 0) : put; for (const r of P.list) { if (r.mat !== mat) { mat = r.mat; put.fresh(); G.ink(look.col[mat], look.print[mat]); } const f = OPEN.has(mat) ? cut : put; drape(r.rings, S.lat, f.at, f.tri, 0.02); }
   hem(G, S, P, look); steps(G, S, P, look); shores(G, S, look, 0); under(G, S, look, 0.1); const M = new Pen(); marks(M, S, look); for (const r of P.list) if (r.mat === Mat.Pitch) pitch(M, S, r, look); return { ground: G.done(), marks: M.nx ? M.done() : null };
 }
 /** corners on the land, each one once; `up` = metres over the ground instead of the step of the material */
@@ -40,24 +40,24 @@ function buildPaper(c: CellInput, look: LandLook, level: number): LandMesh {
   const o = PAPER[level], { v, index, range } = c.ground, size = new Float64Array(Mat.Count), to = (m: number) => LIKE[level][m] ?? m; for (let m = 0; m < Mat.Count; m++) for (let i = range[m]; i < range[m + 1]; i += 3) { const a = index[i] * 2, b = index[i + 1] * 2, e = index[i + 2] * 2; size[to(m)] += Math.abs((v[b] - v[a]) * (v[e + 1] - v[a + 1]) - (v[b + 1] - v[a + 1]) * (v[e] - v[a])); }
   let main = Mat.Base as number; for (let m = 0; m < Mat.Count; m++) if (!isLow(m) && size[m] > size[main] * (main === Mat.Base ? 1.5 : 1)) main = m;
   const I: number[] = [], R = [0]; for (let k = 0; k < Mat.Count; k++) { for (let m = 0; m < Mat.Count; m++) if (to(m) === k) for (let i = range[m]; i < range[m + 1]; i++) I.push(index[i]); R.push(I.length); }
-  const S = new Surface(c, 256), G = new Pen(), P = partition({ ...c, ground: { v, index: Uint32Array.from(I), range: Uint32Array.from(R) } }, o.line, o.least), rough = rugged(c), flat = (rough && OPEN.has(main) ? facets : pin)(G, S, LIFT), smooth = pin(G, S, o.lift), cut = rough ? facets(G, S, o.lift) : smooth, wet = sheet(G, S, look.col[main], rough && OPEN.has(main) ? o.land * 2.5 : o.land, true, LIFT, rough && OPEN.has(main));
-  let mat = -1; for (const r of P.list) { if (r.mat !== mat) { mat = r.mat; flat.fresh(); smooth.fresh(); cut.fresh(); G.ink(look.col[mat]); } const f = OPEN.has(mat) ? cut : smooth; if (r.mat !== main) drape(r.rings, S.lat, f.at, f.tri, o.land); else if (wet.any) drape(r.rings, S.lat, flat.at, flat.tri, o.land, wet.skip); }
+  const S = new Surface(c, 256), G = new Pen(), P = partition({ ...c, ground: { v, index: Uint32Array.from(I), range: Uint32Array.from(R) } }, o.line, o.least), rough = rugged(c), flat = (rough && OPEN.has(main) ? facets : pin)(G, S, LIFT), smooth = pin(G, S, o.lift), cut = rough ? facets(G, S, o.lift) : smooth, wet = sheet(G, S, look.col[main], rough && OPEN.has(main) ? o.land * 2.5 : o.land, true, LIFT, rough && OPEN.has(main), look.print[main]);
+  let mat = -1; for (const r of P.list) { if (r.mat !== mat) { mat = r.mat; flat.fresh(); smooth.fresh(); cut.fresh(); G.ink(look.col[mat], look.print[mat]); } const f = OPEN.has(mat) ? cut : smooth; if (r.mat !== main) drape(r.rings, S.lat, f.at, f.tri, o.land); else if (wet.any) drape(r.rings, S.lat, flat.at, flat.tri, o.land, wet.skip); }
   if (wet.any) hem(G, S, P, look, main); shores(G, S, look, level * 0.5); return G.done();
 }
 /** The border of the cell hangs down a little: nothing opens to a neighbour that is cut differently, or to the sea in front of a quay. */
 function hem(G: Pen, S: Surface, P: Partition, look: LandLook, only = -1) {
-  const hx = S.c.w / 2 - 0.03, hz = S.c.d / 2 - 0.03; for (const r of P.list) if (only < 0 || r.mat === only) { G.ink(look.col[r.mat]); for (const q of r.rings) for (let i = 0, j = q.length - 3; i < q.length; j = i, i += 3) {
+  const hx = S.c.w / 2 - 0.03, hz = S.c.d / 2 - 0.03; for (const r of P.list) if (only < 0 || r.mat === only) { G.ink(look.col[r.mat], look.print[r.mat]); for (const q of r.rings) for (let i = 0, j = q.length - 3; i < q.length; j = i, i += 3) {
     const x0 = q[j], z0 = q[j + 1], x1 = q[i], z1 = q[i + 1]; if (!((Math.abs(x0) > hx && Math.abs(x1) > hx && x0 * x1 > 0) || (Math.abs(z0) > hz && Math.abs(z1) > hz && z0 * z1 > 0)) || Math.hypot(x1 - x0, z1 - z0) < 0.1) continue;
     let p = -1; for (const f of S.lat.crossings(x0, z0, x1, z1, 0.05)) { const x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f, y = S.lat.y(x, z) + (only < 0 ? q[j + 2] + (q[i + 2] - q[j + 2]) * f : LIFT), v = G.vert(x, y - 3, z, 0, 1, 0); G.vert(x, y, z, 0, 1, 0); if (p >= 0) G.quad(p, p + 1, v + 1, v); p = v; }
   } }
 }
 /** nothing but heights yet: one plain sheet */
 export function buildSheet(height: Float32Array, w: number, d: number, look: LandLook): CellGround {
-  const S = new Surface({ w, d, height, ground: { v: new Float32Array(), index: new Uint32Array(), range: new Uint32Array(Mat.Count + 1) } } as unknown as CellInput, 1), G = new Pen(); S.ras.fill(0); sheet(G, S, look.col[Mat.Base], 0.12, true); return { ground: G.done(), marks: null };
+  const S = new Surface({ w, d, height, ground: { v: new Float32Array(), index: new Uint32Array(), range: new Uint32Array(Mat.Count + 1) } } as unknown as CellInput, 1), G = new Pen(); S.ras.fill(0); sheet(G, S, look.col[Mat.Base], 0.12, true, LIFT, false, look.print[Mat.Base]); return { ground: G.done(), marks: null };
 }
 /** One colour over all squares of the terrain without water, as few triangles as the land allows, with a hem along the border of the cell. */
-function sheet(G: Pen, S: Surface, color: number, tol: number, hem: boolean, up = LIFT, facet = false) {
-  const n = GRID + 1, { w, d, height: h } = S.c, sx = S.lat.sx, sz = S.lat.sz, dry = new Uint8Array(GRID * GRID), ids = new Int32Array(n * n).fill(-1), nn = [0, 1, 0]; G.ink(color); let any = false;
+function sheet(G: Pen, S: Surface, color: number, tol: number, hem: boolean, up = LIFT, facet = false, print = 0) {
+  const n = GRID + 1, { w, d, height: h } = S.c, sx = S.lat.sx, sz = S.lat.sz, dry = new Uint8Array(GRID * GRID), ids = new Int32Array(n * n).fill(-1), nn = [0, 1, 0]; G.ink(color, print); let any = false;
   for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) { let ok = true; for (let b = 0; b <= 4 && ok; b++) for (let a = 0; a <= 4; a++) if (S.mat(-w / 2 + (i + a / 4) * sx * 0.9999 + 0.01, -d / 2 + (j + b / 4) * sz * 0.9999 + 0.01) === NONE) { ok = false; break; } dry[j * GRID + i] = ok ? 1 : 0; if (!ok) any = true; }
   const at = (i: number, j: number) => { const k = j * n + i; if (ids[k] < 0) { const x = -w / 2 + i * sx, z = -d / 2 + j * sz; if (hem) S.lat.normal(x, z, nn); ids[k] = G.vert(x, h[k] + up, z, nn[0], nn[1], nn[2]); } return ids[k]; }, low = (i: number, j: number) => G.vert(-w / 2 + i * sx, h[j * n + i] - 1.5, -d / 2 + j * sz, 0, 1, 0);
   const share = (i: number, j: number, s: number) => { let k = 0; for (let b = j; b < j + s; b++) for (let a = i; a < i + s; a++) k += dry[b * GRID + a]; return k / (s * s); };
@@ -81,7 +81,7 @@ function steps(G: Pen, S: Surface, P: Partition, look: LandLook) {
     }); if (!low.some((v) => v)) continue;
     const nx = q.map((a, i) => { const b = q[(i + 1) % m]; return (Z[b] - Z[a]) / (Math.hypot(X[b] - X[a], Z[b] - Z[a]) || 1); }), nz = q.map((a, i) => { const b = q[(i + 1) % m]; return -(X[b] - X[a]) / (Math.hypot(X[b] - X[a], Z[b] - Z[a]) || 1); });
     const side = (i: number): [number, number] => { const h = (i + m - 1) % m; if (!low[h] || !low[i]) { const k = low[i] ? i : h; return [nx[k], nz[k]]; } const x = nx[h] + nx[i], z = nz[h] + nz[i], l = Math.hypot(x, z); if (l < 0.2) return [nx[i], nz[i]]; const k = Math.min(1.5, 1 / Math.max(0.1, (x * nx[i] + z * nz[i]) / l)) / l; return [x * k, z * k]; };
-    G.ink(paved ? look.kerb : look.col[r.mat]);
+    G.ink(paved ? look.kerb : look.col[r.mat], paved ? 0 : look.print[r.mat]);
     for (let i = 0; i < m; i++) {
       if (!low[i]) continue; const a = q[i], b = q[(i + 1) % m], x0 = X[a], z0 = Z[a], x1 = X[b], z1 = Z[b]; if (Math.hypot(x1 - x0, z1 - z0) < 0.04) continue; const A = side(i), B = side((i + 1) % m); let p = -1;
       for (const f of lat.crossings(x0, z0, x1, z1, 0.025)) {

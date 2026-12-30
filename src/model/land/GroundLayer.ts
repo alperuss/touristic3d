@@ -14,7 +14,7 @@ const FINE: Record<Quality, number> = { low: 210, medium: 240, high: 270, ultra:
 export class GroundLayer implements TileLayer {
   readonly name = 'ground';
   readonly lods = [{ radius: FINE.high }, { radius: 900 }, { radius: Infinity }];
-  readonly look: LandLook; readonly material = solid(); readonly decals = solid(); private herd = new Herd('ground');
+  readonly look: LandLook; readonly material = solid(); readonly decals = solid(); private herd = new Herd('ground', undefined, { rest: 0.6 });
   /** @param country ISO code of the area, @param lat latitude (some countries span climates) */
   constructor(country: string, lat = 45, private scale = 1, lon = NaN) {
     this.look = lookOf(country, lat, lon); this.decals.polygonOffset = true; this.decals.polygonOffsetFactor = -1; this.decals.polygonOffsetUnits = -4; if (scale !== 1) this.lods = this.lods.map((l) => ({ radius: l.radius * scale }));
@@ -25,7 +25,7 @@ export class GroundLayer implements TileLayer {
     const own = lod ? this.herd.take(cell, lod) : null, o = own ?? new THREE.Group(); o.position.set(cell.cx, 0, cell.cz);
     if (!own && cell.ground.index.length) { // open water: nothing to draw, but the far land must know that the cell is here
       const d = await run('cell', cellInput(cell), this.look, cell.early ? Math.max(1, lod) /* no streets yet, so nothing to step up to */ : lod), put = (m: typeof d.marks, mat: THREE.Material, name: string) => { if (!m) return; const q = new THREE.Mesh(geometryOf(m, lod > 0), mat); q.receiveShadow = true; q.name = name; q.updateMatrix(); q.matrixAutoUpdate = false; o.add(q); return q; };
-      const g = put(d.ground, this.material, lod ? 'ground-far' : 'ground'); if (g && lod && !cell.early) this.herd.put(cell, lod, o, g); const p = put(d.marks, this.decals, 'ground-decals'); if (p) p.renderOrder = 1;
+      const g = put(d.ground, this.material, lod ? 'ground-far' : 'ground'); if (g && lod) this.herd.put(cell, lod, o, g); const p = put(d.marks, this.decals, 'ground-decals'); if (p) p.renderOrder = 1;
     }
     o.userData.cell = cell.key; coverage.add(cell.key, o, cell.height); return o;
   }

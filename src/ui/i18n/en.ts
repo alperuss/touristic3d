@@ -7,7 +7,7 @@ export const en = {
   // --- landing
   tagline: 'See the way before you go', demoTitle: 'Or watch a trip',
   landTitle: 'See the way before you go',
-  landSub: 'Pick a city and a sight, then play the whole trip in a 3D model: the walk, the stop, the ride, the last corner.',
+  landSub: 'Choose a city, your start and a sight. The whole way then plays from above in half a minute: the streets, the stop, the ride, the last corner.',
   cityLabel: 'City or town', cityPh: 'Search any city or town', cityNone: 'No town called “{q}” was found.', cityErr: 'City search is not reachable right now.',
   packNote: 'This preview holds {n} cities. The full version works all over the world.',
   useLocation: 'Use my location', locating: 'Finding you…', popular: 'Popular cities', backTo: 'Back to {city}',
@@ -26,7 +26,7 @@ export const en = {
   swap: 'Swap start and destination', clear: 'Clear', pickMap: 'Choose on the map', pickHint: 'Tap a place on the map', myLocation: 'My location', mapPoint: 'Point on the map',
   noMatch: 'Nothing nearby is called “{q}”.', searchErr: 'The search did not answer.', grpSights: 'Sights', grpStops: 'Stops', grpStreets: 'Streets', suggestions: 'Suggestions',
   sightsIn: 'Must-see in {city}', sightsHere: 'Must-see around here', noSights: 'No well-known sights are recorded here. You can still search a street or choose a point on the map.',
-  noSightsCat: 'Nothing of this kind here.', showWays: 'Show the ways', panelMore: 'Expand panel', panelLess: 'Collapse panel',
+  showWays: 'Show the ways', panelMore: 'Expand panel',
   takeMe: 'Take me there', startHere: 'Start here', lookAt: 'Look at it', localSigns: 'On local signs', rankIn: 'No. {n} in {city}', heightM: '{n} high', distFrom: '{d} from your start',
   descLoading: 'Loading the description', descNone: 'There is no description to show right now.', source: 'Source', linesHere: 'Lines at this stop',
 
@@ -36,25 +36,28 @@ export const en = {
   bridge: 'Bridge', park: 'Park', viewpoint: 'Viewpoint', beach: 'Beach', street: 'Street', stadium: 'Stadium', theatre: 'Theatre', zoo: 'Zoo', ruins: 'Ancient site', station: 'Station',
   airport: 'Airport', pier: 'Pier', hotel: 'Hotel', building: 'Building', nature: 'Nature', other: 'Sight',
 
+  // --- the film from above: one sentence for every step
+  fOpen: '{n}: {t} in all', fWalk: 'Walk {d} to {n}', fWalkStop: 'Walk {d} to the {n} stop', fWalkTaxi: 'Walk {d} to the taxi', fTake: 'Take the {l} towards {h}', fTakeLine: 'Take the {l}', fTaxi: 'Take a taxi', fRide: { one: 'Ride {n} stop, {t}', other: 'Ride {n} stops, {t}' }, fDrive: 'Ride {d}, {t}', fEvery: 'every {t}', fWait: 'wait about {t}', fDone: 'You are there: {t} in all', stepsTitle: 'Step by step', closer: 'Look closer', backToWay: 'Back to the way', seeking: 'Searching…', print: 'Print the steps',
+
   // --- routes
   waysTitle: 'Ways to get there', searching: 'Looking for the best ways…', noRoutes: 'No way was found between these two points. Try a start closer to a street.',
   noTransit: 'There is no open public transport data for this area yet, so you see the walk and a taxi ride.',
   fewTransit: 'The public transport data for this city is still incomplete. You may find more lines on the spot than are shown here.', goneTaxi: 'We took the taxi off the list: on our map no road joins these two places. There may be water in between, or a gap in the data.', goneTrip: 'We took that trip off the list: part of its way is missing on our map. Please try one of the others or another start.', stopPlain: 'Stop',
-  fastest: 'Fastest', fastestPublic: 'Fastest public transport', orderTaxi: 'Easiest way first, taxi last', orderEasy: 'Easiest way first', lessWalking: 'Little walking', fewestTransfers: 'Fewest changes', scenic: 'Scenic', walkOnly: 'On foot', rail: 'By rail', busTag: 'By bus', ferryTag: 'By boat', taxiTag: 'Taxi', lastByCable: 'then by cable car, {d}',
+  fastest: 'Fastest', fastestPublic: 'Fastest public transport', lessWalking: 'Little walking', fewestTransfers: 'Fewest changes', scenic: 'Scenic', walkOnly: 'On foot', rail: 'By rail', busTag: 'By bus', ferryTag: 'By boat', taxiTag: 'Taxi', lastByCable: 'then by cable car, {d}',
   onFoot: '{d} on foot', uphill: '{n} uphill', transfersN: { one: '{n} change', other: '{n} changes' }, direct: 'Direct',
-  playTrip: 'Play the trip', details: 'Details', wait: 'wait {t}', approx: 'approx.', circa: 'about', towards: 'towards {h}', walkTo: 'Walk to {n}', getOn: 'Get on at {n}', getOff: 'Get off at {n}', stopsN: { one: '{n} stop', other: '{n} stops' },
+  details: 'Details', wait: 'wait {t}', approx: 'approx.', towards: 'towards {h}', getOff: 'Get off at {n}', stopsN: { one: '{n} stop', other: '{n} stops' },
   via: 'via {s}', estimate: 'Times and intervals are estimates, not a live timetable.', start: 'Start', destination: 'Destination',
   mWalk: 'Walk', mBus: 'Bus', mTrolleybus: 'Trolleybus', mTram: 'Tram', mMetro: 'Metro', mRail: 'Train', mFunicular: 'Funicular', mMonorail: 'Monorail', mFerry: 'Ferry', mTaxi: 'Taxi',
 
   // --- journey: instructions
   goStart: 'Set off', goStraight: 'Go straight on', goLeft: 'Turn left', goRight: 'Turn right', goSlightLeft: 'Keep left', goSlightRight: 'Keep right', goCross: 'Cross the street',
   goStairsUp: 'Up the stairs', goStairsDown: 'Down the stairs', goBridge: 'Over the bridge', goUnderpass: 'Through the underpass', goArrive: 'You are there', goStop: 'To the stop',
-  inD: 'in {d}', onStreet: 'on {s}', waitFor: 'Wait here', arrivesIn: 'arrives in {t}', arrivesAbout: 'arrives in about {t}', boardNow: 'Get on', alightNow: 'Get off here', rideUntil: 'Get off at {n}', nextIsYours: 'Get off at the next stop',
+  waitFor: 'Wait here', boardNow: 'Get on', alightNow: 'Get off here', rideUntil: 'Get off at {n}', nextIsYours: 'Get off at the next stop',
   gate: 'Tap your card at the gate', descend: 'Down to the platform', ascend: 'Up to the street', taxiWait: 'Your taxi is coming', nextStop: 'Next stop', yourStop: 'Your stop', stopsLeft: { one: 'stop left', other: 'stops left' },
 
   // --- journey: controls
-  play: 'Play', pause: 'Pause', prevLeg: 'Previous part', nextLeg: 'Next part', speed: 'Speed', timeline: 'Timeline of the trip', camera: 'Camera', camTps: 'Follow', camFps: 'My eyes', camBird: 'Bird’s eye', camCinema: 'Film', camFree: 'Free',
-  dayTime: 'Time of day', soundOn: 'Sound on', soundOff: 'Sound off', exit: 'End the trip', recenter: 'Back to the traveller', ofTotal: '{a} of {b}', legN: 'Part {n} of {m}', tip: 'Good to know',
+  play: 'Play', pause: 'Pause', prevLeg: 'Previous part', nextLeg: 'Next part', speed: 'Speed', timeline: 'Timeline of the trip', camera: 'Camera', camTps: 'Follow', camFps: 'My eyes', camBird: 'From above', camCinema: 'Film', camFree: 'Free',
+  dayTime: 'Time of day', soundOn: 'Sound on', soundOff: 'Sound off', exit: 'End the trip', recenter: 'Back to the traveller', ofTotal: '{a} of {b}', tip: 'Good to know',
 
   // --- journey: tips
   tipPayRide: 'Have your card or some coins ready. The stop is close.', tipPayRail: 'Buy or top up your ticket before the gate. Machines usually speak English.',
@@ -67,7 +70,7 @@ export const en = {
   tipTaxiMeter: 'Check that the meter is running when you set off.', tipTaxiShow: 'Show this to the driver: {n}', tipWorship: 'A place of worship: cover shoulders and knees, keep your voice low.', tipMosque: 'Visiting a mosque: shoes off, shoulders and knees covered, a scarf for women.',
 
   // --- arrival
-  arrived: 'You have arrived', recapTime: 'Travel time', recapWalk: 'On foot', recapClimb: 'Uphill', recapStops: 'Stops passed', wayBack: 'Way back', anotherPlace: 'Another sight', playAgain: 'Play again',
+  wayBack: 'Way back', anotherPlace: 'Another sight', playAgain: 'Watch again',
 
   // --- settings
   language: 'Language', quality: 'Picture quality', qAuto: 'Automatic', qLow: 'Light', qMedium: 'Medium', qHigh: 'High', qUltra: 'Ultra', qNote: 'Automatic follows the speed of your device.',
@@ -89,6 +92,6 @@ export const en = {
   srcWorld: 'Our own collection of towns, sights and public transport lines, made from the sources named here', srcPlaces: 'Shops, cafés and sights, part of Overture Maps', srcBase: 'More streets, land and water, part of Overture Maps',
 
   // --- hints from the app
-  hintDrag: 'Drag to look around', hintFree: 'Drag to turn, two fingers or the wheel to move', hintLocation: 'Your location is not available. Choose the start on the map instead.', hintFar: 'These two points are far apart. Choose a start in the same city.',
-  hintSlow: 'The picture quality was lowered to keep the motion smooth.', hintBuilding: 'This street is still being built…', hintPicked: 'Point chosen',
+  hintFree: 'Drag to turn, two fingers or the wheel to move', hintLocation: 'Your location is not available. Choose the start on the map instead.',
+
 } as const;

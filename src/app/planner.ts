@@ -113,6 +113,11 @@ export class Planner {
   async prepare(r: RouteOption, progress: (f: number) => void = () => {}, houses?: Promise<unknown>): Promise<{ option: RouteOption; from: RouteEnd; to: RouteEnd } | null> {
     const f = this.found.get(r.id); if (!f) return null; const got = await (f.work ??= this.exact(f, r, progress, houses).catch((e) => { f.work = undefined; throw e; })); for (const [p, t] of got?.tracks ?? []) Object.assign(p, t); return got;
   }
+  /** The real street or track of one ride, for the map: long before the whole trip is ready. false: nothing better is known than a curve through its stops. */
+  async track(r: RouteOption, leg: number): Promise<boolean> {
+    const l = r.legs[leg], { transit, shapes, nets, needWays } = this.d, line = this.line(l?.line), p = line?.patterns.find((x) => x.id === l.pattern); if (!line || !p) return false; const s = p.stops.slice(l.fromIdx!, l.toIdx! + 1).map((i) => transit.stops[i]), way = along(s.flatMap((q) => [q.x, 0, q.z]), 500, 230), road = line.mode === 'bus' || line.mode === 'trolleybus';
+    if (!needWays || line.mode === 'ferry') await this.d.needNets(way); else await needWays(way, nets, road ? Part.Drive : Part.Rail, road); const deep = s.every((q) => q.underground), blind = deep && !!needWays && !s.every((q) => nets.has(this.d.frame.blockAt(q.x, q.z), Part.Rail)); await breath(); shapes.build(line, p, transit.stops, l.fromIdx!, l.toIdx!, blind); return !!p.shape;
+  }
   private async exact(f: Found, r: RouteOption, progress: (f: number) => void, houses?: Promise<unknown>): Promise<Found | null> {
     const { transit, shapes, nets, needWays } = this.d, main = this.main, walks: Disc[] = [], lanes: Disc[] = [], roads: Disc[] = [], rails: Disc[] = [], blind = new Set<object>(), deep = (i: number) => transit.stops[i].underground, seen = (i: number) => nets.has(this.d.frame.blockAt(transit.stops[i].x, transit.stops[i].z), Part.Rail);
     for (const l of r.legs) {

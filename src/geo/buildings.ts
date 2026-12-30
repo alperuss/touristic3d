@@ -9,7 +9,7 @@ import { clamp, headingOf, hash2, lerp, smoothstep } from '../core/math';
 import type { StyleProfile } from '../core/style';
 import { BlockRaster, EdgeGrid, hashStr, pointIn } from './blockraster';
 import type { BlockContext } from './context';
-import { bridgePart } from './decks';
+import { bridgePart, storey } from './decks';
 import { tileKey, type Rect } from './frame';
 import { area2, type Feat } from './tiles';
 
@@ -477,17 +477,24 @@ function borderDensity(all: B[], nOut: number, places: Feat[], R: Rect): (b: B) 
     done.set(b, (d = [hit / Math.max(1, n), (s * 112 * 112) / Math.max(1, (x1 - x0) * (z1 - z0)) / 1.2])); return d;
   };
 }
+/** Roofs over the platforms of a raised railway: the map has no height for them, and one that is guessed from the ground ends below the tracks. Metres above the foot of the roof, 0 = no raised track along it. */
+export function overTracks(ring: ArrayLike<number>, tracks: { level: number; pts: ArrayLike<number> }[], y: (x: number, z: number) => number): number {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, deck = -Infinity; const foot: number[] = [], BY = 7 /* m from the edge of the roof to the middle of the track */; for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); z0 = Math.min(z0, ring[i + 1]); z1 = Math.max(z1, ring[i + 1]); foot.push(y(ring[i], ring[i + 1])); }
+  const near = (x: number, z: number) => { for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) { const dx = ring[i] - ring[j], dz = ring[i + 1] - ring[j + 1], t = clamp(((x - ring[j]) * dx + (z - ring[j + 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(ring[j] + dx * t - x, ring[j + 1] + dz * t - z) < BY) return true; } return false; };
+  for (const e of tracks) if (e.level > 0) for (let i = 2; i < e.pts.length; i += 2) { const dx = e.pts[i] - e.pts[i - 2], dz = e.pts[i + 1] - e.pts[i - 1], n = Math.ceil(Math.hypot(dx, dz) / 12) || 1; for (let k = 0; k < n; k++) { const x = e.pts[i - 2] + (dx * k) / n, z = e.pts[i - 1] + (dz * k) / n; if (x < x0 - BY || x > x1 + BY || z < z0 - BY || z > z1 + BY) continue; const h = y(x, z) + storey('rail', e.level); if (h > deck && near(x, z)) deck = h; } }
+  return Number.isFinite(deck) ? deck + 5.2 /* a train and its wires pass below */ - footing(foot) : 0;
+}
 function estimate(all: B[], nOut: number, ctx: BlockContext, style: StyleProfile, around: (b: B) => [number, number]) {
   const FH = style.floorHeight, C = 60, grid = new Map<number, number[]>(), key = (i: number, j: number) => (i + 5000) * 20011 + (j + 5000), R = ctx.rect;
   const X: number[] = [], Z: number[] = [], F: number[] = [], A: number[] = [], K: number[] = [], own: B[] = [];
   const kind = (b: B) => (b.type === BType.House ? 1 : b.type === BType.Small || b.type === BType.Roof ? 2 : b.type === BType.Industrial ? 3 : b.type >= BType.Religious && b.type <= BType.Temple ? 4 : 0);
   for (let i = 0; i < nOut; i++) { const b = all[i]; if (b.dead || !b.known || b.area < 20) continue; const k = kind(b); if (k > 2) continue; const n = X.length; X.push(b.x); Z.push(b.z); F.push(clamp(b.floors || (b.top - (b.roofH > 0 ? b.roofH : 0) - 0.6) / FH, 1, 60)); A.push(Math.log(b.area)); K.push(k); own.push(b); const q = key(Math.floor(b.x / C), Math.floor(b.z / C)), l = grid.get(q); if (l) l.push(n); else grid.set(q, [n]); }
-  const ancient: B[] = []; for (let i = 0; i < nOut; i++) { const b = all[i]; if (b.area > 1500 && (b.type === BType.Mosque || b.type === BType.Church || b.type === BType.Temple || b.type === BType.Castle) && (languages(b.f) >= 20 || (ctx.area.country === 'JP' && b.type === BType.Temple))) ancient.push(b); }
+  const raised = ctx.edges.filter((e) => e.kind === 'rail' && e.level > 0 && !e.tunnel), ancient: B[] = []; for (let i = 0; i < nOut; i++) { const b = all[i]; if (b.area > 1500 && (b.type === BType.Mosque || b.type === BType.Church || b.type === BType.Temple || b.type === BType.Castle) && (languages(b.f) >= 20 || (ctx.area.country === 'JP' && b.type === BType.Temple))) ancient.push(b); }
   for (let i = 0; i < all.length; i++) {
     const b = all[i]; if (b.dead) continue;
     if (!b.part && Number.isNaN(b.top)) {
       const [cov, sh] = around(b), t = b.type, r1 = hash2(b.seed, 11), r2 = hash2(b.seed, 23), f = style.floors, minW = b.box.W; let fl: number;
-      if (t === BType.Roof) { b.top = b.area > 900 ? 9 : b.area > 160 ? 6 : 4 + r1 * 0.6; b.floors = 1; continue; }
+      if (t === BType.Roof) { b.top = Math.max(b.area > 900 ? 9 : b.area > 160 ? 6 : 4 + r1 * 0.6, b.area > 60 ? overTracks(b.rings[0], raised, ctx.y) : 0); b.floors = 1; continue; }
       const urban = smoothstep(0.16, 0.4, cov), centre = smoothstep(1.5, 14, sh) * smoothstep(0.2, 0.42, cov); let prior = lerp(lerp(f.house, f.street, urban), f.centre, centre);
       if (t === BType.House) prior = Math.min(prior, f.house + 0.8); else if (t === BType.Residential) prior = Math.max(prior, f.street - 0.5); else if (t === BType.Hotel || t === BType.Office) prior = Math.max(prior, f.street) + 0.5; else if (t === BType.Medical || t === BType.Education || t === BType.Civic) prior = clamp(prior, 2, 4);
       if (t === BType.Generic && b.area > 1800) prior = Math.min(prior, lerp(1.6, 4, urban)); if (b.area < 45) prior = Math.min(prior, 2.2);

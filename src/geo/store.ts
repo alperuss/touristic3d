@@ -34,8 +34,8 @@ async function read(c: Cache, url: string): Promise<{ b: ArrayBuffer | null } | 
 
 export class HttpError extends Error { constructor(readonly status: number, url: string) { super(`HTTP ${status} ${url.split('/').slice(-2).join('/')}`); } }
 /** a download that gives up when nothing arrives any more; `accept` lists the good answers */
-export async function download(url: string, headers: Record<string, string> = {}): Promise<{ b: ArrayBuffer; etag?: string }> {
-  const stop = new AbortController(); let t = setTimeout(() => stop.abort(), STALL); const alive = () => { clearTimeout(t); t = setTimeout(() => stop.abort(), STALL); };
+export async function download(url: string, headers: Record<string, string> = {}, off?: AbortSignal): Promise<{ b: ArrayBuffer; etag?: string }> {
+  const stop = new AbortController(); if (off?.aborted) stop.abort(); off?.addEventListener('abort', () => stop.abort(), { once: true }); let t = setTimeout(() => stop.abort(), STALL); const alive = () => { clearTimeout(t); t = setTimeout(() => stop.abort(), STALL); };
   try {
     const r = await fetch(url, { headers, signal: stop.signal, cache: headers.range ? 'no-store' : 'default' /* the browser's own cache lets only one request at a time into a file: parts of one archive would queue up for seconds. They are kept here anyway */ }); alive(); if (!r.ok || (headers.range && r.status !== 206)) { stop.abort(); throw new HttpError(r.status, url); } /* never the whole archive */ const etag = r.headers.get('etag') ?? undefined; if (!r.body) return { b: await r.arrayBuffer(), etag };
     const parts: Uint8Array[] = [], q = r.body.getReader(); let n = 0; for (;;) { const { done, value } = await q.read(); if (done) break; alive(); parts.push(value); n += value.length; }
@@ -50,5 +50,5 @@ export async function retry<T>(f: () => Promise<T>, n = 3): Promise<T> {
   }
 }
 /** a file of our own site: one lost request must not cost the sights or the lines of a city */
-export const fetchFile = async (url: string): Promise<ArrayBuffer> => (await retry(() => download(url))).b;
+export const fetchFile = async (url: string, off?: AbortSignal): Promise<ArrayBuffer> => (await retry(() => download(url, {}, off), off ? 0 : undefined)).b;
 const online = (ms: number) => new Promise<void>((r) => { const t = setTimeout(r, ms); globalThis.addEventListener?.('online', () => { clearTimeout(t); r(); }, { once: true }); });
