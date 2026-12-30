@@ -1,0 +1,4 @@
+# Read by search engines only where this folder is the root of a domain; below a sub-path the file has no effect.
+User-agent: *
+Disallow: /world/
+Allow: /

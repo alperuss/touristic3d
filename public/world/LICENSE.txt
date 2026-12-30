@@ -1,0 +1,70 @@
+Touristic3D world data
+======================
+
+This folder holds two databases: towns and sights of the world (cities.bin, places/) and public transport lines of the
+world (transit/). Both are derived from OpenStreetMap and other open data.
+
+They are made available under the Open Database License (ODbL) 1.0:
+https://opendatacommons.org/licenses/odbl/1-0/          (copy: licences/ODbL-1.0.txt)
+
+Contains information from OpenStreetMap, © OpenStreetMap contributors, which is made available under the
+Open Database License (ODbL). https://www.openstreetmap.org/copyright
+
+You may copy, change and share the data, also commercially, if you
+  * name the sources below, first of all "© OpenStreetMap contributors",
+  * keep this notice, and
+  * offer a database that you make from it under the same licence.
+This licence covers the data in this folder only, not the program code of Touristic3D.
+
+
+Sources
+-------
+
+transit/   Public transport lines, stops and their names
+  OpenStreetMap, planet file of 24 December 2026                          ODbL 1.0
+  Overture Maps, release 2026-12-16.0: stops, ferry ways, tracks,
+  tunnels and streets                                                     ODbL 1.0
+
+  transit/pinyin.txt: how the characters of Chinese stop names are
+  read, from the word lists of pypinyin 0.56,
+  Copyright (c) 2016 mozillazg, 闲耘                                      MIT
+
+cities.bin, places/   Towns, sights, stations, airports, piers and their names
+  OpenStreetMap, planet file of December 2026: names and tags             ODbL 1.0
+  Overture Maps, release 2026-12-16.0
+    base, buildings, transportation and divisions themes                  ODbL 1.0
+      © OpenStreetMap contributors
+      Esri Community Maps contributors                                    CC BY 4.0
+      geoBoundaries, https://www.geoboundaries.org/                       CC BY 4.0
+      Land Information New Zealand (LINZ)                                 CC BY 4.0
+      © Microsoft - Maps Entity Variant Names                             ODbL 1.0
+    places theme (some sights, and how well known a sight is)
+      Meta, Microsoft, PinMeTo, Krick, RenderSEO, DAC, BrightQuery,
+      Birdeye, Uberall, OpenTravel Alliance                               CDLA Permissive 2.0
+      Foursquare. Copyright 2024 Foursquare Labs, Inc.
+      All rights reserved.                                                Apache 2.0
+      AllThePlaces                                                        CC0 1.0
+  Wikidata, December 2026: names in other languages, number of
+  Wikipedia languages                                                     CC0 1.0
+
+Overture Maps Foundation, https://overturemaps.org; its own list of sources: https://docs.overturemaps.org/attribution/
+Licence texts: licences/CDLA-Permissive-2.0.txt, licences/Apache-2.0.txt, licences/MIT-pypinyin.txt, https://creativecommons.org/licenses/by/4.0/,
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Changes against the sources: selected, merged, shortened, simplified, ranked, partly renamed or corrected by hand, and
+stored in a compact binary form. Foursquare data had been transformed to the Overture schema before (18 March 2026).
+
+
+How it was made
+---------------
+
+The programs that made these files, and with them all changes to the sources, are public:
+https://github.com/alperuss/touristic3d, folder tools/worlddata (fetch_*.py download, build_places.py and
+build_transit.py build; mustsee.py, guidebook.py, areas.py, townnames.py, turkish.py and tidy.py hold what was added or corrected by
+hand). Those lists hold only names of well known sights and villages, their Turkish or English names, the order in which
+a guidebook would name them and rough positions. They were written from general knowledge, not copied from a source.
+The files are zpk containers, compressed with gzip; src/core/pack.ts, src/geo/places.ts and src/geo/transit.ts read them.
+
+
+No warranty: the data is as good as the map. Lines, stops and names can be missing, wrong or out of date. Names of
+operators, companies and places are facts taken from the map; they do not mean that anybody named here supports this project.

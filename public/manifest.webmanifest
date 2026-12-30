@@ -1,0 +1,17 @@
+{
+  "name": "Touristic3D",
+  "short_name": "Touristic3D",
+  "description": "See the way before you go: walk, wait, ride and arrive in a 3D model of the real city.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f7fa",
+  "theme_color": "#f3f7fa",
+  "categories": ["travel", "navigation"],
+  "icons": [
+    { "src": "icon.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "icon-maskable.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}

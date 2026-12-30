@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>icons</title><body style="margin:0;background:#1f4e9e;color:#12315f;font:11px sans-serif"><script type="module">
+import { ICONS, icon, sprite, logoMark } from '../src/ui/icons.ts';
+document.body.style.cssText += 'margin:16px;background:#fbf8f1'; document.body.append(sprite());
+const d = document.createElement('div'); d.style.cssText = 'display:grid;grid-template-columns:repeat(14,1fr);gap:10px'; document.body.append(d);
+for (const n of ICONS) { const c = document.createElement('div'); c.append(icon(n, 48), icon(n, 20), document.createElement('br'), n); d.append(c); }
+for (const s of [160, 48, 24]) { const l = logoMark(); l.setAttribute('width', s); l.setAttribute('height', s); d.append(l); }
+window.__ready = true;
+</script>

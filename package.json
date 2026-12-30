@@ -1,0 +1,32 @@
+{
+  "name": "touristic3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "description": "See how to get to a sight before you go: a 3D street-level rehearsal of the walk, the stop, the ride and the arrival.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && node tools/licences.mjs && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "clipper2-ts": "^3.0.1",
+    "earcut": "^3.3.0",
+    "pbf": "^5.2.1",
+    "pmtiles": "^4.5.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/earcut": "^3.0.0",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "tsx": "^4.23.18",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
