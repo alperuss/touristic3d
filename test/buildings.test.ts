@@ -7,6 +7,7 @@ import type { BlockContext } from '../src/geo/context';
 import { Frame, makeArea } from '../src/geo/frame';
 import type { Feat } from '../src/geo/tiles';
 import { buildCell, type CellIn } from '../src/world/buildings/geometry';
+import { buildLevels } from '../src/world/buildings/twins';
 
 type P = Record<string, string | number | boolean>;
 const area = makeArea(10.179, 49.377, 0, 'DE', 'test'), frame = new Frame(area), key = frame.blockAt(0, 0), [bx, by] = frame.tileAt(14, 0, 0), rect = frame.rect(14, bx, by), X = (rect.x0 + rect.x1) / 2 + 60, Z = (rect.z0 + rect.z1) / 2 + 60, style = styleFor('DE', 49.377, 10.179);
@@ -54,5 +55,9 @@ describe('building meshes', () => {
   it('has no NaN, delivers relief only near the camera and draws nothing for hidden buildings', () => {
     for (const lod of [0, 1, 2]) { const o = buildCell(house({ roof: Roof.Gabled }), opts(lod)); expect(o.shell.pos.every(Number.isFinite)).toBe(true); expect(!!o.kit?.n).toBe(lod === 0); }
     expect(buildCell(house({ roof: Roof.Gabled, flags: BFlag.Hidden }), opts(0)).shell.idx.length).toBe(0);
+  });
+  it('gets simpler with the distance without losing its walls', () => {
+    const o = buildLevels(house({ roof: Roof.Gabled }), opts(1)), c = o.cuts!, p = o.shell.pos, top = (a: number, b: number) => { let h = -Infinity, w = 0; for (let i = a; i < b; i++) { const v = o.shell.idx[i] * 3; h = Math.max(h, p[v + 1]); w = Math.max(w, Math.abs(p[v])); } return [h, w]; }; expect(c.length).toBe(4); expect(c[1]).toBe(buildCell(house({ roof: Roof.Gabled }), opts(1)).shell.idx.length);
+    for (const k of [1, 2]) { expect(c[k + 1] - c[k]).toBeGreaterThan(0); expect(c[k + 1] - c[k]).toBeLessThanOrEqual(c[k] - c[k - 1]); const [h, w] = top(c[k], c[k + 1]), [H, W] = top(0, c[1]); expect(Math.abs(h - H)).toBeLessThan(2); expect(Math.abs(w - W)).toBeLessThan(2); }
   });
 });

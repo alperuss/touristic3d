@@ -32,8 +32,8 @@ export const ja: Dict = {
 
   waysTitle: '行き方', searching: '最適な行き方を探しています…', noRoutes: 'この2地点を結ぶ道が見つかりません。通りに近い出発地をお試しください。',
   noTransit: 'この地域には公共交通のオープンデータがまだないため、徒歩とタクシーを表示しています。',
-  fewTransit: 'この街の公共交通データはまだ不完全です。現地にはここに出ていない路線もあるかもしれません。', tripFailed: 'この旅は再生できませんでした。別の行き方か別の出発地をお試しください。', stopPlain: '停留所',
-  fastest: '最速', lessWalking: '歩きが少ない', fewestTransfers: '乗り換えが少ない', scenic: '景色がよい', walkOnly: '徒歩', rail: '鉄道', busTag: 'バス', ferryTag: '船', taxiTag: 'タクシー', lastByCable: '最後はロープウェイ、{d}',
+  fewTransit: 'この街の公共交通データはまだ不完全です。現地にはここに出ていない路線もあるかもしれません。', goneTaxi: 'タクシーを一覧から外しました。この地図では二つの場所を結ぶ道路が見つかりません。間に水面があるか、データが欠けている可能性があります。', goneTrip: 'この行き方を一覧から外しました。途中の道が地図にありません。ほかの行き方か、別の出発地をお試しください。', stopPlain: '停留所',
+  fastest: '最速', fastestPublic: '公共交通で最速', orderTaxi: '楽な行き方から順に、タクシーは最後', orderEasy: '楽な行き方から順に', lessWalking: '歩きが少ない', fewestTransfers: '乗り換えが少ない', scenic: '景色がよい', walkOnly: '徒歩', rail: '鉄道', busTag: 'バス', ferryTag: '船', taxiTag: 'タクシー', lastByCable: '最後はロープウェイ、{d}',
   onFoot: '徒歩{d}', uphill: '上り{n}', transfersN: { other: '乗り換え{n}回' }, direct: '直通',
   playTrip: '旅を再生する', details: '詳細', wait: '待ち時間 {t}', approx: '目安', circa: '約', towards: '{h}方面', walkTo: '{n}まで歩く', getOn: '{n}で乗車', getOff: '{n}で下車', stopsN: { other: '{n}駅' },
   via: '{s}経由', estimate: '所要時間と運行間隔は目安です。リアルタイムの時刻表ではありません。', start: '出発', destination: '到着',

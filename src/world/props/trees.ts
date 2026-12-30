@@ -34,12 +34,12 @@ export class TreesLayer implements TileLayer {
 
   async build(cell: CellData, lod: number): Promise<THREE.Object3D | null> {
     if (cell.trees.length < 6) return null; this.init();
-    const t = treeInstances(cell.trees, cell.cx, cell.cz), slim = lod === 1 && this.quality === 'low', keep = slim ? Math.ceil(t.n * 0.7) : lod < 2 ? t.n : Math.ceil(t.n * 0.45), stride = t.n / keep;
+    const low = this.quality === 'low', t = treeInstances(cell.trees, cell.cx, cell.cz, low ? 2 : this.quality === 'medium' ? 3 : 4), slim = lod === 1 && low, keep = slim ? Math.ceil(t.n * 0.7) : lod < 2 ? t.n : Math.ceil(t.n * (low ? 0.33 : 0.45)), stride = t.n / keep;
     const proto = this.far!.geo, geo = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(proto.attributes)) geo.setAttribute(k, a); geo.setIndex(proto.index);
     const far = new Float32Array(keep * 4), fx = new Float32Array(keep * 4), mesh = new THREE.InstancedMesh(geo, this.far!.mat[lod ? 1 : 0], keep); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(keep * 3), 3);
     const M = mesh.instanceMatrix.array as Float32Array; let y0 = 1e9, y1 = -1e9;
     for (let q = 0; q < keep; q++) {
-      const i = Math.min(t.n - 1, Math.floor(q * stride)), j = i * 16, s = Math.hypot(t.mat[j], t.mat[j + 2]), h = t.far[i * 4 + 1], grow = slim ? 1.14 : lod < 2 ? 1 : 1.28;
+      const i = Math.min(t.n - 1, Math.floor(q * stride)), j = i * 16, s = Math.hypot(t.mat[j], t.mat[j + 2]), h = t.far[i * 4 + 1], grow = slim ? 1.14 : lod < 2 ? 1 : low ? 1.45 : 1.28;
       M.set([t.mat[j] / s, 0, t.mat[j + 2] / s, 0, 0, 1, 0, 0, t.mat[j + 8] / s, 0, t.mat[j + 10] / s, 0, t.mat[j + 12] - cell.cx, t.mat[j + 13], t.mat[j + 14] - cell.cz, 1], q * 16);
       far.set([t.far[i * 4] * grow, h, t.far[i * 4 + 2], t.far[i * 4 + 3]], q * 4); fx.set(t.fx.subarray(i * 4, i * 4 + 4), q * 4); mesh.instanceColor.array.set(t.farCol.subarray(i * 3, i * 3 + 3), q * 3); y0 = Math.min(y0, t.mat[j + 13]); y1 = Math.max(y1, t.mat[j + 13] + h);
     }

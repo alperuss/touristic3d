@@ -218,11 +218,13 @@ export function farTree(seg: number, rings: number, trunk: boolean): Geo {
 
 /** Turns CellData.trees into instance arrays (world coordinates). `far` = radius, height, base, crown for the whole-cell model. */
 export interface TreeInstances { n: number; key: Uint16Array /* kind * TREE_VARIANTS + variant */; mat: Float32Array; col: Float32Array; farCol: Float32Array; fx: Float32Array; far: Float32Array }
-export function treeInstances(trees: Float32Array, cx: number, cz: number): TreeInstances {
+/** @param few 2 or 3 shapes per kind instead of all: every shape is a draw call or two */
+export function treeInstances(trees: Float32Array, cx: number, cz: number, few = TREE_VARIANTS): TreeInstances {
   const n = Math.floor(trees.length / 6), o: TreeInstances = { n, key: new Uint16Array(n), mat: new Float32Array(n * 16), col: new Float32Array(n * 3), farCol: new Float32Array(n * 3), fx: new Float32Array(n * 4), far: new Float32Array(n * 4) };
   for (let i = 0; i < n; i++) {
     const [x, y, z, h0, k, rot] = trees.subarray(i * 6, i * 6 + 6), kind = k >= 0 && k < TREE_KINDS ? (k as Tree) : Tree.Broad, r = rng((Math.imul(Math.round((x + cx) * 10), 73856093) ^ Math.imul(Math.round((z + cz) * 10), 19349663)) >>> 0);
     let v = Math.floor(r() * TREE_VARIANTS); const h = clamp(h0 || 6, 0.5, 45); if (h < treeSize(kind, 0).h * 0.62 && r() < 0.7) v = 2; // young street trees are slim
+    if (few < 3) v = v & 2; else if (few < 4 && v === 3) v = 1;
     const s = treeSize(kind, v), sy = h / s.h, sx = clamp(sy, 0.25, 2.2) * lerp(0.9, 1.12, r()), c = Math.cos(rot), q = Math.sin(rot), m = o.mat, j = i * 16;
     m[j] = c * sx; m[j + 2] = -q * sx; m[j + 5] = sy; m[j + 8] = q * sx; m[j + 10] = c * sx; m[j + 12] = x + cx; m[j + 13] = y; m[j + 14] = z + cz; m[j + 15] = 1;
     const l = lerp(0.84, 1.14, r()), w = (r() - 0.5) * 0.2, t = [l * (1 + w), l, l * (1 - w * 0.8)], fc = linear(s.col); o.col.set(t, i * 3); o.farCol.set([fc[0] * t[0], fc[1] * t[1], fc[2] * t[2]], i * 3);

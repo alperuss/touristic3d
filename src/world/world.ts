@@ -4,6 +4,7 @@ import { CELLS, CELL_Z, GRID, type AreaDef, type BlockData, type CellData, type 
 import { Terrain } from '../geo/dem';
 import { Frame, keyTile, tileKey } from '../geo/frame';
 import type { SourceDef } from '../geo/worker';
+import { device } from '../app/device';
 import { BLOCK_Z } from '../contracts';
 import { BlockPool } from './blocks';
 import type { FrameInfo, TileLayer } from './layer';
@@ -16,11 +17,12 @@ export interface BlockHooks { add?(b: BlockData): void; remove?(key: number): vo
 
 const RADIUS: Record<Quality, number> = { low: 700, medium: 1100, high: 1600, ultra: 2300 };
 const KEEP: Record<Quality, number> = { low: 9, medium: 14, high: 22, ultra: 34 };
+const HOLD = 30000; // ms: planning a trip reads the houses round every station, also where nobody looks
 const LODK: Record<Quality, number> = { low: 0.55, medium: 0.8, high: 1, ultra: 1.35 };
 
 export class World {
   readonly group = new THREE.Group(); readonly frame: Frame; readonly terrain: Terrain; readonly obstacles = new Obstacles(); readonly pool: BlockPool; quality: Quality;
-  private blocks = new Map<number, { data: BlockData; used: number }>(); private cells = new Map<number, CellState>(); private netKeys = new Set<number>(); private failed = new Map<number, { t: number; n: number }>(); // blocks that could not be loaded: asked for again after a growing pause
+  private blocks = new Map<number, { data: BlockData; used: number; held: number /* somebody asked for it: not dropped before this time */ }>(); private cells = new Map<number, CellState>(); private netKeys = new Set<number>(); private failed = new Map<number, { t: number; n: number }>(); // blocks that could not be loaded: asked for again after a growing pause
   private focus: Focus[] = []; private clock = 0; private stamp = 0; private inflight = 0; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4();
 
   constructor(readonly area: AreaDef, source: SourceDef, private layers: TileLayer[], private hooks: BlockHooks, quality: Quality) {
@@ -32,6 +34,8 @@ export class World {
   private asked = new Set<number>();
   private resting(k: number) { const f = this.failed.get(k); return !!f && performance.now() - f.t < Math.min(180000, 12000 * 2 ** f.n); }
   get radius() { return RADIUS[this.quality]; }
+  /** a block of a dense quarter takes some seventy megabytes with all its geometry */
+  private get keep() { const n = KEEP[this.quality]; return device.lean ? Math.min(n, 6) : n; }
   has(key: number) { return this.blocks.has(key); }
   blocksAround(x: number, z: number, r: number) { const k = this.frame.tilesAround(BLOCK_Z, x, z, r); return this.only ? k.filter(this.only) : k; }
   /** set when the map ends somewhere (packed cities): no other blocks are asked for */
@@ -44,14 +48,14 @@ export class World {
   }
   /** full blocks; used for the first view and before a journey starts */
   async needBlocks(keys: number[], progress?: (done: number, all: number) => void): Promise<void> {
-    const list = [...new Set(keys)].filter((k) => !this.blocks.has(k)); let n = 0; progress?.(0, list.length); for (const k of list) this.awaited.set(k, (this.awaited.get(k) ?? 0) + 1);
+    const list = [...new Set(keys)].filter((k) => { const b = this.blocks.get(k); if (b) b.held = performance.now() + HOLD; return !b; }); let n = 0; progress?.(0, list.length); for (const k of list) this.awaited.set(k, (this.awaited.get(k) ?? 0) + 1);
     await Promise.all(list.map(async (k, i) => { try { this.addBlock(await this.pool.block(k, -2 + i * 0.01)); } catch (e) { this.fail(k, e); } const w = this.awaited.get(k)! - 1; if (w) this.awaited.set(k, w); else this.awaited.delete(k); progress?.(++n, list.length); }));
   }
   private awaited = new Map<number, number>(); // somebody waits for these, wherever the camera looks
   private addNets(n: NetBlock) { if (this.netKeys.has(n.key)) return; this.netKeys.add(n.key); this.hooks.nets?.(n); }
 
   private addBlock(b: BlockData) {
-    if (this.blocks.has(b.key)) return; this.blocks.set(b.key, { data: b, used: ++this.stamp });
+    if (this.blocks.has(b.key)) return; this.blocks.set(b.key, { data: b, used: ++this.stamp, held: this.awaited.has(b.key) ? performance.now() + HOLD : 0 });
     const [bx, by] = keyTile(BLOCK_Z, b.key), n = CELLS * GRID + 1, h = new Float32Array(n * n), g = GRID + 1;
     for (const c of b.cells) {
       const [cx, cy] = keyTile(CELL_Z, c.key), ox = (cx - bx * CELLS) * GRID, oz = (cy - by * CELLS) * GRID;
@@ -111,11 +115,11 @@ export class World {
     for (const p of [{ x: f.focus.x, z: f.focus.z, r: this.radius, w: 0 }, ...this.focus]) for (const k of this.blocksAround(p.x, p.z, p.r)) {
       const [tx, ty] = keyTile(BLOCK_Z, k), q = this.frame.rect(BLOCK_Z, tx, ty), d = Math.hypot(Math.max(q.x0 - p.x, 0, p.x - q.x1), Math.max(q.z0 - p.z, 0, p.z - q.z1)), v = p.w * 1000 + d; if (v < (want.get(k) ?? Infinity)) want.set(k, v);
     }
-    const list = [...want].sort((a, b) => a[1] - b[1]).slice(0, KEEP[this.quality]), keep = new Set(list.map((l) => l[0]));
+    const list = [...want].sort((a, b) => a[1] - b[1]).slice(0, this.keep), keep = new Set(list.map((l) => l[0]));
     for (const [k] of list) { const b = this.blocks.get(k); if (b) b.used = ++this.stamp; }
     this.pool.prioritise((k, kind) => (kind === 'nets' ? -5 : this.awaited.has(k) ? -2 : keep.has(k) ? want.get(k)! : want.has(k) ? 1e6 : Infinity));
     for (const [k, v] of list) if (!this.blocks.has(k) && !this.asked.has(k) && !this.resting(k)) { this.asked.add(k); this.pool.block(k, v).then((b) => { this.asked.delete(k); this.addBlock(b); }, (e: Error) => { this.asked.delete(k); if (e.message !== 'dropped') this.fail(k, e); }); }
-    if (this.blocks.size > KEEP[this.quality]) for (const [k] of [...this.blocks].filter(([k]) => !keep.has(k)).sort((a, b) => a[1].used - b[1].used).slice(0, this.blocks.size - KEEP[this.quality])) this.dropBlock(k);
+    const now = performance.now(); if (this.blocks.size > this.keep) for (const [k] of [...this.blocks].filter(([k, b]) => !keep.has(k) && b.held < now).sort((a, b) => a[1].used - b[1].used).slice(0, this.blocks.size - this.keep)) this.dropBlock(k);
   }
   cellData(x: number, z: number): CellData | undefined { return this.cells.get(this.frame.cellAt(x, z))?.data; }
   allCells(): Iterable<CellData> { return [...this.cells.values()].map((s) => s.data); }

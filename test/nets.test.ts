@@ -76,6 +76,10 @@ describe('cable cars', () => {
   it('are followed down to the valley, over a change and a tile border', () => {
     const f = t.nets.liftFeet(300, 1020); expect(f.map((q) => [q.x, q.z])).toContainEqual([400, 310]); expect(f.every((q) => q.name === 'Teleferik')).toBe(true); expect(t.nets.liftFeet(-300, 0)).toEqual([]);
   });
+  it('takes the height of the ground as soon as it is known', async () => { // Rio: the theatre lies four metres above the level of the beach where the trip was planned
+    const plan = new Planner({ frame: new Frame(t.area), nets: t.nets, shapes: t.shapes, transit: { stops: [], lines: [] } as unknown as TransitData, needNets: async () => {} }), to = { x: 100, y: -30, z: 10, name: 'B', guess: true };
+    await plan.search({ x: -650, y: 12, z: 10, name: 'A' }, to); expect(to.y).toBeCloseTo(t.shapes.terrain.at(100, 10), 3);
+  });
   it('end a trip to a summit at the valley station', async () => {
     const plan = new Planner({ frame: new Frame(t.area), nets: t.nets, shapes: t.shapes, transit: { stops: [], lines: [] } as unknown as TransitData, needNets: async () => {} }), from = { x: -650, y: 12, z: 10, name: 'A' };
     const walk = (await plan.search(from, { x: 300, y: 220, z: 1020, name: 'Summit' })).find((o) => !o.modes.length)!, p = walk.legs[0].path!, n = p.length; expect(Math.hypot(p[n - 3] - 400, p[n - 1] - 310)).toBeLessThan(25); expect(walk.lift).toBe('Teleferik'); expect(walk.gap).toBeCloseTo(Math.hypot(100, 710), 0);

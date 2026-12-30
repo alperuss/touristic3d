@@ -4,7 +4,7 @@ import type { Leg, RouteOption, RouteTag, TransitLine, TransitStop } from '../co
 const isTaxi = (o: RouteOption) => o.modes.includes('taxi');
 const SIGHTLY = new Set<string>(['ferry', 'tram', 'funicular']);
 /** worth a few minutes more for what one sees */
-const view = (o: RouteOption) => o.legs.some((l) => l.mode === 'ferry' || l.mode === 'funicular' || (l.mode === 'tram' && l.distance > 1500));
+const view = (o: RouteOption) => o.legs.some((l) => l.mode === 'ferry' || l.mode === 'funicular' || (l.mode === 'tram' && l.distance > 1200));
 /** a bus or a train for a few hundred metres, only to change again */
 const HOP = 750;
 
@@ -29,17 +29,18 @@ export function alike(a: RouteOption, b: RouteOption, k: Known): boolean {
   const ka = A.map((l) => label(l, k)), kb = B.map((l) => label(l, k)); if (ka.join() === kb.join()) return !(A[A.length - 1].mode === 'ferry' && b.walk - a.walk > 250 && a.duration - b.duration < 900); // one may stay on board to the pier at the door and see more of the water
   const near = (i?: number, j?: number) => { if (i === undefined || j === undefined) return false; const p = k.stop(i), q = k.stop(j); return i === j || Math.hypot(p.x - q.x, p.z - q.z) < (p.mode === 'bus' ? 200 : p.mode === 'ferry' ? 700 : 350); };
   if (A.length === B.length && b.walk - a.walk < 600 && A.every((l, i) => l.mode === B[i].mode && (!i || near(l.from.stop, B[i].from.stop)) && near(l.to.stop, B[i].to.stop))) return true; // two lines on the same tracks, two companies at neighbouring piers, the same train one station earlier
-  let same = 0, all = 0; A.forEach((l, i) => { all += l.distance; if (kb.includes(ka[i])) same += l.distance; });
-  if (same < all * 0.7) return false;
-  return a.transfers >= b.transfers ? b.walk - a.walk < 600 : a.walk - b.walk > 700; // the same main line: a real alternative only with a lot less to walk, or with a change less for a few steps more
+  const part = (L: Leg[], k: string[], o: string[]) => L.reduce((n, l, i) => n + (o.includes(k[i]) ? l.distance : 0), 0) / (L.reduce((n, l) => n + l.distance, 0) || 1);
+  if (part(A, ka, kb) < 0.7 || part(B, kb, ka) < 0.5) return false; // of both: half an hour by bus and three stops by tram are not "the tram"
+  const up = (L: Leg[]) => L.some((l) => l.mode === 'funicular'); // the cable railway from the square down to the tram is what people take instead of the hill
+  return a.transfers >= b.transfers ? b.walk - a.walk < (up(A) && !up(B) ? 250 : 600) : a.walk - b.walk > 700; // the same main line: a real alternative only with a lot less to walk, or with a change less for a few steps more
 }
 
 /** 3-4 trips by public transport, walking when it is sensible, the taxi last. Sets tags that are true. */
 export function choose<T extends { option: RouteOption }>(all: T[], k: Known, max = 6): T[] {
   const pub = all.filter((r) => r.option.modes.length && !isTaxi(r.option)).map((r) => ({ r, o: r.option, f: felt(r.option) })).sort((a, b) => a.f - b.f), foot = all.find((r) => !r.option.modes.length), taxi = all.find((r) => isTaxi(r.option));
-  const best = pub[0]?.f ?? Infinity, quick = Math.min(...pub.map((p) => p.o.duration)), few = Math.min(...pub.map((p) => p.o.transfers)), keep: typeof pub = [];
+  const best = pub[0]?.f ?? Infinity, quick = Math.min(...pub.map((p) => p.o.duration)), few = Math.min(...pub.map((p) => p.o.transfers)), keep: typeof pub = [], judged: typeof pub = [];
   for (const p of pub) {
-    const o = p.o; if (keep.length >= max - 2) break;
+    const o = p.o; if (keep.length >= max - 2) break; if (judged.some((q) => q.f < p.f && alike(o, q.o, k))) continue; judged.push(p); // the better version of the same trip has been judged already, kept or not: riding one stop too far must not slip through instead
     if (p.f > best * 1.4 + 300 || o.duration > quick * 1.7 + 420) continue;
     if (p !== pub[0] && o.transfers > Math.max(1, few) && p.f > best * 1.12) continue; // three vehicles where one or two do
     const lift = !!foot && o.modes.join() === 'funicular' && o.duration < foot.option.duration * 1.6; // up the hill by cable railway: visitors come for it, however short the stairs beside it are
@@ -57,9 +58,14 @@ export function choose<T extends { option: RouteOption }>(all: T[], k: Known, ma
   const pubs = keep.filter((q) => q.o.modes.length), had = new Map(out.map((r) => [r, new Set(r.option.tags)])), put = (r: T | undefined, t: RouteTag) => { if (r && !r.option.tags.includes(t)) r.option.tags.push(t); };
   for (const r of out) r.option.tags = isTaxi(r.option) ? ['taxi'] : r.option.modes.length ? [] : ['walkOnly'];
   const least = (f: (o: RouteOption) => number, by: number, from = keep) => { const s = [...from].sort((a, b) => f(a.o) - f(b.o)); return s.length > 1 && f(s[1].o) - f(s[0].o) >= by ? s[0].r : undefined; };
-  if (keep.length > 1) { const f = least((o) => o.duration, 0); if (f) { if (f.option.modes.length) f.option.tags.unshift('fastest'); else put(f, 'fastest'); } }
   put(least((o) => o.walk, 80, pubs), 'lessWalking'); put(least((o) => o.transfers, 1, pubs), 'fewestTransfers');
   for (const { r, o } of pubs) if (o.modes.includes('ferry') || (o.modes.some((m) => SIGHTLY.has(m)) && had.get(r)!.has('scenic'))) put(r, 'scenic');
   for (const { r, o } of pubs) if (!o.tags.length) put(r, o.modes.every((m) => m === 'bus' || m === 'trolleybus') ? 'bus' : 'rail');
-  return out;
+  quickest(out.map((r) => r.option)); return out;
+}
+/** 'fastest' belongs to the shortest time of the whole list, taxi and walk included; public transport wins a tie, and has a word of its own when it loses */
+export function quickest(list: RouteOption[]): void {
+  for (const o of list) o.tags = o.tags.filter((t) => t !== 'fastest' && t !== 'fastestPublic'); if (list.length < 2) return;
+  const least = (l: RouteOption[]) => l.reduce<RouteOption | undefined>((a, b) => (!a || b.duration < a.duration ? b : a), undefined), pubs = list.filter((o) => o.modes.length && !isTaxi(o)), pub = least(pubs), any = least(list)!, win = pub && pub.duration < any.duration + 60 ? pub : any;
+  if (win.modes.length) win.tags.unshift('fastest'); else win.tags.push('fastest'); if (pub && pub !== win && pubs.length > 1) pub.tags.unshift('fastestPublic');
 }

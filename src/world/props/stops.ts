@@ -5,6 +5,7 @@
  * the curve of the track, stairs go down along the pavement.
  */
 import * as THREE from 'three';
+import { device } from '../../app/device';
 import { MODE_VEHICLE, RailClass, VEHICLES, Walk, type StopAccess, type TransitLine, type TransitStop } from '../../contracts';
 import { headingOf, hash2, Polyline3 } from '../../core/math';
 import { extend } from '../../core/env';
@@ -152,7 +153,7 @@ export class Stops implements WorldPart {
           let best = Infinity; for (const b of [1.55, 2.2, 2.9, 3.6]) { let ok = true; for (const l of [l0 - 2.1, l0, l0 + 2.1]) for (const d of [b - 0.65, b + 0.8]) ok &&= roomAt(c, ...at(l, d)); if (!ok) break; const [x, z] = at(l0, b), w = c.nets?.nearestWalk(x, z, 4), k = (w ? Math.max(0, 1.3 - w.d) : 0) + (b - 1.55) * 0.25; if (k < best) { best = k; back = b; } }
         }
         const shelter = back > 0, bench = !shelter && (s.bench || v > 0.8) && !crowd && [-1, 1].every((l) => roomAt(c, ...at(l, 1.6))), variant = this.style.pitched > 0.5 && hash2(this.look.country.charCodeAt(0) || 7, 3) > 0.45 ? 1 : 0;
-        return [{ ...base, k: 1, clear: [zone(shelter ? -2.8 * dir : -1.4 * dir, 3.5 * dir, shelter ? -back - 0.9 : bench ? -1.6 : -0.9, 0.7)], key: `bus:${shelter}:${bench}:${variant}:${back}`, kind: { kind: 'bus', o: { shelter, bench, dir, variant, ...(shelter ? { back } : {}) } } }];
+        return [{ ...base, k: 1, clear: [zone(-3.4 * dir, shelter ? 2.6 * dir : 1.4 * dir, shelter ? -back - 0.9 : bench ? -1.6 : -0.9, 0.7)], key: `bus:${shelter}:${bench}:${variant}:${back}`, kind: { kind: 'bus', o: { shelter, bench, dir, variant, ...(shelter ? { back } : {}) } } }];
       }
       case 'taxi': return [{ ...base, k: 1, clear: [zone(0.4 * dir, 2 * dir, -0.4, 0.8)], key: 'taxi', kind: { kind: 'taxi', dir } }];
       case 'ferry': {
@@ -207,7 +208,7 @@ export class Stops implements WorldPart {
 
   // --- drawing -------------------------------------------------------------------------------
   private init() {
-    if (this.mats) return; this.signs = new SignPool(LAYERS); const glass = extend(new THREE.MeshStandardMaterial({ color: 0xb9d2d0, roughness: 0.06, metalness: 0.25, transparent: true, opacity: 0.24, depthWrite: false }), { key: 'stop-glass', cutaway: true }); glass.name = 'stop-glass';
+    if (this.mats) return; this.signs = new SignPool(device.lean ? LAYERS / 2 : LAYERS); /* half a megabyte each, twice */ const glass = extend(new THREE.MeshStandardMaterial({ color: 0xb9d2d0, roughness: 0.06, metalness: 0.25, transparent: true, opacity: 0.24, depthWrite: false }), { key: 'stop-glass', cutaway: true }); glass.name = 'stop-glass';
     this.mats = { solid: propMaterial(F_NEAR, 'stop-near', true, this.cam), pit: propMaterial(F_NEAR, 'stop-pit', true, this.cam), glass, signs: signMaterial(this.signs.texture), lid: new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }) };
     this.mid = propMaterial(F_MID, 'stop-mid', true, this.cam); this.depth = [propDepth(F_NEAR, this.cam), propDepth(F_MID, this.cam)];
   }

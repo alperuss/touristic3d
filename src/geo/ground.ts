@@ -20,13 +20,13 @@ export type GroundCell = Pick<CellData, 'ground' | 'water' | 'curb' | 'shore' | 
 
 /** layers, strongest first */
 const enum L {
-  Core /* land even if the water polygon says otherwise */, Bay /* parking along the kerb */, Tram, CarA, CarC, CarD, Plaza, Side, MinorA, MinorC, MinorD, PedC, PedP, PathP, PathS, Cycle, Platform, Ballast, PathD,
+  Core /* land even if the water polygon says otherwise */, Bay /* parking along the kerb */, Tram, CarA, CarC, CarD, Lawn /* grass inside a paved square */, Plaza, Side, MinorA, MinorC, MinorD, PedC, PedP, PathP, PathS, Cycle, Platform, Ballast, PathD,
   Pitch, Play, Park /* car park */, Sand, GrassTop, Wood, Cemetery, Grass, Dirt, Farm, Rock, Snow, Yard /* railway land */, Quay,
   CoverWood, CoverGrass, CoverFarm, CoverSand, CoverDirt, CoverSnow, COUNT,
   Pool = 50, Sea, Flow, Lake,
 }
 const MAT: number[] = []; {
-  const m: [L, Mat][] = [[L.Bay, Mat.Asphalt], [L.Tram, Mat.TramBed], [L.CarA, Mat.Asphalt], [L.CarC, Mat.Cobble], [L.CarD, Mat.Dirt], [L.Plaza, Mat.Plaza], [L.Side, Mat.Sidewalk], [L.MinorA, Mat.Asphalt], [L.MinorC, Mat.Cobble], [L.MinorD, Mat.Dirt], [L.PedC, Mat.Cobble], [L.PedP, Mat.Plaza], [L.PathP, Mat.Plaza], [L.PathS, Mat.Sidewalk], [L.Cycle, Mat.Asphalt], [L.Platform, Mat.Plaza], [L.Ballast, Mat.Ballast], [L.PathD, Mat.Dirt],
+  const m: [L, Mat][] = [[L.Bay, Mat.Asphalt], [L.Tram, Mat.TramBed], [L.CarA, Mat.Asphalt], [L.CarC, Mat.Cobble], [L.CarD, Mat.Dirt], [L.Lawn, Mat.Grass], [L.Plaza, Mat.Plaza], [L.Side, Mat.Sidewalk], [L.MinorA, Mat.Asphalt], [L.MinorC, Mat.Cobble], [L.MinorD, Mat.Dirt], [L.PedC, Mat.Cobble], [L.PedP, Mat.Plaza], [L.PathP, Mat.Plaza], [L.PathS, Mat.Sidewalk], [L.Cycle, Mat.Asphalt], [L.Platform, Mat.Plaza], [L.Ballast, Mat.Ballast], [L.PathD, Mat.Dirt],
     [L.Pitch, Mat.Pitch], [L.Play, Mat.Playground], [L.Park, Mat.Asphalt], [L.Sand, Mat.Sand], [L.GrassTop, Mat.Grass], [L.Wood, Mat.Wood], [L.Cemetery, Mat.Cemetery], [L.Grass, Mat.Grass], [L.Dirt, Mat.Dirt], [L.Farm, Mat.Farmland], [L.Rock, Mat.Rock], [L.Snow, Mat.Snow], [L.Yard, Mat.Ballast], [L.Quay, Mat.Quay],
     [L.CoverWood, Mat.Wood], [L.CoverGrass, Mat.Grass], [L.CoverFarm, Mat.Farmland], [L.CoverSand, Mat.Sand], [L.CoverDirt, Mat.Dirt], [L.CoverSnow, Mat.Snow]];
   for (const [l, v] of m) MAT[l] = v;
@@ -157,11 +157,14 @@ function water(ctx: BlockContext, st: Streets, built: Built, put: (l: L, r: Arra
 }
 function areas(ctx: BlockContext, put: (l: L, r: ArrayLike<number>) => void, putPoly: (l: L, f: Feat) => void) {
   const ground = (f: Feat) => f.type === 3 && !(Number(f.p.level) !== 0 && f.p.level !== undefined) && f.p.is_underground !== true, wood = ctx.land.filter((f) => f.type === 3 && LAND[f.cls] === L.Wood && ground(f)), size = (f: Feat) => f.parts.reduce((s, r) => s + area2(r) / 2, 0);
+  const paved = ctx.landUse.filter((f) => f.sub === 'pedestrian' && ground(f));
   for (const f of ctx.landUse) {
     if (!ground(f)) continue; if (f.sub === 'pedestrian') { putPoly(L.Plaza, f); continue; }
     let l = LAND_USE[f.cls]; if (l === undefined) continue;
     // a clearing drawn on top of a bigger wood
     if (l === L.Grass && wood.length) { const a = size(f), [x, z] = f.parts[0]; if (wood.some((w) => size(w) > a * 1.5 && inRings(w.parts, x, z) && inRings(w.parts, f.parts[0][Math.floor(f.parts[0].length / 4) * 2], f.parts[0][Math.floor(f.parts[0].length / 4) * 2 + 1]))) l = L.GrassTop; }
+    // squares are mapped over everything on them: a lawn inside a bigger one lies on top of its paving
+    if (l === L.Grass && paved.length) { const a = size(f), r = f.parts[0], at = (k: number): [number, number] => { const i = Math.floor((r.length / 2) * k) * 2, j = (i + 2) % r.length; return [(r[i] + r[j]) / 2, (r[i + 1] + r[j + 1]) / 2]; }; if (paved.some((q) => size(q) > a * 1.2 && [0.1, 0.45, 0.8].filter((k) => inRings(q.parts, ...at(k))).length > 1)) l = L.Lawn; }
     putPoly(l, f);
   }
   for (const f of ctx.land) if (ground(f) && f.cls in LAND) putPoly(LAND[f.cls], f);

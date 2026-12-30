@@ -28,7 +28,7 @@ export function buildNets(ctx: BlockContext): NetBlock {
   return {
     key: ctx.key, walk: guard('walk', () => buildWalk(ctx, decks), emptyPart),
     drive: guard('drive', () => buildDrive(ctx, decks), () => ({ ...emptyPart(), oneway: u8(), half: new Float32Array(), lanes: u8(), speed: u8(), bus: u8() })),
-    rail: guard('rail', () => buildRail(ctx, decks), () => ({ ...emptyPart(), under: u8() })), lifts: liftsOf(ctx),
+    rail: guard('rail', () => buildRail(ctx, decks), () => ({ ...emptyPart(), under: u8() })), lifts: liftsOf(ctx), latin: ctx.latin,
   };
 }
 /** `laps` collects milliseconds per builder, for profiling */

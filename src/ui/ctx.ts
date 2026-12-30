@@ -12,6 +12,7 @@ export interface State {
   screen: Screen; area: AreaInfo | null; from: Endpoint | null; to: Endpoint | null;
   routes: RouteOption[]; route: RouteOption | null; hour: number; quality: Quality | 'auto'; labels: boolean; muted: boolean;
   /** names given to the router for ends that have none of their own; shown in the current language instead */ said: string[];
+  /** why an option has left the list */ gone: TextKey | null;
 }
 export interface Ctx {
   readonly root: HTMLElement; readonly init: UiInit; readonly act: AppActions; readonly on: Actions; i: I18n; readonly s: State;
@@ -37,17 +38,25 @@ type Named = { name: string; names?: Partial<Record<Lang, string>> };
 /** scripts a reader of that language can read; everybody else gets the English name when there is one */
 const READS: Partial<Record<Lang, RegExp>> = { ja: /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u, zh: /\p{Script=Han}/u, ru: /\p{Script=Cyrillic}/u, ar: /\p{Script=Arabic}/u }, FOREIGN = /(?!\p{Script=Latin})\p{L}/u;
 export const nameOf = (c: Ctx, o: Named) => { const l = c.i.lang; return o.names?.[l] ?? (o.names?.en && FOREIGN.test(o.name) && !READS[l]?.test(o.name) ? o.names.en : o.name); };
+/** a region or another name from the data that has no translation: spelled in Latin letters where a rule knows how, left out where nobody could read it */
+export const legible = (c: Ctx, s: string | undefined, country?: string) => (!s || !FOREIGN.test(s) || READS[c.i.lang]?.test(s) ? s : romanize(s, country) ?? undefined);
 /** the name written on signs there, when it differs from the one shown */
 export const localName = (c: Ctx, o: Named) => (o.name !== nameOf(c, o) ? o.name : '');
 export const cityName = (c: Ctx, a: AreaInfo | null) => (a?.city ? nameOf(c, a.city) : a ? c.i.country(a.country) || c.i.t('openCountry') : '');
+/** a street in letters the visitor can read, and as it stands on the street sign when that differs */
+export const roadName = (c: Ctx, street: string) => { const en = street && c.act.latin(street); return en ? nameOf(c, { name: street, names: { en } }) : street; };
+export const roadSign = (c: Ctx, street: string) => (roadName(c, street) !== street ? street : '');
+/** the same for a stop: what is written on its sign */
+export const stopSign = (c: Ctx, idx: number | undefined) => { const s = idx === undefined ? undefined : c.act.transit().stops[idx]; return s ? localName(c, s) : ''; };
 export const stopName = (c: Ctx, idx: number | undefined, fallback = '') => { const s = idx === undefined ? undefined : c.act.transit().stops[idx]; return (s && nameOf(c, s)) || fallback || c.i.t('stopPlain'); };
 /** what the vehicle shows as its destination, for eyes that may not read the local script */
+export function headSign(c: Ctx, p: TransitPattern | undefined): string { return p?.headsign && headOf(c, p) !== p.headsign ? p.headsign : ''; }
 export function headOf(c: Ctx, p: TransitPattern | undefined): string {
   const h = p?.headsign; if (!h) return ''; const S = c.act.transit().stops, i = [...p.stops].reverse().find((q) => S[q]?.name === h); return nameOf(c, i !== undefined ? S[i]! : { name: h, names: { en: romanize(h, c.s.area?.country) ?? undefined } });
 }
 export function endName(c: Ctx, e: Endpoint | null): string {
   if (!e) return ''; if (e.kind === 'place') return nameOf(c, e.place); if (e.kind === 'stop') return stopName(c, e.stop, e.name);
-  return e.label ?? c.i.t(e.from === 'gps' ? 'myLocation' : 'mapPoint');
+  return e.label ? roadName(c, e.label) : c.i.t(e.from === 'gps' ? 'myLocation' : 'mapPoint');
 }
 export const endIcon = (e: Endpoint): IconName => (e.kind === 'place' ? e.place.cat : e.kind === 'stop' ? modeIcon(e.mode ?? 'bus') : e.from === 'gps' ? 'locate' : e.from === 'street' ? 'street' : 'arrive');
 /** names of leg ends come from the router in the data language; sights and stops are shown in the visitor's language */
@@ -55,7 +64,8 @@ export function legEnd(c: Ctx, e: { name: string; stop?: number; place?: string 
   if (e.stop !== undefined) return stopName(c, e.stop, e.name);
   if (e.place) { const p = c.s.area?.sights.find((x) => x.id === e.place); if (p) return nameOf(c, p); }
   for (const q of [c.s.from, c.s.to]) if (q && q.kind === 'point' && !q.label && (!e.name || c.s.said.includes(e.name))) return endName(c, q);
-  return e.name;
+  for (const q of [c.s.from, c.s.to]) if (q?.kind === 'stop' && q.name === e.name) return endName(c, q);
+  return roadName(c, e.name);
 }
 
 // --- line colours -------------------------------------------------------------------------

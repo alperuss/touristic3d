@@ -32,8 +32,8 @@ export const zh: Dict = {
 
   waysTitle: '怎么去', searching: '正在寻找最佳路线…', noRoutes: '两点之间没有找到路线。请选择离街道更近的起点。',
   noTransit: '这一地区暂无开放的公共交通数据，因此只显示步行和出租车。',
-  fewTransit: '这座城市的公共交通数据还不完整。当地的线路可能比这里显示的更多。', tripFailed: '这段旅程无法播放。请换一种走法或换一个起点。', stopPlain: '车站',
-  fastest: '最快', lessWalking: '少走路', fewestTransfers: '换乘最少', scenic: '风景好', walkOnly: '步行', rail: '轨道交通', busTag: '公交', ferryTag: '轮渡', taxiTag: '出租车', lastByCable: '最后乘缆车，{d}',
+  fewTransit: '这座城市的公共交通数据还不完整。当地的线路可能比这里显示的更多。', goneTaxi: '我们已从列表中去掉出租车：地图上没有道路连接这两个地点，中间可能隔着水，也可能是数据缺失。', goneTrip: '我们已从列表中去掉这条路线：地图上缺少其中一段。请试试其他方式或换一个起点。', stopPlain: '车站',
+  fastest: '最快', fastestPublic: '公共交通最快', orderTaxi: '最省力的在前，出租车在最后', orderEasy: '最省力的在前', lessWalking: '少走路', fewestTransfers: '换乘最少', scenic: '风景好', walkOnly: '步行', rail: '轨道交通', busTag: '公交', ferryTag: '轮渡', taxiTag: '出租车', lastByCable: '最后乘缆车，{d}',
   onFoot: '步行 {d}', uphill: '上坡 {n}', transfersN: { other: '换乘 {n} 次' }, direct: '直达',
   playTrip: '播放行程', details: '详情', wait: '等待 {t}', approx: '大约', circa: '约', towards: '开往{h}', walkTo: '步行至{n}', getOn: '在{n}上车', getOff: '在{n}下车', stopsN: { other: '{n} 站' },
   via: '经{s}', estimate: '时间和班次间隔均为估计值，并非实时时刻表。', start: '起点', destination: '终点',

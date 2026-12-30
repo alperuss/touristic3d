@@ -50,12 +50,13 @@ const BRICKS = [0x9a5a40, 0x8a4a35, 0xa8694c, 0xa9875e, 0x7a4336, 0xb08c68], STO
 
 export function design(b: BInfo): Spec {
   const r = rng(b.seed * 7919 + 13), s = b.style, t = b.type, part = (b.flags & BFlag.Part) !== 0, known = (b.flags & BFlag.ColorKnown) !== 0, historic = (b.flags & BFlag.Historic) !== 0, bulk = Math.max(b.H, b.bulk ?? 0);
-  const monu = MONU.has(t) || ((b.flags & BFlag.Monument) !== 0 && bulk < 60 && t !== BType.Office), one = [...Array(12)].map(() => r());
+  const kura = t === BType.Small && historic && b.country === 'JP' && (b.flags & BFlag.Monument) !== 0; // turrets and store houses of a castle
+  const monu = MONU.has(t) || ((b.flags & BFlag.Monument) !== 0 && !kura && bulk < 60 && t !== BType.Office), one = [...Array(12)].map(() => r());
   const tall = bulk > 42, shops = (b.flags & BFlag.HasShops) !== 0, house = t === BType.House || (t === BType.Residential && bulk < 8.5 && b.area < 260);
   let mat: Wall;
   if (monu || t === BType.Military) mat = t === BType.Castle ? Wall.Rubble : t === BType.Temple && b.H < 12 && lum(b.color) < 0.7 ? Wall.Timber : Wall.Ashlar;
   else if (t === BType.Industrial) mat = one[0] < 0.45 ? Wall.Metal : one[0] < 0.7 ? Wall.Brick : Wall.Concrete;
-  else if (t === BType.Small) mat = one[0] < 0.5 ? Wall.Plaster : one[0] < 0.75 ? Wall.Timber : Wall.Concrete;
+  else if (t === BType.Small) mat = one[0] < 0.5 || kura ? Wall.Plaster : one[0] < 0.75 ? Wall.Timber : Wall.Concrete;
   else if (tall && BIG.has(t)) mat = one[0] < (t === BType.Residential ? 0.18 : 0.5) ? Wall.Glass : one[0] < 0.75 ? Wall.Concrete : one[0] < 0.88 ? Wall.Ashlar : Wall.Brick;
   else if (t === BType.Office && bulk > 14 && !historic) mat = one[0] < 0.28 ? Wall.Glass : one[0] < 0.62 ? Wall.Concrete : one[0] < 0.8 ? Wall.Ashlar : Wall.Brick;
   else {
@@ -63,7 +64,7 @@ export function design(b: BInfo): Spec {
     mat = pick(keys.map((k, i) => ({ k, w: Math.max(w[i], 1e-4) })), one[0]).k;
   }
   let rgb = b.color;
-  if (known) { if (mat === Wall.Glass && sat(rgb) > 0.3) mat = Wall.Concrete; if (mat === Wall.Brick && !brickish(rgb)) mat = lum(rgb) > 0.55 && sat(rgb) < 0.3 ? Wall.Ashlar : Wall.Plaster; }
+  if (known) { if (mat === Wall.Glass && sat(rgb) > 0.3) mat = Wall.Concrete; else if (mat === Wall.Glass && lum(rgb) > 0.6 && (rgb >> 16) > (rgb & 255) + 10) mat = Wall.Ashlar; /* somebody tagged a cream or sand coloured front: stone, not a curtain wall */ if (mat === Wall.Brick && !brickish(rgb)) mat = lum(rgb) > 0.55 && sat(rgb) < 0.3 ? Wall.Ashlar : Wall.Plaster; }
   else if (mat === Wall.Brick && s.material.brick > 0.3) { if (lum(rgb) > 0.7) mat = Wall.Plaster; } // painted or rendered house in a brick town
   else if (mat === Wall.Brick) rgb = brickish(rgb) ? mixHex(rgb, BRICKS[(one[1] * 5) | 0], 0.35) : BRICKS[(one[1] * BRICKS.length) | 0];
   else if (mat === Wall.Ashlar) rgb = s.material.stone > 0.3 && !monu ? rgb : mixHex(rgb, STONES[(one[1] * STONES.length) | 0], monu ? 0.8 : 0.6);
@@ -96,6 +97,7 @@ export function design(b: BInfo): Spec {
   // windows
   const F = q.fh;
   if (mat === Wall.Glass) { q.win = Win.Curtain; q.pitch = 1.3 + 0.5 * ((one[5] * 3) | 0) * 0.5; q.ww = 5; q.sill = one[8] < 0.5 ? 0.1 : 0.7; q.wh = F - q.sill - 0.35; q.frame = one[9] < 0.5 ? 7 : one[9] < 0.8 ? 6 : 5; q.surround = 0; }
+  else if (kura) { q.win = Win.Small; q.pitch = 3.6 + one[5]; q.ww = 0.7; q.wh = 0.8; q.sill = Math.max(1.2, Math.min(F, b.H) - 1.6); q.frame = 9; q.surround = 0; q.cornice = 0; q.quoins = false; }
   else if (t === BType.Industrial) { q.win = Win.Small; q.pitch = 4.4; q.ww = 2.8; q.wh = Math.min(1.1, F * 0.35); q.sill = F - q.wh - 0.5; q.frame = 6; }
   else if (walk) { // posts with lattices between them all the way
     if (!known && b.country === 'JP') { q.mat = Wall.Plaster; q.rgb = 0xeae4d6; } q.win = Win.Lattice; q.pitch = 3.1 + one[5] * 0.3; q.ww = 2.35; q.sill = 0.75; q.wh = clamp(b.H - 1.5, 1.2, 2.5); q.frame = 9; q.surround = 0; q.cornice = 0; }

@@ -4,6 +4,7 @@
  * hanging straight down (limbs are easy to thicken around a vertical axis), facing -Z.
  */
 import * as THREE from 'three';
+import { coarse, stack } from '../world/coarse';
 import { clamp, lerp } from '../core/math';
 
 export const enum Bone { Torso, Leg, Arm, Head, Skirt }
@@ -90,4 +91,8 @@ export function crowdGeometry(lod: 0 | 1): THREE.BufferGeometry {
   return g.build();
 }
 /** triangles an average passer-by really shows (hidden pieces are folded away) */
-export const crowdTriangles = (g: THREE.BufferGeometry, mask: number) => { const p = g.getAttribute('aPart'), ix = g.index!; let n = 0; for (let i = 0; i < ix.count; i += 3) { const b = p.getZ(ix.getX(i)); if (b < 0 || (mask >> b) & 1) n++; } return n; };
+/** the shadow of a person: the same body from a tenth of the triangles, joints and garments kept apart */
+export function crowdShadow(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const p = g.getAttribute('aPart'), I = g.index!, s = stack([I.array, coarse({ position: g.getAttribute('position').array, index: I.array, tag: (v) => Math.round(p.getX(v)) * 64 + Math.round(p.getZ(v)) }, 0.07)], p.count); g.setIndex(new THREE.BufferAttribute(s.index, 1)); g.userData.cuts = s.cuts; g.setDrawRange(0, s.cuts[1]); return g;
+}
+export const crowdTriangles = (g: THREE.BufferGeometry, mask: number) => { const p = g.getAttribute('aPart'), ix = g.index!, all = (g.userData.cuts as number[] | undefined)?.[1] ?? ix.count; let n = 0; for (let i = 0; i < all; i += 3) { const b = p.getZ(ix.getX(i)); if (b < 0 || (mask >> b) & 1) n++; } return n; };

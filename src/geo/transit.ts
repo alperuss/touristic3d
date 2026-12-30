@@ -209,9 +209,9 @@ export class TransitWorld {
     }
     for (const l of lines.values()) {
       const main = l.patterns.reduce((p, q) => (q.stops.length > p.stops.length ? q : p));
-      const ends = [stops[main.stops[0]!]!.name, stops[main.stops[main.stops.length - 1]!]!.name].filter(Boolean);
-      l.name ||= [...new Set(ends)].join(' – ');
-      l.ref ||= l.name.length <= 14 ? l.name : '';
+      const ends = [stops[main.stops[0]!]!, stops[main.stops[main.stops.length - 1]!]!].filter((x) => x.name), title = (n: string[]) => [...new Set(n)].join(' – ');
+      if (!l.name) { l.name = title(ends.map((x) => x.name)); if (ends.some((x) => x.names?.en)) l.nameEn = title(ends.map((x) => x.names?.en ?? x.name)); }
+      l.ref ||= [l.nameEn, l.name].find((x) => x && x.length <= 14) ?? '';
       if (l.mode === 'funicular' && !l.headwayKnown) l.headway = Math.min(900, Math.max(240, main.run[main.run.length - 1]! + 150)); // two cars on one rope: one leaves when the other arrives
       for (const i of new Set(l.patterns.flatMap((p) => p.stops))) stops[i]!.lines.push(l.id);
     }
@@ -219,13 +219,17 @@ export class TransitWorld {
   }
 }
 
+/** does the longer name begin with the short one: "Uruguai / Tijuca" and "Uruguai" */
+function begins(long: string, short: string): boolean { const f = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(), p = f(short), q = f(long); return !!p && q.startsWith(p) && !/^[\p{L}\p{N}]/u.test(q.slice(p.length)); }
 function pattern(id: string, sign: string, list: number[], mode: Mode, stops: readonly TransitStop[]): TransitPattern {
   const dist = [0], run = [0];
   for (let i = 1; i < list.length; i++) {
     const p = stops[list[i - 1]!]!, q = stops[list[i]!]!, d = Math.max(Math.hypot(q.x - p.x, q.z - p.z) * DETOUR[mode], 1);
     dist.push(dist[i - 1]! + d); run.push(run[i - 1]! + (i > 1 ? dwellSeconds(mode, d) : 0) + legSeconds(mode, d));
   }
-  const last = list[list.length - 1]!;
+  const last = list[list.length - 1]!, A = stops[list[0]!]!, B = stops[last]!;
+  // both directions tagged with the same end (Rio's line 1): nobody rides towards the stop where the line starts, unless it comes back there
+  if (sign && begins(A.name, sign) && !begins(B.name, sign) && !begins(sign, B.name) && Math.hypot(A.x - B.x, A.z - B.z) > 700) sign = '';
   const ring = list[0] === last; // "towards Battery Park" helps nobody who boards there: a ring has no end
   return { id, headsign: ring && (!sign || sign === stops[last]!.name) ? '' : sign || stops[last]!.name, stops: list, shape: null, dist, under: [], run, circular: ring };
 }

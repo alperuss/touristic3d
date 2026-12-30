@@ -27,13 +27,16 @@ export class Nets {
   readonly left: boolean; private masks = new Map<number, WaterMask & { r: Rect }>(); private folded: string[] = [];
   constructor(readonly frame: Frame) { this.left = driveLeft(frame.a.country); }
 
-  private lifts: Lift[] = [];
+  private lifts: Lift[] = []; private roman = new Map<string, string>();
+  /** a street name in Latin letters, when it is written in another script and the spelling is known */
+  latin(name: string): string | undefined { return this.roman.get(name); }
 
   has(key: number) { return this.keys.has(key); }
   /** merges one block; repeated keys are ignored */
   add(b: NetBlock) {
     if (this.keys.has(b.key)) return; this.keys.add(b.key); const [tx, ty] = keyTile(BLOCK_Z, b.key), r = this.frame.rect(BLOCK_Z, tx, ty), D = this.drive, R = this.rail;
     this.walk.add(b.key, r, b.walk); D.add(b.key, r, b.drive, (e, i) => { D.oneway[e] = b.drive.oneway[i]; D.half[e] = b.drive.half[i]; D.lanes[e] = b.drive.lanes[i]; D.speed[e] = b.drive.speed[i]; D.bus[e] = b.drive.bus[i]; D.under[e] = b.drive.under?.[i] ?? 0; }); R.add(b.key, r, b.rail, (e, i) => { R.under[e] = b.rail.under[i]; }); const w = (b.rail as RailBlock).water; if (w) this.masks.set(b.key, { ...w, r });
+    for (const [n, t] of b.latin ?? []) if (!this.roman.has(n)) this.roman.set(n, t);
     for (const l of b.lifts ?? []) if (!this.lifts.some((o) => o.name === l.name && o.pts.length === l.pts.length && o.pts.every((v, i) => Math.abs(v - l.pts[i]) < 1))) this.lifts.push(l); // four blocks share a tile
     this.walk.heal((x, z) => this.keys.has(this.frame.blockAt(x, z)), Walk.Link);
   }
@@ -58,7 +61,7 @@ export class Nets {
   /** streets whose name contains the text (accents and case ignored), nearest to the area centre first */
   streets(text: string, limit = 12): StreetHit[] {
     const q = fold(text.trim()); if (q.length < 2) return []; for (let i = this.folded.length; i < this.names.length; i++) this.folded.push(fold(this.names[i])); const best = new Map<number, StreetHit & { w: number }>();
-    const hit = this.folded.map((s, i) => { const k = i ? s.indexOf(q) : -1; return k < 0 ? 0 : k === 0 ? 3 : /[\s\-'’(]/.test(s[k - 1]) ? 2 : 1; });
+    const at = (s: string) => { const k = s.indexOf(q); return k < 0 ? 0 : k === 0 ? 3 : /[\s\-'’(]/.test(s[k - 1]) ? 2 : 1; }, hit = this.folded.map((s, i) => { const t = i ? this.roman.get(this.names[i]) : undefined; return i ? Math.max(at(s), t ? at(fold(t)) : 0) : 0; });
     for (const g of [this.drive, this.walk]) for (let e = 0; e < g.edges; e++) { const n = g.ename[e]; if (!hit[n]) continue; const m = ((g.g0[e] + g.g1[e]) >> 1) * 3, x = g.v[m], z = g.v[m + 2], d = Math.hypot(x, z), b = best.get(n); if (!b || d < b.d) best.set(n, { name: g.names[n], x, z, d, w: hit[n] }); }
     return [...best.values()].sort((a, b) => b.w - a.w || a.d - b.d).slice(0, limit).map(({ name, x, z, d }) => ({ name, x, z, d }));
   }
@@ -111,7 +114,7 @@ export class Nets {
   }
   /** taxi ride: from kerb to kerb, ready to drive on */
   routeDrive(from: ArrayLike<number>, to: ArrayLike<number>, o: { max?: number; reach?: number } = {}): DriveRoute | null {
-    const g = this.drive, r = o.reach ?? 1200, near = (p: ArrayLike<number>) => { const main = (q: Spot) => g.componentLength(g.to[q.h]) > 2500; let any: Spot[] = []; for (const d of [40, 90, 180, 450, 1200]) { if (d > r) break; const s = this.spots(p[0], p[2], d, 'car', 12), m = s.filter(main); if (m.length) return m.map((q) => ({ ...q, cost: q.cost * 0.25 })); if (!any.length) any = s; } return any; }, best = (relax: boolean) => (A.length && B.length ? search(g, A, B, this.driveRules('car', o.max ?? 7200, relax)).filter((q) => q).sort((a, b) => a!.cost - b!.cost)[0] : undefined); let A = near(from), B = near(to), f = best(false);
+    const g = this.drive, r = o.reach ?? 1200, near = (p: ArrayLike<number>) => { const main = (q: Spot) => g.componentLength(g.to[q.h]) > 2500, clear = (q: Spot): Spot => { const L = g.elen[q.h >> 1], a = g.degree(g.from(q.h)) > 2 ? 15 : 0, b = g.degree(g.to[q.h]) > 2 ? 15 : 0; return { ...q, s: L > a + b + 4 ? Math.min(L - b, Math.max(a, q.s)) : L / 2 }; } /* not in the mouth of a junction: the kerb turns away there and the traveller would wait on the carriageway */; let any: Spot[] = []; for (const d of [40, 90, 180, 450, 1200]) { if (d > r) break; const s = this.spots(p[0], p[2], d, 'car', 12).map(clear), m = s.filter(main); if (m.length) return m.map((q) => ({ ...q, cost: q.cost * 0.25 })); if (!any.length) any = s; } return any; }, best = (relax: boolean) => (A.length && B.length ? search(g, A, B, this.driveRules('car', o.max ?? 7200, relax)).filter((q) => q).sort((a, b) => a!.cost - b!.cost)[0] : undefined); let A = near(from), B = near(to), f = best(false);
     // car parks behind a barrier, one-way pockets, pedestrian quarters: first look further around, then bend the rules
     for (const relax of [false, true]) if (!f) { const wide = (p: ArrayLike<number>) => this.spots(p[0], p[2], 306, 'car', 12, 70, relax).map((q) => ({ ...q, cost: q.cost * 0.25 })); A = wide(from); B = wide(to); f = best(relax); } if (!f) return null; const legs: Leg[] = legsOf(g, f.path, A[f.source].s, B[f.target].s), pts = lanePath(g, legs, { left: this.left, halfWidth: 0.93, offset: true, radius: 5.5 }); if (pts.length < 6) return null;
     let length = 0; for (let i = 3; i < pts.length; i += 3) length += Math.hypot(pts[i] - pts[i - 3], pts[i + 1] - pts[i - 2], pts[i + 2] - pts[i - 1]); const names: string[] = []; for (const h of f.path) { const n = g.name(h >> 1); if (n && names[names.length - 1] !== n) names.push(n); }

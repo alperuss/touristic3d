@@ -1,23 +1,26 @@
 /** Things that follow lines through a block: tram and railway tracks, outdoor stairs, lane wear and manholes. */
-import { Mat, RoadClass, Walk, type RailDef } from '../../contracts';
+import { type BridgeDef, Mat, RoadClass, Walk, type RailDef } from '../../contracts';
 import { rng } from '../../core/math';
 import { BlockSurface, type BlockInput } from './block-surface';
 import { decal, Dk } from './geometry';
 import { isRaised, LIFT, Sx, type GroundLook } from './look';
 import { Mesh, type MeshData } from './mesh';
 import { Kd, Solid, stations, type V3 } from './solid';
+import { HUMPED } from '../landmarks/hero/table';
 
 export interface Lines { a: Uint32Array; kind: Uint8Array; geo: Uint32Array; v: Float32Array }
-export interface DetailInput extends BlockInput { rails: RailDef[]; walk: Lines | null; drive: (Lines & { half: Float32Array; lanes: Uint8Array; oneway: Uint8Array }) | null }
+export interface DetailInput extends BlockInput { rails: RailDef[]; bridges?: BridgeDef[]; walk: Lines | null; drive: (Lines & { half: Float32Array; lanes: Uint8Array; oneway: Uint8Array }) | null }
 export interface Details { ground: MeshData | null; solid: MeshData | null; decal: MeshData | null }
 /** height of the rail head over the track line (tracks on ballast; street rails are flush) */
 export const RAIL_TOP = 0.15;
 const GAUGE = 1.435;
 
+const onLine = (p: ArrayLike<number>, x: number, z: number): number => { let m = Infinity; for (let i = 3; i < p.length; i += 3) { const ax = p[i - 3], az = p[i - 1], dx = p[i] - ax, dz = p[i + 2] - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return m; };
 export function buildDetails(b: DetailInput, look: GroundLook, S = new BlockSurface(b)): Details {
   const G = new Mesh(), K = new Solid(), D = new Mesh();
   for (const r of b.rails) if (r.kind !== 'subway' || !r.bridge || r.pts.length > 5) track(r, S, G, K);
-  if (b.walk) for (let e = 0; e < b.walk.kind.length; e++) if (b.walk.kind[e] === Walk.Steps) stairs(b.walk.v.subarray(b.walk.geo[e] * 3, b.walk.geo[e + 1] * 3), S, G, K);
+  const own = (b.bridges ?? []).filter((d) => HUMPED.some((h) => h.name === d.name)); // a landmark model brings the stairs over these
+  if (b.walk) for (let e = 0; e < b.walk.kind.length; e++) if (b.walk.kind[e] === Walk.Steps) { const v = b.walk.v.subarray(b.walk.geo[e] * 3, b.walk.geo[e + 1] * 3), n = v.length - 3; if (!own.length || !own.some((d) => onLine(d.pts, (v[0] + v[n]) / 2, (v[2] + v[n + 2]) / 2) < d.width / 2 + 0.5)) stairs(v, S, G, K); }
   if (b.drive) wear(b.drive, S, D, look);
   const f = (m: Mesh) => (m.nx ? m.done() : null); return { ground: f(G), solid: f(K), decal: f(D) };
 }

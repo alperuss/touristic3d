@@ -162,7 +162,7 @@ export class PlacesWorld {
   async nearestCity(lon: number, lat: number): Promise<City> {
     const t = await this.cityTable(); let best = -1, bs = Infinity;
     for (let ring = 1; ring <= 64 && best < 0; ring *= 4) for (const k of cellsAround(lon, lat, ring)) for (const i of t.grid.get(k) ?? []) {
-      const d = distanceKm(lon, lat, t.lon[i] / 1e4, t.lat[i] / 1e4), s = (d + 0.3) / (2 + Math.sqrt(t.pop[i]) * 0.017); if (s < bs) { bs = s; best = i; }
+      const d = distanceKm(lon, lat, t.lon[i] / 1e4, t.lat[i] / 1e4), s = (d + 0.3) / (2 + Math.sqrt(t.pop[i]) * 0.017) * (/[区區]$|구$/.test(t.name[i]) ? 4 : 1) /* a ward (Shibuya, Sumida): the visitor is in Tokyo */; if (s < bs) { bs = s; best = i; }
     }
     return this.city(t, Math.max(0, best));
   }

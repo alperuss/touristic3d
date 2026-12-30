@@ -62,7 +62,7 @@ export type BridgeKind = 'road' | 'foot' | 'rail';
 export interface BridgeDef { id: string; name?: string; kind: BridgeKind; width: number; thickness: number; pts: number[] /* xyz.. deck surface centreline */; overWater: boolean; span: number /* longest free span, m */; sidewalk: number; form?: 'beam' | 'arch' | 'truss' | 'suspension' | 'stayed' /* structure, where the map knows it */; main?: [number, number] /* main span in metres along pts, may reach beyond both ends when the bridge goes on in the next block */; tower?: { top: number /* y */; stone: boolean } /* mapped pylons */; paint?: number /* colour of the steel */ }
 export interface RailDef { kind: 'tram' | 'rail' | 'subway' | 'funicular' | 'monorail'; pts: number[]; bridge: boolean }
 /** Worship buildings and towers that get a generated model instead of a box (mosque dome, church steeple, pagoda...). */
-export interface ShrineDef { kind: 'mosque' | 'church' | 'cathedral' | 'orthodox' | 'temple' | 'pagoda' | 'hindu' | 'synagogue'; x: number; y: number; z: number; heading: number; sx: number; sz: number; h: number; towers: { x: number; z: number; h: number }[]; seed: number; name?: string; id: string }
+export interface ShrineDef { kind: 'mosque' | 'church' | 'cathedral' | 'orthodox' | 'temple' | 'pagoda' | 'hindu' | 'synagogue' | 'maya' /* ruins of Mesoamerica */; x: number; y: number; z: number; heading: number; sx: number; sz: number; h: number; towers: { x: number; z: number; h: number }[]; seed: number; name?: string; id: string }
 
 // --- networks: one NetBlock per BLOCK, merged by src/geo/nets.ts into one growing graph ---
 export const enum Walk { Sidewalk, Zebra, Signal, Unmarked, Pedestrian, Footway, Steps, Path, Link, Shared, Underpass, Bridge }
@@ -77,7 +77,7 @@ export interface NetPart {
 }
 export interface DriveNet extends NetPart { oneway: Uint8Array /* 1 = a->b only (already oriented) */; half: Float32Array /* half carriageway width */; lanes: Uint8Array; speed: Uint8Array /* km/h */; bus: Uint8Array /* buses allowed even if cars are not */; under?: Uint8Array /* 1 = in a tunnel: nobody gets in or out of a taxi there */ }
 export interface RailNet extends NetPart { under: Uint8Array }
-export interface NetBlock { key: number; walk: NetPart; drive: DriveNet; rail: RailNet; lifts?: Lift[] }
+export interface NetBlock { key: number; walk: NetPart; drive: DriveNet; rail: RailNet; lifts?: Lift[]; /** street names in other scripts -> in Latin letters */ latin?: [string, string][] }
 /** a cable car as far as the map tile shows it: x,z pairs */
 export interface Lift { name: string; pts: number[] }
 
@@ -147,7 +147,7 @@ export interface VehicleSpec {
 }
 export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
   bus:       { length: 12.0, width: 2.55, height: 3.1, floor: 0.34, sections: [[-6, 6]], doors: [{ z: -4.75, w: 1.2, board: true, alight: false }, { z: 0.25, w: 1.25, board: false, alight: true }, { z: 4.0, w: 1.2, board: false, alight: true }], bothSides: false, reader: [0.62, 1.15, -4.35], ride: { pos: [0.85, 0.34, 1.75], heading: 0, sit: true }, fpsEye: [0.8, 1.62, 1.6], maxSpeed: 12.5, accel: 0.95, cap: 28 },
-  tram:      { length: 30.0, width: 2.65, height: 3.4, floor: 0.35, sections: [[-15, -9.6], [-9.6, -3.2], [-3.2, 3.2], [3.2, 9.6], [9.6, 15]], doors: [{ z: -11.6, w: 1.3, board: true, alight: true }, { z: -6.4, w: 1.4, board: true, alight: true }, { z: 0, w: 1.4, board: true, alight: true }, { z: 6.4, w: 1.4, board: true, alight: true }, { z: 11.6, w: 1.3, board: true, alight: true }], bothSides: true, reader: null, ride: { pos: [0.85, 0.35, -1.9], heading: Math.PI / 2, sit: false }, fpsEye: [0.75, 1.95, -1.9], maxSpeed: 13, accel: 0.9, cap: 60 },
+  tram:      { length: 30.0, width: 2.65, height: 3.4, floor: 0.35, sections: [[-15, -9.6], [-9.6, -3.2], [-3.2, 3.2], [3.2, 9.6], [9.6, 15]], doors: [{ z: -11.6, w: 1.3, board: true, alight: true }, { z: -6.4, w: 1.4, board: true, alight: true }, { z: 0, w: 1.4, board: true, alight: true }, { z: 6.4, w: 1.4, board: true, alight: true }, { z: 11.6, w: 1.3, board: true, alight: true }], bothSides: true, reader: null, ride: { pos: [0.85, 0.35, -1.9], heading: Math.PI / 2, sit: false }, fpsEye: [0.75, 1.95, -1.15], maxSpeed: 13, accel: 0.9, cap: 60 },
   train:     { length: 104.0, width: 2.9, height: 3.9, floor: 1.1, sections: [[-52, -26.2], [-25.8, -0.2], [0.2, 25.8], [26.2, 52]], doors: [-46, -39, -32, -20, -13, -6, 6, 13, 20, 32, 39, 46].map((z) => ({ z, w: 1.4, board: true, alight: true })), bothSides: true, reader: null, ride: { pos: [1.0, 1.1, -16.4], heading: 0, sit: true }, fpsEye: [0.95, 2.35, -16.6], maxSpeed: 30, accel: 0.7, cap: 90 },
   metro:     { length: 86.0, width: 3.0, height: 3.6, floor: 1.05, sections: [[-43, -21.7], [-21.5, -0.1], [0.1, 21.5], [21.7, 43]], doors: [-37.5, -32, -26.8, -16, -10.7, -5.4, 5.4, 10.7, 16, 26.8, 32, 37.5].map((z) => ({ z, w: 1.4, board: true, alight: true })), bothSides: true, reader: null, ride: { pos: [0.95, 1.05, -8], heading: Math.PI / 2, sit: false }, fpsEye: [0.8, 2.65, -8], maxSpeed: 20, accel: 1.0, cap: 80 },
   funicular: { length: 32.0, width: 2.9, height: 3.5, floor: 1.0, sections: [[-16, 0], [0, 16]], doors: [-12, -4.2, 4.2, 12].map((z) => ({ z, w: 1.5, board: true, alight: true })), bothSides: true, reader: null, ride: { pos: [0.8, 1.0, -8], heading: 0, sit: false }, fpsEye: [0.4, 2.6, -14.4], maxSpeed: 9, accel: 0.8, cap: 40 },
@@ -217,7 +217,7 @@ export interface Leg {
 export type Turn = 'start' | 'straight' | 'left' | 'right' | 'slightLeft' | 'slightRight' | 'cross' | 'stairsUp' | 'stairsDown' | 'bridge' | 'underpass' | 'arrive';
 export interface WalkStep { at: number /* metre in the leg */; turn: Turn; street?: string; length: number; x: number; y: number; z: number }
 
-export type RouteTag = 'fastest' | 'lessWalking' | 'fewestTransfers' | 'scenic' | 'walkOnly' | 'rail' | 'bus' | 'ferry' | 'taxi';
+export type RouteTag = 'fastest' | 'fastestPublic' /* the quickest one is a taxi or a walk */ | 'lessWalking' | 'fewestTransfers' | 'scenic' | 'walkOnly' | 'rail' | 'bus' | 'ferry' | 'taxi';
 export interface RouteOption {
   id: string; legs: Leg[]; duration: number; walk: number; transfers: number; climb: number; tags: RouteTag[];
   modes: Mode[];

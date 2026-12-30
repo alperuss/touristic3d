@@ -36,8 +36,8 @@ export const en = {
   // --- routes
   waysTitle: 'Ways to get there', searching: 'Looking for the best ways…', noRoutes: 'No way was found between these two points. Try a start closer to a street.',
   noTransit: 'There is no open public transport data for this area yet, so you see the walk and a taxi ride.',
-  fewTransit: 'The public transport data for this city is still incomplete. You may find more lines on the spot than are shown here.', tripFailed: 'This trip could not be played. Try another way or another start.', stopPlain: 'Stop',
-  fastest: 'Fastest', lessWalking: 'Little walking', fewestTransfers: 'Fewest changes', scenic: 'Scenic', walkOnly: 'On foot', rail: 'By rail', busTag: 'By bus', ferryTag: 'By boat', taxiTag: 'Taxi', lastByCable: 'then by cable car, {d}',
+  fewTransit: 'The public transport data for this city is still incomplete. You may find more lines on the spot than are shown here.', goneTaxi: 'We took the taxi off the list: on our map no road joins these two places. There may be water in between, or a gap in the data.', goneTrip: 'We took that trip off the list: part of its way is missing on our map. Please try one of the others or another start.', stopPlain: 'Stop',
+  fastest: 'Fastest', fastestPublic: 'Fastest public transport', orderTaxi: 'Easiest way first, taxi last', orderEasy: 'Easiest way first', lessWalking: 'Little walking', fewestTransfers: 'Fewest changes', scenic: 'Scenic', walkOnly: 'On foot', rail: 'By rail', busTag: 'By bus', ferryTag: 'By boat', taxiTag: 'Taxi', lastByCable: 'then by cable car, {d}',
   onFoot: '{d} on foot', uphill: '{n} uphill', transfersN: { one: '{n} change', other: '{n} changes' }, direct: 'Direct',
   playTrip: 'Play the trip', details: 'Details', wait: 'wait {t}', approx: 'approx.', circa: 'about', towards: 'towards {h}', walkTo: 'Walk to {n}', getOn: 'Get on at {n}', getOff: 'Get off at {n}', stopsN: { one: '{n} stop', other: '{n} stops' },
   via: 'via {s}', estimate: 'Times and intervals are estimates, not a live timetable.', start: 'Start', destination: 'Destination',

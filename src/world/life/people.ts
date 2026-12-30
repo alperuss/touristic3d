@@ -4,15 +4,18 @@ import { Walk, type NetBlock, type TransitStop } from '../../contracts';
 import { angleDelta, clamp, damp, rng } from '../../core/math';
 import { walkAt } from '../props/signals';
 import { LifeGraph, type GEdge } from './graph';
+import type { Squares } from './squares';
 
 export interface CrowdSink { set(i: number, x: number, y: number, z: number, heading: number, speed: number, phase: number): void; count: number; commit(): void }
 interface Ped { e: GEdge; f: boolean; s: number; off: number; v: number; x: number; y: number; z: number; h: number; ph: number; pause: number }
 interface Extra { x: number; y: number; z: number; h: number; delay: number; ph: number; board: boolean }
 const DENS: Record<number, number> = { [Walk.Pedestrian]: 1 / 11, [Walk.Sidewalk]: 1 / 42, [Walk.Footway]: 1 / 60, [Walk.Zebra]: 1 / 40, [Walk.Signal]: 1 / 40, [Walk.Steps]: 1 / 70, [Walk.Path]: 1 / 130, [Walk.Shared]: 1 / 80, [Walk.Bridge]: 1 / 25, [Walk.Unmarked]: 1 / 200, [Walk.Link]: 1 / 100, [Walk.Underpass]: 0 };
+/** which way they turn at a node: a crossing is where people want to go, not a rare detour */
+const TURN: Record<number, number> = { ...DENS, [Walk.Zebra]: 1 / 15, [Walk.Signal]: 1 / 13 };
 
 export class People {
   private g = new LifeGraph(); private list: Ped[] = []; private r = rng(41); private extras: Extra[] = []; private busy: (x: number, z: number) => number = () => 1;
-  constructor(private sink: CrowdSink, private max: number) {}
+  constructor(private sink: CrowdSink, private max: number, /** those who do not keep to the paths */ private squares?: Squares) {}
   addBlock(b: NetBlock) { this.g.add(b.key, b.walk, (i) => b.walk.len[i] > 1); }
   removeBlock(key: number) { this.g.remove(key); this.list = this.list.filter((p) => p.e.block !== key); }
   /** 0..3 how busy a spot is (near sights, shops) */
@@ -20,9 +23,9 @@ export class People {
   /** is something driving towards this crossing that could not stop any more? */ private coming: (x: number, z: number) => boolean = () => false;
   setTraffic(f: (x: number, z: number) => boolean) { this.coming = f; }
   /** people around a stop: some wait with the traveller and get on, some get off */
-  setStop(stop: TransitStop | null, seed: number, arrivals: boolean) {
+  setStop(stop: TransitStop | null, seed: number, arrivals: boolean, side: 1 | -1 = -1) {
     this.extras = []; if (!stop || Number.isNaN(stop.heading)) return; const r = rng(seed), n = 3 + Math.floor(r() * 4), h = stop.heading, c = Math.cos(h), s = Math.sin(h);
-    for (let i = 0; i < n; i++) { const u = (i + 1) * 0.95 * (i % 2 ? 1 : -1) + (r() - 0.5) * 0.4, b = 0.2 + r() * 0.9; this.extras.push({ x: stop.x + c * u - s * b, y: stop.y, z: stop.z + s * u + Math.cos(h) * b, h: h + (r() - 0.5) * 0.9, delay: 0.4 + r() * 2.5 + i * 0.55, ph: r(), board: !arrivals }); }
+    for (let i = 0; i < n; i++) { const u = side * (i * 0.85 + 1.05) + (r() - 0.5) * 0.4, b = stop.mode === 'tram' ? r() * 0.45 /* an island between two tracks is narrow */ : (arrivals ? 0.2 : 0.5) + r() * 0.9; /* in a queue behind him, on the side the vehicle comes from: the other side belongs to the camera */ this.extras.push({ x: stop.x + c * u - s * b, y: stop.y, z: stop.z + s * u + Math.cos(h) * b, h: h + (r() - 0.5) * 0.9, delay: arrivals ? 3 + i * 0.8 + r() * 0.4 /* after the traveller, or he is hidden behind them on the step */ : 0.4 + r() * 2.5 + i * 0.55, ph: r(), board: !arrivals }); }
   }
   /** where people may appear, with weights: more of them close to the traveller, near sights and in walking streets */
   private map: { l: GEdge[]; w: number[]; sum: number; x: number; z: number; R: number; n: number } | null = null;
@@ -42,16 +45,16 @@ export class People {
     const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1e-6, N = this.near; for (let i = 0; i < N.length; i += 3) { const u = ((N[i] - a.x) * dx + (N[i + 2] - a.z) * dz) / L2; if (u < 0 || u > 0.97) continue; const x = a.x + dx * u - N[i], z = a.z + dz * u - N[i + 2]; if (x * x + z * z < 0.11 && a.y + (b.y - a.y) * u < N[i + 1] + 1.85) return true; } return false;
   }
   update(dt: number, f: THREE.Vector3, o: { night: number; radius: number; avoid?: THREE.Vector3; door?: { x: number; z: number; since: number /* s since the doors opened, <0 not yet */ } | null; hide: boolean; time?: number /* clock of the traffic lights */ }) {
-    this.near.length = this.crossing.length = 0; this.at.x = f.x; this.at.z = f.z; if (o.hide) { this.sink.count = 0; this.sink.commit(); return; } dt = Math.min(dt, 0.3); const want = Math.round(this.max * (1 - 0.35 * o.night)), fill = this.list.length < want * 0.5;
+    this.near.length = this.crossing.length = 0; this.at.x = f.x; this.at.z = f.z; if (o.hide) { this.sink.count = 0; this.sink.commit(); return; } dt = Math.min(dt, 0.3); let n = 0; const all = Math.round(this.max * (1 - 0.35 * o.night)), want = all - (this.squares?.update(dt, f.x, f.z, o.radius, Math.round(all * 0.42), this.busy(f.x, f.z), o.avoid, (x, y, z, h, v, ph) => this.put(n++, x, y, z, h, v, ph)) ?? 0), fill = this.list.length < want * 0.5;
     for (let k = 0; k < (fill ? 80 : 5) && this.list.length < want; k++) { const p = this.spawn(f, o.radius, fill ? 4 : o.radius * 0.45); if (p) this.list.push(p); }
-    let n = 0; const keep: Ped[] = [];
+    const keep: Ped[] = [];
     for (const p of this.list) {
       if (Math.hypot(p.x - f.x, p.z - f.z) > o.radius * 1.2) continue;
       if (p.pause > 0) { p.pause -= dt; this.put(n++, p.x, p.y, p.z, p.h, 0, p.ph); keep.push(p); continue; }
       p.s += (p.f ? 1 : -1) * p.v * dt; let alive = true;
       while (p.s < 0 || p.s > p.e.len) {
         const node = p.f ? p.e.b : p.e.a, over = p.f ? p.s - p.e.len : -p.s, opt = this.g.around(node).filter((i) => this.g.edges.get(i) !== p.e && (DENS[this.g.edges.get(i)!.kind] ?? 0) > 0); if (!opt.length) { p.f = !p.f; p.s = clamp(p.s, 0, p.e.len); break; }
-        let sum = 0; for (const i of opt) sum += DENS[this.g.edges.get(i)!.kind]; let q = this.r() * sum, id = opt[0]; for (const i of opt) if ((q -= DENS[this.g.edges.get(i)!.kind]) <= 0) { id = i; break; } const e = this.g.edges.get(id)!, f = e.a === node;
+        let sum = 0; for (const i of opt) sum += TURN[this.g.edges.get(i)!.kind]; let q = this.r() * sum, id = opt[0]; for (const i of opt) if ((q -= TURN[this.g.edges.get(i)!.kind]) <= 0) { id = i; break; } const e = this.g.edges.get(id)!, f = e.a === node;
         if (e.kind === Walk.Signal || e.kind === Walk.Zebra || e.kind === Walk.Unmarked) { const m = e.line.at(e.len / 2); if ((e.kind === Walk.Signal && o.time !== undefined && !walkAt(m.x, m.z, f ? m.heading : m.heading + Math.PI, o.time)) || this.coming(m.x, m.z)) { p.s = p.f ? p.e.len + 0.01 : -0.01; p.pause = 0.5 + this.r() * 0.7; break; } }
         p.e = e; p.f = f; p.s = p.f ? over : e.len - over; if (over > e.len) { alive = false; break; } p.off = clamp(p.off, -0.65, 0.65) * (e.kind === Walk.Pedestrian ? 3 : 1);
       }

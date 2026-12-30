@@ -157,6 +157,7 @@ def guide(c, fold, km, hubs, radius=18):
                 if cat: p["cat"] = cat
                 elif p["cat"] in hubs or p["cat"] == "hotel": p["cat"] = "other"
                 old = p["names"].get("en", "")
+                if best[2] and (old or p["name"])[:1].islower(): p["names"]["en"] = old = names[0]                    # "gion"
                 if best[2] and fold(old or p["name"]) != fold(names[0]) or not old and p["name"] != p["name"].encode("latin-1", "ignore").decode("latin-1"):
                     if old and old not in p["alt"]: p["alt"].insert(0, old)
                     if fold(names[0]) == fold(p["name"]): p["names"].pop("en", None)

@@ -31,6 +31,8 @@ plus the factual line number and colour. Libraries must be MIT/ISC/BSD/BSL-1.0/C
 | `tools/disk-source.ts` | tile source with disk cache for Node scripts; the dev server serves the same cache at `/__tiles` (use `new FolderSource('/__tiles')` in dev pages) |
 | `dev/<module>.html/.ts` | isolated test page per module, built on `dev/stage.ts` |
 
+Names: data keeps the local spelling everywhere; `names.en` (stops, sights) and `NetBlock.latin` / `Nets.latin()` (streets) hold the readable one, from the map or `core/romanize.ts`. The interface shows the readable name and the local one small beside it (`roadName`/`roadSign`, `stopName`/`stopSign` in `src/ui/ctx.ts`). Turkish case endings: `src/ui/i18n/suffix.ts`. Clock offsets for the sun: `core/zone.ts`. A trip that cannot be driven after all comes back through `UiHandle.unplayable` and leaves the list. `?lang=tr` in the address picks the language.
+
 ## Conventions
 * Units metres, X east, Y up, Z south. Heading radians, 0 north, clockwise. Models face -Z, so `rotation.y = -heading`.
 * BLOCK = z14 tile (download/processing), CELL = z16 tile (render/cull). `CellData` coordinates are relative to the cell centre.
@@ -62,3 +64,10 @@ Software rendering works and is reasonably quick at that size. **Look at your sc
 TypeScript scripts in Node: `npx tsx file.mts`. Put screenshots and scratch files in the scratchpad, never in the repo.
 Useful test points (lon,lat,country): Istanbul 28.977,41.006,TR; Paris 2.295,48.858,FR; Rome 12.492,41.890,IT; London -0.1246,51.5007,GB; Barcelona 2.174,41.403,ES; Tokyo 139.796,35.711,JP;
 New York -73.985,40.758,US; Cairo 31.262,30.046,EG; Bangkok 100.491,13.750,TH; Rio -43.180,-22.970,BR; Amsterdam 4.891,52.373,NL; Santorini 25.431,36.418,GR; Rothenburg 10.179,49.377,DE.
+
+## Speed and memory
+
+- **Levels of one mesh:** `world/coarse.ts` clusters vertices in the workers and stacks shorter index lists behind the full one; `world/detail.ts` picks the list per draw call by distance (`levels`) and takes a coarse one for the shadow map. No extra vertices, no extra draw calls. `detail.k` scales every reach with the picture quality.
+- **Freed copies:** `forget()` drops the arrays of a mesh once the graphics card has them, `forgetPixels()` does the same for textures. After a lost context `World.renew()` and `Scenery.renew()` build these parts again. Anything read later (ray casts, obstacles) must keep its own data.
+- **Which quality:** `app/device.ts` judges the device once (a phone is `lean`: two block workers, small caches), `app/pace.ts` holds the starting level, the pixel ratio and the automatic rule, without DOM or renderer (tests: `test/pace.test.ts`).
+- **Measured per picture, shadows included (Istanbul, New York):** high 1.6-2.3 M triangles / 210-360 draw calls, medium 1.0-1.7 M / 160-310, low 0.6-1.2 M / 130-220; the most calls in wide views from above. Tokyo at a railway: medium 2.3 M, low 1.5 M. Aims: 2 M / 260, 1.1 M / 180, 0.6 M / 120.

@@ -3,6 +3,7 @@ import type { CellData } from '../contracts';
 import { BFlag } from '../contracts';
 
 interface Cell { x0: number; z0: number; w: number; d: number; n: number; grid: Uint32Array; list: Uint32Array; c: CellData; box: Float32Array }
+interface Hit { cell: CellData; i: number; base: number; top: number }
 const N = 16; // buckets per cell side
 
 export class Obstacles {
@@ -21,23 +22,26 @@ export class Obstacles {
   remove(key: number) { this.cells.delete(key); }
   clear() { this.cells.clear(); }
 
-  /** first building top above y at (x,z), or null */
-  at(x: number, z: number): { cell: CellData; i: number; base: number; top: number } | null {
+  /** the building at (x,z), null in the open. Towers and landmarks are stacks of parts: with y it is the one that something from y to y + h touches, without it the lowest. */
+  at(x: number, z: number, y?: number, h = 0): Hit | null {
+    let low: Hit | null = null;
     for (const q of this.cells.values()) {
       if (x < q.x0 - 40 || z < q.z0 - 40 || x > q.x0 + q.w + 40 || z > q.z0 + q.d + 40) continue;
       const gx = Math.max(0, Math.min(N - 1, Math.floor(((x - q.x0) / q.w) * N))), gz = Math.max(0, Math.min(N - 1, Math.floor(((z - q.z0) / q.d) * N))), lx = x - q.c.cx, lz = z - q.c.cz, b = q.c.buildings;
-      for (let k = q.grid[gz * N + gx]; k < q.grid[gz * N + gx + 1]; k++) { const i = q.list[k]; if (lx < q.box[i * 4] || lz < q.box[i * 4 + 1] || lx > q.box[i * 4 + 2] || lz > q.box[i * 4 + 3]) continue; if (inside(b, i, lx, lz)) return { cell: q.c, i, base: b.groundMin[i] + b.minHeight[i], top: b.groundMin[i] + b.height[i] }; }
+      for (let k = q.grid[gz * N + gx]; k < q.grid[gz * N + gx + 1]; k++) { const i = q.list[k]; if (lx < q.box[i * 4] || lz < q.box[i * 4 + 1] || lx > q.box[i * 4 + 2] || lz > q.box[i * 4 + 3]) continue; const base = b.groundMin[i] + b.minHeight[i], top = b.groundMin[i] + b.height[i]; if (y !== undefined ? y < top && y + h > base : !low || base < low.base) { if (!inside(b, i, lx, lz)) continue; low = { cell: q.c, i, base, top }; if (y !== undefined) return low; } }
     }
-    return null;
+    return low;
   }
-  /** is a point among the leaves of a tree? */
+  /** the highest roof over a point, -Infinity in the open */
+  topAt(x: number, z: number): number { let t = -Infinity; for (let h = this.at(x, z), k = 0; h && k < 40; k++) { t = Math.max(t, h.top); h = this.at(x, z, t + 0.5, 400); } return t; }
+  /** is a point among the leaves of a tree, or so close to its trunk that it fills the picture? */
   crown(x: number, y: number, z: number): boolean {
-    for (const q of this.cells.values()) { if (x < q.x0 - 6 || z < q.z0 - 6 || x > q.x0 + q.w + 6 || z > q.z0 + q.d + 6) continue; const t = q.c.trees, lx = x - q.c.cx, lz = z - q.c.cz; for (let i = 0; i < t.length; i += 6) { const dx = t[i] - lx; if (dx > 6 || dx < -6) continue; const dz = t[i + 2] - lz, h = t[i + 3], r = Math.max(1.3, h * 0.34), v = y - t[i + 1]; if (dx * dx + dz * dz < r * r && v > h * 0.26 && v < h + 0.5) return true; } } return false;
+    for (const q of this.cells.values()) { if (x < q.x0 - 6 || z < q.z0 - 6 || x > q.x0 + q.w + 6 || z > q.z0 + q.d + 6) continue; const t = q.c.trees, lx = x - q.c.cx, lz = z - q.c.cz; for (let i = 0; i < t.length; i += 6) { const dx = t[i] - lx; if (dx > 6 || dx < -6) continue; const dz = t[i + 2] - lz, h = t[i + 3], r = Math.max(1.3, h * 0.34), v = y - t[i + 1]; const d2 = dx * dx + dz * dz; if (v > h * 0.26 ? d2 < r * r && v < h + 0.5 : d2 < 1.2 && v > -0.5) return true; } } return false;
   }
   /** how far (0..1) one can go from a to b before entering a building; coarse steps of ~0.6 m, meant for short camera rays */
   clear01(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
-    const L = Math.hypot(bx - ax, by - ay, bz - az), n = Math.max(2, Math.min(60, Math.ceil(L / 0.6))), own = this.at(ax, az); // whoever stands in an open footprint (arcade, tower on legs) sees out of it
-    for (let k = 1; k <= n; k++) { const t = k / n, y = ay + (by - ay) * t, h = this.at(ax + (bx - ax) * t, az + (bz - az) * t); if (h && y < h.top + 0.3 && y > h.base - 0.3 && !(own && h.i === own.i && h.cell === own.cell)) return (k - 1) / n; }
+    const L = Math.hypot(bx - ax, by - ay, bz - az), n = Math.max(2, Math.min(60, Math.ceil(L / 0.6))), own = this.at(ax, az), seed = own?.cell.buildings.seed[own.i]; // whoever stands in an open footprint (arcade, tower on legs) sees out of it
+    for (let k = 1; k <= n; k++) { const t = k / n, y = ay + (by - ay) * t, h = this.at(ax + (bx - ax) * t, az + (bz - az) * t, y - 0.3, 0.6); if (h && !(own && h.cell.buildings.seed[h.i] === seed)) return (k - 1) / n; }
     return 1;
   }
 }

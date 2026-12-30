@@ -54,7 +54,7 @@
 .t3 .demo { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 7px 10px 7px 8px; border-radius: 8px; background: var(--paper); color: var(--deep); text-align: start; box-shadow: 0 3px 0 rgb(20 32 46 / .28); }
 .t3 .demo-i { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 6px; background: var(--deep); color: var(--paper); }
 .t3 .demo-t { flex: 1; min-width: 0; } .t3 .demo-t small { display: block; font-size: 12.5px; line-height: 1.25; color: var(--ink-2); }
-.t3 .demo-t b { display: block; font: 750 18px/1.12 var(--display); } .t3 .demo-t :is(b span, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .t3 .demo-t b .ic { display: inline-block; vertical-align: -1px; margin-inline-end: 4px; }
+.t3 .demo-t b { display: block; font: 750 18px/1.12 var(--display); } .t3 .demo-t :is(b span, small) { display: block; padding-top: 3px; margin-top: -3px; /* the dot of a capital İ */ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .t3 .demo-t b .ic { display: inline-block; vertical-align: -1px; margin-inline-end: 4px; }
 .t3 .demo-p { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--coral-d); color: #fff; }
 .t3 .demo:hover { background: #fff; } .t3 .demo:hover .demo-p { background: var(--deep); } .t3 .demo:focus-visible { outline: 4px solid var(--coral); outline-offset: 0; }
 .t3:is(:lang(ja), :lang(zh), :lang(ar)) .demo-t b { font-size: 14.5px; line-height: 1.25; }

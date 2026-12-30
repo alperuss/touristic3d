@@ -28,6 +28,8 @@ const TRIPS: [string, number, number, [Mode, RegExp, RegExp, RegExp, number][]][
   ['Bangkok', 100.53, 13.745, [['metro', /สุขุมวิท/, /^สยาม/, /^อโศก/, 4]]],
   ['Sydney', 151.21, -33.86, [['ferry', /^F1$/, /^Circular Quay/, /^Manly/, 1]]],
   ['Venice', 12.335, 45.437, [['ferry', /^1$/, /^Ferrovia/, /^San Marco|^San Zaccaria/, 10]]],
+  ['Rio de Janeiro', -43.18, -22.935, [['metro', /^1$/, /^Uruguai/, /Ipanema|General Osório/, 10], ['tram', /^1$/, /Santos Dumont/, /Rodoviária|Praia Formosa|Gentileza/, 6]]],
+  ['Marseille', 5.38, 43.297, [['metro', /M1$/, /^Vieux/, /Saint.Charles/, 2], ['tram', /^T2$/, /Arenc|Jolie/, /Canebière|Noailles/, 4]]],
   ['Lisbon', -9.137, 38.713, [['tram', /^28E?$/, /^Martim Moniz/, /^Estrela/, 15]]],
 ];
 
@@ -68,6 +70,33 @@ describe('transit dataset', () => {
       }
     }
   });
+
+  it('puts the buses of Rio on the map although their relations only list streets', async () => {
+    const d = await near(-43.18, -22.955, 4000), bus = d.lines.filter((l) => l.mode === 'bus'), s = d.stops, by = (re: RegExp) => new Set(s.flatMap((x, i) => (re.test(x.name) ? [i] : [])));
+    expect(bus.length).toBeGreaterThan(40); expect(by(/./).size).toBeGreaterThan(100);
+  });
+
+  it('names the end of the line the train really goes to, also where the map tags both directions alike', async () => {
+    for (const [lon, lat] of [[-43.19, -22.95], [-99.13, 19.43]]) { const t = await near(lon, lat, 12000); for (const l of t.lines.filter((q) => q.mode === 'metro')) for (const p of l.patterns) if (!p.circular && p.headsign) expect(p.headsign, `${l.ref} ${p.id}`).not.toBe(t.stops[p.stops[0]].name); }
+    const one = (await near(-43.19, -22.95, 12000)).lines.find((l) => l.mode === 'metro' && l.ref === '1')!; expect(one.patterns.map((p) => p.headsign.split(' / ')[0]).sort()).toEqual(['General Osório', 'Uruguai']);
+  });
+  it('has the short railways up a hill that no route relation describes', async () => {
+    for (const [n, lon, lat, want] of [['Salzburg', 13.045, 47.797, 1], ['Zagreb', 15.973, 45.8143, 1], ['Québec', -71.204, 46.8126, 1], ['Valparaíso', -71.62, -33.043, 3], ['Capri', 14.241, 40.553, 1]] as const) expect((await near(lon, lat, 2500)).lines.filter((l) => l.mode === 'funicular').length, n).toBeGreaterThanOrEqual(want);
+  });
+
+  it('shows the letters and names that are painted on the stations', async () => {
+    const t = await near(139.76, 35.69), refs = new Set(t.lines.filter((l) => l.mode === 'metro' || l.mode === 'rail').map((l) => l.ref));
+    for (const r of ['A', 'C', 'E', 'F', 'G', 'H', 'I', 'M', 'N', 'S', 'T', 'Y', 'Z', 'JY', 'JC']) expect(refs, r).toContain(r);
+    expect([...refs].filter((r) => /^[A-Z]{1,2}[-/][A-Z]/.test(r))).toEqual([]); expect(find(t, 'metro', /^G$/)!.nameEn).toMatch(/Ginza/);
+    const k = await near(126.98, 37.565); expect(k.lines.filter((l) => l.mode === 'rail').map((l) => l.ref)).toContain('Gyeongchun');
+  });
+
+  it('calls a pier by the place it stands in', async () => {
+    const d = await near(28.995, 41.01), l = find(d, 'ferry', /^Karaköy - Kadıköy/)!; expect(l).toBeTruthy(); expect(l.patterns[0]!.stops.map((i) => d.stops[i]!.name)).toEqual(expect.arrayContaining(['Karaköy', 'Kadıköy']));
+    const kadikoy = d.stops.filter((s) => s.mode === 'ferry' && /^Kadıköy/.test(s.name)), f = new Frame(makeArea(28.995, 41.01)); expect(kadikoy.length).toBeGreaterThan(0); for (const s of kadikoy) expect(Math.hypot(s.x - f.x(29.0215), s.z - f.z(40.9915)), s.name).toBeLessThan(1500);
+  });
+
+  it('knows the boats of a large port', async () => { const n = (await near(14.255, 40.7, 40000)).lines.filter((l) => l.mode === 'ferry').map((l) => l.name).join(' # '); for (const w of [/Capri/, /Ischia/, /Procida/, /Sorrento/]) expect(n).toMatch(w); });
 
   it('is empty in the middle of the ocean', async () => { expect(await near(-140, 40)).toEqual({ stops: [], lines: [] }); });
 });

@@ -5,5 +5,7 @@ import { notredame, sacrecoeur } from './europe';
 import { towerbridge, westminster } from './europeLondon';
 import { pantheon, stpeter, stpetersq } from './europeRome';
 import { campanile, doge, florence, pisabap, pisadom, sanmarco } from './europeItaly';
+import { rialto } from './europeVenice';
+import { bridgetower, cologne, vitus } from './europeNorth';
 
-export const EUROPE: Partial<Record<EuroId, (b: Builder) => void>> = { notredame, sacrecoeur, towerbridge, westminster, stpeter, stpetersq, pantheon, florence, sanmarco, doge, campanile, pisadom, pisabap };
+export const EUROPE: Partial<Record<EuroId, (b: Builder) => void>> = { notredame, sacrecoeur, towerbridge, westminster, stpeter, stpetersq, pantheon, florence, sanmarco, doge, campanile, pisadom, pisabap, rialto, vitus, bridgetower, cologne };

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Quality } from '../contracts';
 import { G, Env } from '../core/env';
 import { clamp } from '../core/math';
+import { clockOffset } from '../core/zone';
 import { detail } from '../world/detail';
 import { device } from './device';
 import { ceiling, guess, Pacer, pixelRatio } from './pace';
@@ -34,7 +35,7 @@ export class Engine {
   /** resolves when everything new can be drawn, or after `ms`: vehicle and traveller should not pop up after the start */
   async compiled(ms: number) { const t = performance.now(); do await new Promise((r) => setTimeout(r, 60)); while (this.compiling && performance.now() - t < ms); }
   /** new place on Earth: same clock, other sun */
-  relocate(lat: number, lon: number) { const h = this.env.hour; this.env.dispose(); this.scene.remove(this.env.group); this.env = new Env(this.scene, { lat, lon, tz: lon / 15, shadowMap: SHADOW[this.quality] }); this.env.setHour(h); }
+  relocate(lat: number, lon: number, country?: string) { const h = this.env.hour; this.env.dispose(); this.scene.remove(this.env.group); this.env = new Env(this.scene, { lat, lon, tz: clockOffset(country, lat, lon), shadowMap: SHADOW[this.quality] }); this.env.setHour(h); }
   start() { this.renderer.setAnimationLoop((t) => this.tick(t)); }
   setQuality(q: Quality | 'auto') { this.auto = q === 'auto'; this.level(q === 'auto' ? guess(device) : q); this.pace.reset(this.quality); this.resize(); }
   private level(n: Quality) { if (n === this.quality) return; this.quality = n; const s = this.env.sun.shadow; if (s.mapSize.x !== SHADOW[n]) { s.mapSize.set(SHADOW[n], SHADOW[n]); s.map?.dispose(); s.map = null as never; } this.onQuality?.(n); }

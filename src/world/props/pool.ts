@@ -32,10 +32,15 @@ export function pile(list: Geo[]): THREE.BufferGeometry {
 
 /** Oriented rectangles kept free of scattered furniture and trees (stops, stairs, platforms): r = metres to the right, f = metres ahead of heading h. */
 export interface Clearing { x: number; z: number; h: number; r0: number; r1: number; f0: number; f1: number }
-export const clearings = { version: 0, list: [] as Clearing[] };
+export const clearings = { version: 0, list: [] as Clearing[], /** the traveller's own ways: nothing may stand in them */ way: [] as Clearing[] };
+/** Keeps the lines a traveller walks free: trunks a metre off, thinner furniture (posts, signals at the crossing) half of that. */
+export function clearWays(ways: (ArrayLike<number> | undefined)[]): readonly Clearing[] {
+  const o: Clearing[] = []; for (const p of ways) for (let i = 3; p && i < p.length; i += 3) { const dx = p[i] - p[i - 3], dz = p[i + 2] - p[i - 1], l = Math.hypot(dx, dz); if (l > 0.05) o.push({ x: p[i - 3], z: p[i - 1], h: Math.atan2(dx, -dz), r0: -1, r1: 1, f0: -0.4, f1: l + 0.4 }); }
+  clearings.way = o; clearings.version++; return o;
+}
 export function inClearing(q: Clearing, x: number, z: number): boolean { const dx = x - q.x, dz = z - q.z, c = Math.cos(q.h), s = Math.sin(q.h), r = dx * c + dz * s, f = dx * s - dz * c; return r > q.r0 && r < q.r1 && f > q.f0 && f < q.f1; }
-function hide(b: Batch) {
-  b.cleared = clearings.version; b.hidden = undefined; const m = 70, near = clearings.list.filter((q) => q.x > b.x0 - m && q.x < b.x1 + m && q.z > b.z0 - m && q.z < b.z1 + m); if (!near.length) return;
+function hide(b: Batch, slim: number) {
+  b.cleared = clearings.version; b.hidden = undefined; const m = 70, by = (q: Clearing) => q.x > b.x0 - m && q.x < b.x1 + m && q.z > b.z0 - m && q.z < b.z1 + m, near = [...clearings.list.filter(by), ...clearings.way.filter(by).map((q) => ({ ...q, r0: q.r0 * slim, r1: q.r1 * slim }))]; if (!near.length) return;
   for (let i = 0; i < b.n; i++) { const x = b.mat[i * 16 + 12], z = b.mat[i * 16 + 14]; for (const q of near) if (Math.abs(q.x - x) < m && Math.abs(q.z - z) < m && inClearing(q, x, z)) { (b.hidden ??= new Uint8Array(b.n))[i] = 1; break; } }
 }
 
@@ -75,7 +80,7 @@ export class Pool {
     for (const b of this.batches) {
       if (!b.owner.parent || !b.owner.visible) continue; if (!this.object.parent) { let top: THREE.Object3D = b.owner.parent; while (top.parent) top = top.parent; top.add(this.object); } // not into the cell group: that one is hidden when culled
       const dx = Math.max(b.x0 - cam.x, 0, cam.x - b.x1), dz = Math.max(b.z0 - cam.z, 0, cam.z - b.z1); if (Math.hypot(dx, dz) * b.kmin > max) continue;
-      if (b.cleared !== clearings.version) hide(b);
+      if (b.cleared !== clearings.version) hide(b, this.o.name === 'trees-near' ? 1 : 0.5);
       for (let i = 0; i < b.n; i++) {
         if (b.hidden?.[i]) continue; const j = i * 16, e = Math.hypot(b.mat[j + 12] - cam.x, b.mat[j + 13] - cam.y, b.mat[j + 14] - cam.z), d = (e * b.fx[i * 4]) / scale; if (d > mid) continue;
         for (const lod of [0, 1] as const) if (lod ? d > inn : d < near) { const id = b.key[i] * 2 + lod; count.set(id, (count.get(id) ?? 0) + 1); hit.push([b, i, lod, e]); }

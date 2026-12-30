@@ -10,7 +10,7 @@ import { G, extend } from '../core/env';
 import { clamp, damp, hash2, lerp, smoothstep, TAU } from '../core/math';
 import type { StyleProfile } from '../core/style';
 import { shadowReach, within } from '../world/detail';
-import { crowdGeometry, crowdTriangles, J } from './crowd-body';
+import { crowdGeometry, crowdShadow, crowdTriangles, J } from './crowd-body';
 import { Idle, makeLook, type Look } from './crowd-look';
 
 const BONES = /* glsl */`
@@ -136,7 +136,7 @@ vec3 person(){
 
 let nearGeo: THREE.BufferGeometry | null = null, farGeo: THREE.BufferGeometry | null = null, users = 0, material: THREE.MeshStandardMaterial | null = null, depth: THREE.MeshDepthMaterial | null = null;
 function shared() {
-  nearGeo ??= crowdGeometry(1); farGeo ??= crowdGeometry(0);
+  nearGeo ??= crowdShadow(crowdGeometry(1)); farGeo ??= crowdGeometry(0);
   material ??= extend(new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), {
     key: 'crowd', vertexPars: BONES, normal: 'crowdPose(); objectNormal = cN;', vertex: 'transformed = cP;', fragmentPars: CLOTH, color: 'diffuseColor.rgb = person();', rough: 'roughnessFactor = cRough; metalnessFactor = 0.0;',
     emissive: 'totalEmissiveRadiance += vec3( 0.35, 0.5, 0.7 ) * cGlow * mix( 0.1, 0.3, gEnv.y );',
@@ -215,9 +215,10 @@ export class Crowd {
     this.near = make(s.near, this.limit, 'crowd-near'); this.far = make(s.far, this.cap, 'crowd-far'); if (quality === 'low') this.far.castShadow = false; this.tris = [crowdTriangles(s.near, 1), crowdTriangles(s.far, 1)];
     // without update(): the camera of the last rendered frame picks the detail
     const seen = (_r: unknown, _s: unknown, c: THREE.Camera) => { if (!this.camSet) this.cam.setFromMatrixPosition(c.matrixWorld); }; this.near.onBeforeRender = seen; this.far.onBeforeRender = seen;
+    const body = this.near.geometry, cuts = s.near.userData.cuts as number[];
     // the far ones come sorted by distance: only those that reach the shadow map are drawn into it
     this.far.onBeforeShadow = () => { this.far.count = within(this.away, this.stats.far, shadowReach(this.cam)); }; this.far.onAfterShadow = () => { this.far.count = this.stats.far; };
-    this.near.onBeforeShadow = () => { let n = 0; while (n < this.stats.near && this.drawn[n].d < shadowReach(this.cam) ** 2) n++; this.near.count = n; }; this.near.onAfterShadow = () => { this.near.count = this.stats.near; };
+    this.near.onBeforeShadow = () => { let n = 0; while (n < this.stats.near && this.drawn[n].d < shadowReach(this.cam) ** 2) n++; this.near.count = n; body.setDrawRange(cuts[1], cuts[2] - cuts[1]); }; this.near.onAfterShadow = () => { this.near.count = this.stats.near; body.setDrawRange(0, cuts[1]); }; body.setDrawRange(0, cuts[1]);
   }
   /** Optional, before commit(): where the camera is. */
   update(camera: THREE.Vector3 | THREE.Camera) { this.camSet = true; if (camera instanceof THREE.Vector3) this.cam.copy(camera); else this.cam.setFromMatrixPosition(camera.matrixWorld); }

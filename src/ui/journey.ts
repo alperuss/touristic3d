@@ -39,7 +39,7 @@ export class Journey {
   private readonly sign = h('div', 'sign plate'); private readonly next = h('div', 'next'); private readonly tip = h('div', { class: 'tip', role: 'note' }); private readonly deck = h('div', 'deck');
   private p: Playback | null = null; private route: RouteOption | null = null; private legsRef: Leg[] | null = null; private duration = 0; private scale: Scale | null = null; private width = 0; private lastX = -1; private lastText = 0; private forced = true;
   private track!: HTMLElement; private head!: HTMLElement; private veil!: HTMLElement; private scrub!: HTMLElement; private times: HTMLElement[] = []; private playBtn!: HTMLElement; private camBtn!: HTMLElement; private speedBtn!: HTMLElement; private hourBtn!: HTMLElement;
-  private guideKey = ''; private nextKey = ''; private signParts: Record<'icon' | 'title' | 'sub' | 'count' | 'unit' | 'note', Element> | null = null;
+  private guideKey = ''; private nextKey = ''; private signParts: Record<'icon' | 'title' | 'sub' | 'loc' | 'count' | 'unit' | 'note', Element> | null = null;
   private tipNow: Tip | null = null; private tipAt = 0; private tipHidden = true; private seen = new Set<string>(); private dragging = false; private dragT = 0; private pop: 'cam' | 'speed' | 'more' | null = null; private camera: CameraMode = 'tps'; private speed = 1; private playing = false;
   private readonly ro = new ResizeObserver(() => { const w = this.track?.clientWidth ?? 0; if (w && w !== this.width) { this.width = w; this.build(); } this.c.layout(); });
 
@@ -139,13 +139,13 @@ export class Journey {
   }
   private drawSign(g: Guide) {
     const { c } = this; if (g.id !== this.guideKey || !this.signParts) {
-      this.guideKey = g.id; const line = g.ride ? lineOf(c, g.ride.line) : null, P = { icon: h('span', 'sg-i', icon(g.icon, 44)), title: h('b', 'sg-t'), sub: h('span', { class: 'sg-s', dir: g.subDir }), count: h('b', 'sg-n'), unit: h('small'), note: h('small', 'nt') }; this.signParts = P;
+      this.guideKey = g.id; const line = g.ride ? lineOf(c, g.ride.line) : null, P = { icon: h('span', 'sg-i', icon(g.icon, 44)), title: h('b', 'sg-t'), sub: h('span', { dir: g.subDir }), loc: h('small', { class: 'signs', dir: 'auto' }), count: h('b', 'sg-n'), unit: h('small'), note: h('small', 'nt') }; this.signParts = P;
       const b = g.ride && g.ride.mode !== 'taxi' ? badge(c, line, g.ride.mode, true) : null; this.sign.dataset.tone = g.tone;
-      fillEl(this.sign, P.icon, h('div', 'sg-m', P.title, h('span', 'sg-2', b, P.sub)), h('div', 'sg-c', P.count, P.unit, P.note));
+      fillEl(this.sign, P.icon, h('div', 'sg-m', P.title, h('span', 'sg-2', b, h('span', 'sg-s', P.sub, P.loc))), h('div', 'sg-c', P.count, P.unit, P.note));
       c.say([g.title, line?.ref, g.sub, g.count, g.unit].filter(Boolean).join(', '));
     }
-    const P = this.signParts!; setText(P.title, g.title); setText(P.sub, g.sub); setText(P.count, g.count); setText(P.unit, g.unit); setText(P.note, g.note);
-    (P.count.parentElement as HTMLElement).hidden = !g.count; (P.sub as HTMLElement).hidden = !g.sub;
+    const P = this.signParts!; setText(P.title, g.title); setText(P.sub, g.sub); setText(P.loc, g.loc ?? ''); setText(P.count, g.count); setText(P.unit, g.unit); setText(P.note, g.note);
+    (P.count.parentElement as HTMLElement).hidden = !g.count; (P.sub.parentElement as HTMLElement).hidden = !g.sub; (P.loc as HTMLElement).hidden = !g.loc;
   }
   private upcoming(p: Playback): { name: string; last: boolean }[] {
     const f = p.frame, l = p.route.legs[f.leg]; if (!l || l.kind !== 'ride' || l.mode === 'taxi' || (f.phase !== 'ride' && f.phase !== 'dwell')) return [];

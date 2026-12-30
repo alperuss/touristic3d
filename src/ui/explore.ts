@@ -1,7 +1,7 @@
 /** City plate, start and destination fields with suggestions, the must-see list, and the card of one sight or stop. */
 import type { Place } from '../contracts';
 import type { Description, Endpoint } from './api';
-import { GROUPS, badge, catTile, cityName, endIcon, endName, groupOf, lineOf, localName, nameOf, position, stopName, type Ctx } from './ctx';
+import { GROUPS, badge, catTile, cityName, endIcon, endName, groupOf, legible, lineOf, localName, nameOf, position, stopName, type Ctx } from './ctx';
 import { debounce, fillEl, h, setAttr } from './dom';
 import { fold, matchName, type TextKey } from './i18n';
 import { icon } from './icons';
@@ -43,7 +43,7 @@ export class Explore {
       const e = c.s[f], label = i.t(f === 'from' ? 'fromLabel' : 'toLabel');
       return h('div', { class: 'fld', 'data-f': f }, h('i', f === 'from' ? 'ring' : 'pin'), h('input', { type: 'text', 'data-field': f, id: `t3-${f}`, role: 'combobox', 'aria-label': label, 'aria-autocomplete': 'list', 'aria-controls': 't3-found', 'aria-expanded': 'false', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search', placeholder: label, value: endName(c, e) }), h('button', { class: 'sq clear', a: 'clear', p: f, 'aria-label': `${i.t('clear')}: ${label}`, hidden: !e }, icon('close', 16)));
     };
-    const country = i.country(a.country), region = a.city?.region;
+    const country = i.country(a.country), region = legible(c, a.city?.region, a.country);
     fillEl(this.p.head, h('div', 'plate city', h('div', 'city-t', h('h1', { class: (cityName(c, a).length > 14 ? 'long' : '') || null }, cityName(c, a)), h('p', null, h('span', null, a.city ? country : region ?? ''), h('span', { dir: 'ltr' }, i.coords(a.lat, a.lon)))), h('button', { class: 'btn on-blue small', a: 'changeCity' }, icon('suitcase', 18), h('span', null, i.t('changeCity')))),
       h('form', { class: 'ends', role: 'search', onsubmit: null }, row('from'), row('to'), h('button', { class: 'sq swap', a: 'swap', 'aria-label': i.t('swap'), title: i.t('swap') }, icon('swap', 20))));
     this.p.head.querySelector('form')!.addEventListener('submit', (e) => e.preventDefault());
@@ -80,8 +80,10 @@ export class Explore {
     const n = ++this.seq, q = this.q.trim(); let more: Endpoint[] = [];
     try { more = await this.c.act.searchPlaces(q); this.status = 'done'; } catch { this.status = 'error'; }
     if (n !== this.seq || !this.field) return; const have = new Set<string>(), id = (e: Endpoint) => (e.kind === 'place' ? `p${e.place.id}` : e.kind === 'stop' ? `s${e.stop}` : `${e.label}${Math.round(e.x / 200)}${Math.round(e.z / 200)}`), all = [...this.localHits(), ...more].filter((e) => !have.has(id(e)) && have.add(id(e)));
-    // sights first, then stops, then streets: the same order as the headings
-    this.found = [...all.filter((e) => e.kind === 'place').slice(0, 10), ...all.filter((e) => e.kind === 'stop').slice(0, 8), ...all.filter((e) => e.kind === 'point').slice(0, 8)]; const first = this.found[0]; if (this.eager && first) { this.eager = false; this.choose(first); return; } this.results();
+    // sights, then stops, then streets; but a group whose names begin with the text goes before one that has it only somewhere inside: Enter takes the first
+    const f = fold(q), hit = (e: Endpoint) => { const o = e.kind === 'place' ? e.place : e.kind === 'stop' ? this.c.act.transit().stops[e.stop] : { name: e.label ?? '', names: { en: this.c.act.latin(e.label ?? '') } }; return o ? Math.min(3, matchName(f, o.name, ...Object.values(o.names ?? {}))) : 0; };
+    const part = (k: Endpoint['kind'], n: number) => { const l = all.filter((e) => e.kind === k).map((e) => [e, hit(e)] as const).sort((a, b) => b[1] - a[1]); return { best: Math.min(2, l[0]?.[1] ?? 0) /* the start of any word will do */, list: l.slice(0, n).map((x) => x[0]) }; };
+    this.found = [part('place', 10), part('stop', 8), part('point', 8)].sort((a, b) => b.best - a.best).flatMap((g) => g.list); const first = this.found[0]; if (this.eager && first) { this.eager = false; this.choose(first); return; } this.results();
   }
   private results() {
     const { c } = this, { i } = c, f = this.field; if (!f) return; const from = position(c, c.s[f === 'from' ? 'to' : 'from']); let last = '';

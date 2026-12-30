@@ -17,6 +17,7 @@ import { updateLamps } from './life/lamps';
 import type { Heroes } from './landmarks/heroes';
 import type { ShrineField } from './landmarks/shrines/field';
 import type { MarineLife } from './life/marine';
+import { Squares } from './life/squares';
 import { People } from './life/people';
 import { Traffic } from './life/traffic';
 import { inHero, placeHeroes, type HeroId, type Placed } from './landmarks/hero/table';
@@ -40,16 +41,16 @@ const FOLK: Record<Quality, [count: number, radius: number]> = { low: [40, 70], 
 
 /** two colours per dome */
 const DOMES = [[0x2f7d5b, 0xe0b64a], [0x2c5fa8, 0xf0ece0], [0xb5402f, 0x3f8f6a], [0x3f9aa8, 0xf0ece0], [0xd9a441, 0x2f7d5b], [0x7a9a3c, 0xb5402f], [0xc96a35, 0x2c5fa8]];
-const OPEN = new Set<HeroId>(['eiffel', 'arc', 'brandenburg', 'constantine', 'severus', 'carrousel', 'towerbridge', 'stpetersq']);
+const OPEN = new Set<HeroId>(['eiffel', 'arc', 'brandenburg', 'constantine', 'severus', 'carrousel', 'towerbridge', 'stpetersq', 'rialto', 'bridgetower']);
 export interface SceneryDeps { style: StyleProfile; left: boolean; quality: Quality; area: AreaDef; frame: Frame; source: SourceDef; nets: Nets }
 export interface SceneryState { door: { x: number; z: number; since: number } | null; boss: { x: number; z: number; h: number; len: number; v: number } | null; avatar: THREE.Vector3 | null; pace: number; height: number; /** stern of the ferry the traveller is on */ stern: THREE.Vector3 | null }
 
 export class Scenery {
   readonly object = new THREE.Group(); readonly ready: Promise<void>;
   private blocks = new Map<number, BlockData>(); private world: World | null = null; private quality: Quality; private dead = false;
-  private water: Water; private parts: BlockPart[] = []; private stops: Stops | null = null; private shrines: ShrineField | null = null; private heroes: Heroes | null = null; private marine: MarineLife | null = null; private backdrop: Backdrop | null = null;
+  private water: Water; private parts: BlockPart[] = []; private stops: Stops | null = null; private shrines: ShrineField | null = null; private heroes: Heroes | null = null; private marine: MarineLife | null = null; private squares: Squares | null = null; private backdrop: Backdrop | null = null;
   private cars!: TrafficCars; private traffic!: Traffic; private crowd: Crowd | null = null; private people: People | null = null;
-  private transit: TransitData | null = null; private sights: Place[] = []; private heroAt: Placed[]; private replan = 0; private stopsAt = new THREE.Vector3(1e9, 0, 0); private scene: { stop: TransitStop; arriving: boolean } | null = null;
+  private transit: TransitData | null = null; private sights: Place[] = []; private heroAt: Placed[]; private replan = 0; private stopsAt = new THREE.Vector3(1e9, 0, 0); private scene: { stop: TransitStop; arriving: boolean; side: 1 | -1 } | null = null;
   private tone = { coast: 0, green: 0, busy: 0 }; private toneT = 0; private toneAt = new THREE.Vector3(1e9, 0, 0);
 
   constructor(private d: SceneryDeps) {
@@ -63,8 +64,8 @@ export class Scenery {
       part(import('./life/marine'), (m) => new m.MarineLife({ frame, quality: q, seed: 7, country: area.country })), part(import('../actors/crowd'), (m) => new m.Crowd(FOLK.ultra[0] + 24, q, style))]);
     if (this.dead) return; const stops = new Stops(style, area.country); for (const p of [bridges, backdrop, stops, shrines, heroes, marine, crowd]) if (p) this.object.add(p.object);
     if (bridges) this.parts.push(bridges); this.backdrop = backdrop; this.stops = stops; stops.connect(this.around); this.shrines = shrines; this.heroes = heroes; this.marine = marine; this.crowd = crowd;
-    if (crowd) { this.people = new People(crowd, FOLK[q][0]); this.people.setBusy((x, z) => this.busyAt(x, z)); this.people.setTraffic((x, z) => this.traffic.coming(x, z)); }
-    for (const b of this.blocks.values()) { if (bridges) void bridges.addBlock(b); this.addLate(b); } this.stopsAt.x = 1e9; if (this.scene) this.setScene(this.scene.stop, this.scene.arriving);
+    if (crowd) { this.squares = new Squares({ ground: (x, z) => this.world?.terrain.at(x, z) ?? 0, blocked: (x, z) => !!this.world?.obstacles.at(x, z) }); this.people = new People(crowd, FOLK[q][0], this.squares); this.people.setBusy((x, z) => this.busyAt(x, z)); this.people.setTraffic((x, z) => this.traffic.coming(x, z)); }
+    for (const b of this.blocks.values()) { if (bridges) void bridges.addBlock(b); this.addLate(b); } this.stopsAt.x = 1e9; if (this.scene) this.setScene(this.scene.stop, this.scene.arriving, this.scene.side);
   }
   /** the far hills and the sea of the first view; gives up after a while on slow lines */
   async horizon(ms = 7000) { await Promise.race([this.ready.then(() => this.backdrop?.load(0, 0, 8000)).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); }
@@ -121,19 +122,19 @@ export class Scenery {
   }
   /** what depends on modules that load after the first blocks */
   private addLate(b: BlockData) {
-    this.people?.addBlock(b.nets); this.marine?.add(b);
+    this.people?.addBlock(b.nets); this.squares?.addBlock(b.key, b.cells); this.marine?.add(b);
     this.shrines?.add(b.key, b.shrines.filter((s) => !this.heroAt.some((p) => inHero(p, s.x, s.z))));
   }
-  removeBlock(k: number) { this.blocks.delete(k); for (const p of this.parts) p.removeBlock(k); this.traffic.removeBlock(k); this.people?.removeBlock(k); this.marine?.remove(k); this.shrines?.remove(k); }
+  removeBlock(k: number) { this.blocks.delete(k); for (const p of this.parts) p.removeBlock(k); this.traffic.removeBlock(k); this.people?.removeBlock(k); this.squares?.removeBlock(k); this.marine?.remove(k); this.shrines?.remove(k); }
 
   /** after a lost context; the blocks themselves are handed over again by the world */
   renew() { this.backdrop?.renew(); }
 
   setTransit(t: TransitData) { this.transit = t; this.stopsAt.x = 1e9; this.noParking(); }
   setSights(s: Place[]) { this.sights = [...s].sort((a, b) => b.fame - a.fame).slice(0, 150); }
-  setQuality(q: Quality) { if (q === this.quality) return; this.quality = q; this.shrines?.setQuality(q); this.heroes?.setQuality(q); this.makeTraffic(); if (this.crowd) { this.people = new People(this.crowd, FOLK[q][0]); this.people.setBusy((x, z) => this.busyAt(x, z)); this.people.setTraffic((x, z) => this.traffic.coming(x, z)); for (const b of this.blocks.values()) this.people.addBlock(b.nets); } if (this.scene) this.setScene(this.scene.stop, this.scene.arriving); }
+  setQuality(q: Quality) { if (q === this.quality) return; this.quality = q; this.shrines?.setQuality(q); this.heroes?.setQuality(q); this.makeTraffic(); if (this.crowd) { this.people = new People(this.crowd, FOLK[q][0], this.squares ?? undefined); this.people.setBusy((x, z) => this.busyAt(x, z)); this.people.setTraffic((x, z) => this.traffic.coming(x, z)); for (const b of this.blocks.values()) this.people.addBlock(b.nets); } if (this.scene) this.setScene(this.scene.stop, this.scene.arriving, this.scene.side); }
   /** the stop where the traveller boards or gets off: other passengers gather there */
-  setScene(stop: TransitStop | null, arriving: boolean) { this.scene = stop ? { stop, arriving } : null; this.people?.setStop(stop, stop ? [...stop.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7) >>> 0 : 0, arriving); }
+  setScene(stop: TransitStop | null, arriving: boolean, side: 1 | -1 = -1) { this.scene = stop ? { stop, arriving, side } : null; this.people?.setStop(stop, stop ? [...stop.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7) >>> 0 : 0, arriving, side); }
 
   private busyAt(x: number, z: number) { let b = 0.7; for (const s of this.sights) { const d = Math.hypot(s.x - x, s.z - z); if (d < 160) b += (s.fame / 100) * 2.6 * (1 - d / 160); } return Math.min(3, b); }
 

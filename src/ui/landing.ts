@@ -2,7 +2,7 @@
 import type { City } from '../contracts';
 import type { LoadStage, Problem } from './api';
 import { DEMOS, POPULAR, type Demo } from './cities';
-import { cityName, nameOf, type Ctx } from './ctx';
+import { cityName, legible, nameOf, type Ctx } from './ctx';
 import { modeIcon } from './icons';
 import { debounce, fillEl, h, setAttr, setText } from './dom';
 import { LANGS, fold, matchName, type TextKey } from './i18n';
@@ -67,7 +67,7 @@ export class Landing {
   private options() {
     const box = this.el.querySelector<HTMLElement>('#t3-cities'), inp = this.el.querySelector<HTMLInputElement>('#t3-city'); if (!box || !inp) return; const { i } = this.c;
     const none = this.status === 'done' && !this.list.length, open = this.list.length > 0 || none || this.status === 'error';
-    fillEl(box, this.list.map((p, k) => { const n = nameOf(this.c, p), loc = p.name !== n ? p.name : ''; return h('button', { class: 'opt', role: 'option', id: `t3-c${k}`, tabindex: -1, 'aria-selected': k === this.cursor, a: 'city', p }, icon('suitcase', 22), h('span', 'opt-t', h('b', null, n), h('small', null, [loc, p.region, i.country(p.country)].filter(Boolean).join(', ')))); }),
+    fillEl(box, this.list.map((p, k) => { const n = nameOf(this.c, p), loc = p.name !== n ? p.name : ''; return h('button', { class: 'opt', role: 'option', id: `t3-c${k}`, tabindex: -1, 'aria-selected': k === this.cursor, a: 'city', p }, icon('suitcase', 22), h('span', 'opt-t', h('b', null, n), h('small', null, [loc, legible(this.c, p.region, p.country), i.country(p.country)].filter(Boolean).join(', ')))); }),
       none && h('p', 'opt-note', i.t('cityNone', { q: this.q.trim() })), this.status === 'error' && h('p', 'opt-note', i.t('cityErr')));
     box.hidden = !open; setAttr(inp, 'aria-expanded', String(open)); setAttr(inp, 'aria-activedescendant', this.cursor >= 0 ? `t3-c${this.cursor}` : null);
   }

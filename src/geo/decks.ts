@@ -8,6 +8,7 @@
  */
 import type { BridgeDef, RailDef } from '../contracts';
 import type { BlockContext } from './context';
+import { HUMPED, humpAt } from '../world/landmarks/hero/table';
 import { arc, hyp, inRings, lengths, ribbon } from './polyops';
 import { SegGrid, isFootClass, type RoadEdge } from './roads';
 import { area2, type Feat } from './tiles';
@@ -284,7 +285,7 @@ function buildDecks(ctx: BlockContext): DeckIndex {
     // water: ships and boats want to pass
     const m = Math.max(1, Math.round(g.len / 2)), st = g.len / m; let run = -1; for (let i = 0; i <= m + 1; i++) {
       const p = i <= m ? arc(g.cum, g.pts, i * st) : null, w = p !== null && wet.water(p[0], p[1]); if (w && run < 0) run = i; if (w || run < 0) continue; const s0 = run * st, s1 = (i - 1) * st, W = s1 - s0 + 2, mid = arc(g.cum, g.pts, (s0 + s1) / 2), poly = wet.poly(mid[0], mid[1]), y = poly ? ctx.waterY(mid[0], mid[1]) : ctx.y(mid[0], mid[1]) - 0.8; if (W < 30) canals.push({ g, s0: s0 - st, s1: s1 + st }); run = -1; if (W > (spanOf.get(g) ?? 0)) { spanOf.set(g, W); reach.set(g, [s0 - 1, s1 + 1]); }
-      const c = W < 8 ? 0.8 : W < 30 ? (g.fam === 'foot' ? 2 : 2.4) : g.great ? g.great.h - thick(g) : Math.min(65, Math.max(4, 0.085 * W)); for (let k = Math.max(0, Math.ceil(s0 / g.d)); k * g.d <= s1; k++) { const u = (2 * (k * g.d - s0)) / Math.max(1, s1 - s0) - 1, v = y + thick(g) + c * (1 - 0.3 * u * u); if (W < 30) g.need[k] = Math.max(g.need[k], Math.min(v, g.ground[k] + thick(g) + (W < 8 ? 1 : 1.6)), g.ground[k] + (g.steep ? 0 : 0.4 * (1 - u * u))); /* a canal bridge starts from the banks, whatever the noisy water level says */ else g.easy[k] = Math.max(g.easy[k], v); if (W >= 30) g.need[k] = Math.max(g.need[k], y + thick(g) + 0.7); }
+      const c = W < 8 ? 0.8 : W < 30 ? (g.fam === 'foot' ? 2 : 2.4) : g.great ? g.great.h - thick(g) : Math.min(g.fam === 'foot' ? 9 : 65, Math.max(4, 0.085 * W)); /* no ship asks a footbridge for more */ for (let k = Math.max(0, Math.ceil(s0 / g.d)); k * g.d <= s1; k++) { const u = (2 * (k * g.d - s0)) / Math.max(1, s1 - s0) - 1, v = y + thick(g) + c * (1 - 0.3 * u * u); if (W < 30) g.need[k] = Math.max(g.need[k], Math.min(v, g.ground[k] + thick(g) + (W < 8 ? 1 : 1.6)), g.ground[k] + (g.steep ? 0 : 0.4 * (1 - u * u))); /* a canal bridge starts from the banks, whatever the noisy water level says */ else g.easy[k] = Math.max(g.easy[k], v); if (W >= 30) g.need[k] = Math.max(g.need[k], y + thick(g) + 0.7); }
     }
   }
   // a viaduct that ends in a tunnel runs level into the hillside: it neither climbs the slope above its mouth nor hangs loose
@@ -334,6 +335,7 @@ function buildDecks(ctx: BlockContext): DeckIndex {
       g.h = tame(h, g.d, (g.steep ? 0.8 : steepest(g) * 1.15), [...g.hold, ...g.joins.filter((j) => solved.has(j.g)).map((j) => ({ s: j.s, y: heightAt(j.g, j.t) }))]); solved.add(g);
     }
   }
+  for (const g of groups) humped(ctx, g);
   // --- stairs between the finished decks and the land ------------------------------------
   const stairIndex = new Map<string, { s: Stairs; p: Piece }>();
   for (const s of stairs) { for (const k of [0, 1] as const) { const x = s.pts[k ? s.pts.length - 2 : 0], z = s.pts[k ? s.pts.length - 1 : 1], g = onDeck.get(endOf(s, k))?.[0]; s.y[k] = g ? heightAt(g, project(g.pts, g.cum, x, z).s) : ctx.y(x, z); } for (const p of s.pieces) stairIndex.set(p.e.id, { s, p }); }
@@ -399,6 +401,12 @@ const GREAT: [number, number, number, number, NonNullable<BridgeDef['form']>, nu
   [38.6892, -9.1771, 1013, 70, 'suspension', 0xa8402f], [35.6365, 139.7636, 570, 52, 'suspension', 0xe2e4e2], [22.3514, 114.0744, 1377, 62, 'suspension', 0xc6cac9], [40.8517, -73.9527, 1067, 65, 'suspension', 0x9aa2a4], [40.6066, -74.0447, 1298, 69, 'suspension', 0x97a3a6],
   [34.6162, 135.0216, 1991, 66, 'suspension', 0xa9b8b0], [53.7064, -0.45, 1410, 30, 'suspension', 0xcfcbc0], [47.49889, 19.04361, 202, 11, 'suspension', 0x7d8a80], [47.49028, 19.04889, 290, 12, 'suspension', 0xe8e8e4], [55.575, 12.8267, 490, 57, 'stayed', 0xc4c2ba], [-36.8292, 174.7458, 243, 43, 'truss', 0x8d989c],
 ];
+/** gives the walks over a stepped stone bridge the line of its landmark model */
+function humped(ctx: BlockContext, g: Group) {
+  if (g.fam !== 'foot') return; const f = ctx.frame; for (const h of HUMPED) { const x0 = f.x(h.lon), z0 = f.z(h.lat); if (hyp(g.pts[0] - x0, g.pts[1] - z0) > 80) continue; const a = (h.heading * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), loc = (x: number, z: number): [number, number] => [(x - x0) * c + (z - z0) * s, -(x - x0) * s + (z - z0) * c], m = arc(g.cum, g.pts, g.len / 2), q = loc(m[0], m[1]);
+    if (Math.abs(q[0]) > h.half + 8 || Math.abs(q[1]) > h.wide) continue; g.n = Math.max(3, Math.ceil(g.len / 1.2) + 1); g.d = g.len / (g.n - 1); g.ground = new Float64Array(g.n); g.h = new Float64Array(g.n);
+    for (let i = 0; i < g.n; i++) { const [x, z] = arc(g.cum, g.pts, i * g.d), l = loc(x, z), y = ctx.y(x, z); g.ground[i] = y; g.h[i] = Math.abs(l[0]) > h.half || Math.abs(l[1]) > h.wide ? y + 0.05 : humpAt(h, l[0]) - f.a.y0; } }
+}
 /** the great bridge a deck belongs to: main span along pts and wanted height */
 function great(ctx: BlockContext, g: Group): { over: [number, number]; h: number; form: NonNullable<BridgeDef['form']>; paint: number } | null {
   for (const [lat, lon, span, h, form, paint] of GREAT) { const x = ctx.frame.x(lon), z = ctx.frame.z(lat), n = g.cum.length; if (Math.abs(x - g.pts[0]) > 4000 || Math.abs(z - g.pts[1]) > 4000) continue; let q = project(g.pts, g.cum, x, z);

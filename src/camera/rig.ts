@@ -20,6 +20,8 @@ const DODGE: readonly (readonly [number, number])[] = [[0, 0], [0.3, 0], [-0.3, 
 const AVENUE: readonly (readonly [number, number])[] = [...DODGE, [0, -0.2], [0.36, -0.2], [-0.36, -0.2], [0.42, -0.1], [-0.42, -0.1]];
 interface Pose { p: THREE.Vector3; q: THREE.Quaternion; fov: number }
 const UP = new THREE.Vector3(0, 1, 0), m = new THREE.Quaternion(), m4 = new THREE.Matrix4(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+/** stepping in through the door: filmed from the street until he stands in the aisle, the cabin would show only poles and the luggage shelf */
+const entering = (s: RigSubject) => { const f = s.frame, L = f.avatar.local, k = f.vehicle?.kind; return f.phase === 'board' && f.avatar.inVehicle && !!L && !!s.vehicle && k !== 'ferry' && k !== 'taxi' && Math.abs(L[0]) > s.vehicle.spec.width / 2 - 0.6 && s.vehicle.spec.doors.some((d) => d.board && Math.abs(d.z - L[2]) < 0.9); };
 const dir = (h: number, pitch = 0, o = new THREE.Vector3()) => o.set(Math.sin(h) * Math.cos(pitch), Math.sin(pitch), -Math.cos(h) * Math.cos(pitch));
 
 export class CameraRig {
@@ -113,16 +115,17 @@ export class CameraRig {
     const pit = o.pit ?? 0, low = (p: THREE.Vector3) => { const y = s.head.y - 1.65; return Math.max(this.world.ground(s.head.x, s.head.z) - 4.1, y - Math.hypot(p.x - s.head.x, p.z - s.head.z) * 0.64) + 1.95; };
     const way = (p: THREE.Vector3) => Math.min(under || pit > 0.5 ? 1 : this.world.clear(aim, p), o.hull ? this.hull(aim, p) : 1), pos = this.tmp;
     const side = (p: THREE.Vector3) => { if (!o.wide || under) return 0; const h = Math.atan2(aim.x - p.x, -(aim.z - p.z)); let c = this.world.folk?.(p, aim) ? 0.6 : 0; for (const k of [-1.7, 1.7]) { v2.set(aim.x + Math.cos(h) * k, aim.y, aim.z + Math.sin(h) * k); c += Math.min(this.world.clear(v2, p), this.world.clear(p, v2)) < 0.97 ? 0.45 : 0; if (this.world.folk?.(p, v2.lerp(aim, 0.5))) c += 0.2; } return c; };
+    const trunks = (p: THREE.Vector3) => { const h = Math.atan2(aim.x - p.x, -(aim.z - p.z)); let c = 0; for (const k of [-1.3, 1.3]) if (this.world.leafy!(v1.set(p.x + Math.sin(h) * 2.4 + Math.cos(h) * k, p.y, p.z - Math.cos(h) * 2.4 + Math.sin(h) * k))) c += 0.35; return c; }; // close beside the line of sight
     if ((d.t -= dt) <= 0 || this.fresh) {
-      d.t = 0.18; let best = Infinity, wa = d.wa, we = d.we; if (free) for (const [a, e] of o.leaves ? AVENUE : DODGE) { const c = way(at(a, e, pos)), k = Math.abs(a) * 0.5 + Math.abs(e) * 0.8 + (this.fresh ? 0 : Math.abs(a - d.wa) * 0.18 + Math.abs(e - d.we) * 0.2) + (c < 0.98 ? 0.7 + (1 - c) * 2.6 : 0) + (o.see && this.world.clear(pos, o.see) < 0.9 ? 0.8 : 0) + side(pos) + (o.leaves && this.world.leafy ? (this.world.leafy(pos) ? 1 : 0) + (this.world.leafy(v1.lerpVectors(aim, pos, 0.72)) ? 0.5 : 0) + (this.world.leafy(v1.lerpVectors(aim, pos, 0.45)) ? 0.4 : 0) : 0); if (k < best) { best = k; wa = a; we = e; } if (best < 0.12) break; }
+      d.t = 0.18; let best = Infinity, wa = d.wa, we = d.we; if (free) for (const [a, e] of o.leaves ? AVENUE : DODGE) { const c = way(at(a, e, pos)), k = Math.abs(a) * 0.5 + Math.abs(e) * 0.8 + (this.fresh ? 0 : Math.abs(a - d.wa) * 0.18 + Math.abs(e - d.we) * 0.2) + (c < 0.98 ? 0.7 + (1 - c) * 2.6 : 0) + (o.see && this.world.clear(pos, o.see) < 0.9 ? 0.8 : 0) + side(pos) + (o.leaves && this.world.leafy ? (this.world.leafy(pos) ? 1 : 0) + (this.world.leafy(v1.lerpVectors(aim, pos, 0.72)) ? 0.5 : 0) + (this.world.leafy(v1.lerpVectors(aim, pos, 0.45)) ? 0.4 : 0) + trunks(pos) : 0); if (k < best) { best = k; wa = a; we = e; } if (best < 0.12) break; }
       d.wa = wa; d.we = we;
     }
-    const k = this.fresh ? 1 : damp((o.rate ?? 2.4) * clamp(s.pace, 1, 3), dt); const da = (d.wa - d.a) * k, mx = this.fresh ? 9 : 2.6 * dt; d.a += clamp(da, -mx, mx); d.e = lerp(d.e, d.we, k); at(d.a, d.e, pos);
+    const k = this.fresh ? 1 : damp((o.rate ?? 2.4) * clamp(s.pace, 1, 3), dt); const da = (d.wa - d.a) * k, mx = this.fresh ? 9 : o.leaves ? 1.2 * dt /* round a long vehicle, far out */ : Math.max(0.7 * dt, 2.6 * dt - this.turned) /* both turns together stay below what an eye follows */; d.a += clamp(da, -mx, mx); d.e = lerp(d.e, d.we, k); at(d.a, d.e, pos);
     const c = way(pos); this.pull = this.fresh ? c : lerp(this.pull, c, damp(c < this.pull ? 7 : 1.8, dt)); /* the hole in the wall covers the moment it takes to close up */ t.p.lerpVectors(aim, pos, this.pull > 0.99 ? 1 : Math.max(Math.min(1, 0.9 / D), this.pull - 0.25 / D)); if (!under && !pit) t.p.y = Math.max(t.p.y, this.world.ground(t.p.x, t.p.z) + 0.4);
   }
   private tmp = new THREE.Vector3(); private aim = new THREE.Vector3();
   /** the set changed: cut when a cabin wall would be in the way, else a soft move */
-  private stage(key: string, wall: boolean) { if (key === this.where) return; const first = !this.where; this.where = key; this.fresh = true; if (first) return; if (wall) { this.from = null; this.blend = 1; } else this.cut(1.1); }
+  private stage(key: string, wall: boolean) { if (key === this.where) return; const was = this.where; this.where = key; this.fresh = true; if (!was) return; if (wall) { this.from = null; this.blend = 1; } else this.cut(was === 'low' || key === 'low' ? 1.9 : 1.1); }
   private look(t: Pose, at: THREE.Vector3) { t.q.setFromRotationMatrix(m4.lookAt(t.p, at, UP)); }
 
   private free(dt: number, t: Pose) {
@@ -132,40 +135,42 @@ export class CameraRig {
   }
 
   private third(dt: number, s: RigSubject, t: Pose) {
-    const f = s.frame, v = s.vehicle, inside = f.avatar.inVehicle && !!v, kind = f.vehicle?.kind, ride = f.phase === 'ride' || f.phase === 'dwell', seated = inside && ride && f.avatar.speed === 0 && f.avatar.anim !== 'idle', aim = this.aim, pace = clamp(s.pace, 1, 3);
+    const f = s.frame, v = s.vehicle, enters = entering(s), inside = f.avatar.inVehicle && !!v && !enters, kind = f.vehicle?.kind, ride = f.phase === 'ride' || f.phase === 'dwell', seated = inside && ride && f.avatar.speed === 0 && f.avatar.anim !== 'idle', aim = this.aim, pace = clamp(s.pace, 1, 3);
     if (inside && kind !== 'taxi' && (!seated || f.underground)) { this.stage('cabin', true); return this.cabin(dt, s, t, kind === 'ferry'); }
     if (seated && kind === 'ferry' && this.zoom < 1.35) { const aft = f.phase === 'ride' && f.phaseT > 0.42 && f.phaseT < 0.74; this.stage(aft ? 'aft' : 'fore', this.where === 'cabin'); return this.deck(s, t, aft); }
     if (inside && (ride || kind === 'taxi') && f.phase !== 'board') { // chase shot of the vehicle, three-quarter from behind on the open side of the street
       this.stage('chase', this.where === 'cabin'); const L = Math.min(v.spec.length, 34), long = v.spec.length > 50; this.turn(dt, v.heading, 1.6 * pace); aim.copy(s.head).lerp(v.pos, v.spec.length > 40 ? 0.25 : 0.7); aim.y = v.pos.y + v.spec.height * 0.62;
-      const slim = this.camera.aspect < 0.8 /* upright phone: more from behind and from farther away */, D = this.reach(dt, (slim ? 1.3 : 1) * (long ? 26 : 7 + L * 0.72) * (kind === 'ferry' ? this.zoom / 1.2 : this.zoom)); this.place(dt, s, t, aim, this.yawS - (v.mirror ? -1 : 1) * (slim ? 0.24 : 0.42), Math.atan2(3.2 + L * 0.13, 7 + L * 0.72), D, { hull: false, leaves: true, rate: 1.6 }); t.fov = 48; this.look(t, aim); return;
+      const slim = this.camera.aspect < 0.8 /* upright phone: more from behind and from farther away */, D = this.reach(dt, (slim ? 1.3 : 1) * (long ? 26 : 7 + L * 0.72) * (kind === 'ferry' ? this.zoom / 1.2 : this.zoom)); this.place(dt, s, t, aim, this.yawS - (v.mirror ? -1 : 1) * (slim ? 0.24 : 0.42), Math.atan2((kind === 'taxi' ? 2.1 : 3.2) + L * 0.13, 7 + L * 0.72), D, { hull: false, leaves: true, rate: 1.6 }); t.fov = 48; this.look(t, v2.copy(aim).setY(aim.y + t.p.distanceTo(aim) * (slim ? 0.02 : 0.115 - L * 0.0028))); return; // below the middle, but the end of a tram stays in the picture: the street ahead and the skyline above it
     }
     if (s.low) { this.stage('low', false); const k = this.fresh ? 1 : damp(5 * pace, dt); this.lowP.lerpVectors(this.fresh ? s.low : this.lowP, s.low, k); t.p.copy(this.lowP); t.fov = clamp(60 * this.zoom, 40, 76); this.gaze(t, aim.copy(s.head).setY(s.head.y - 0.2)); return; }
     if (f.phase === 'arrive') { this.stage('arrive', false); return this.arrive(dt, s, t); }
     const stop = !!s.comes && !inside && (f.phase === 'wait' || f.phase === 'gate' || f.phase === 'board' || (kind === 'taxi' && !!v)), run = clamp((f.avatar.speed * s.pace - 1.5) / 5, 0, 1); this.stage(f.phase === 'alight' || !stop ? 'walk' : 'stop', this.where === 'cabin'); aim.copy(s.head); aim.y -= 0.16;
-    let yaw = s.heading; if (stop) { const h = Math.atan2(s.comes!.x - s.head.x, -(s.comes!.z - s.head.z)); yaw += clamp(angleDelta(yaw, h), -1.15, 1.15) * 0.82; } // the traveller and the road the vehicle comes along
+    let yaw = s.heading; if (stop) { const h = Math.atan2(s.comes!.x - s.head.x, -(s.comes!.z - s.head.z)); yaw += f.underground ? clamp(angleDelta(yaw, h), -1.15, 1.15) * (f.phase === 'board' ? 0.4 : 0.82) : clamp(angleDelta(yaw, h), -1.57, 1.57) * (f.phase === 'board' && kind !== 'taxi' ? 0.55 : 1.09); } // the traveller and the road the vehicle comes along; in the street from the kerb: shelter on one side, the bus on the other, and round behind him when he gets in
     this.turn(dt, yaw, 2.6 * pace); const D = this.reach(dt, (stop ? 4.7 : 3.5 + run * 1.3) * this.zoom);
-    this.place(dt, s, t, aim, this.yawS, stop ? 0.13 : Math.atan2(0.55 + run * 0.25, 3.5 + run * 1.3), D, { hull: !inside, wide: stop, pit: f.phase === 'ascend' && !f.underground ? smoothstep(0.35, 1.7, this.world.ground(s.head.x, s.head.z) - s.head.y + 1.65) : 0 }); t.fov = 52;
+    this.place(dt, s, t, aim, this.yawS, stop ? 0.13 : Math.atan2(0.55 + run * 0.25, 3.5 + run * 1.3), D, { hull: !inside && f.phase !== 'board' /* he stands in the door: no way to pull the camera in and out again */, wide: stop || f.phase === 'alight', pit: f.phase === 'ascend' && !f.underground ? smoothstep(0.35, 1.7, this.world.ground(s.head.x, s.head.z) - s.head.y + 1.65) : 0 }); t.fov = 52;
     v2.copy(aim); if (!f.avatar.inVehicle) v2.addScaledVector(dir(this.yawS), (stop ? 0.9 : 1.2) * clamp(Math.cos(this.orbitYaw + (stop ? 0 : this.dodge.a)), 0, 1) * clamp(t.p.distanceTo(aim) / 3.2 - 0.2, 0, 1)); // a little ahead of the traveller, but never so that he leaves the picture
      this.look(t, v2);
   }
   private lowP = new THREE.Vector3(); private tilt = 0;
-  private turn(dt: number, yaw: number, rate: number) { this.yawS = this.fresh ? yaw : this.yawS + clamp(angleDelta(this.yawS, yaw) * damp(rate, dt), -Math.min(rate, 3) * dt, Math.min(rate, 3) * dt); } // never faster than an eye can follow
+  private turned = 0; private turn(dt: number, yaw: number, rate: number) { const d = this.fresh ? 0 : clamp(angleDelta(this.yawS, yaw) * damp(rate, dt), -Math.min(rate, 2.3) * dt, Math.min(rate, 2.3) * dt); this.turned = Math.abs(d); this.yawS = this.fresh ? yaw : this.yawS + d; } // never faster than an eye can follow
   private reach(dt: number, D: number) { return (this.distS = this.fresh ? D : lerp(this.distS, D, damp(2.2, dt))); }
   /** the viewer's drag turns the head instead of moving the camera, where there is no room to move */
   private gaze(t: Pose, at: THREE.Vector3) { v2.copy(at).sub(t.p); const h = Math.atan2(v2.x, -v2.z) - this.orbitYaw, p = Math.atan2(v2.y, Math.hypot(v2.x, v2.z)) + this.orbitPitch; this.look(t, v2.copy(t.p).add(dir(h, clamp(p, -1.3, 1.3), v1))); }
 
   /** Inside a vehicle on the way to the seat or the door: from the middle of the aisle, a few steps away. On board a ship: on the way the traveller came. */
   private cabin(dt: number, s: RigSubject, t: Pose, ship: boolean) {
-    const f = s.frame, v = s.vehicle!, L = f.avatar.local ?? [0, v.spec.floor, 0], c = this.cab, still = f.avatar.speed === 0, k = this.fresh ? 1 : damp(2.6 * clamp(s.pace, 1, 3), dt); this.indoors = true; t.fov = clamp(62 * this.zoom, 40, 78);
+    const f = s.frame, v = s.vehicle!, L = f.avatar.local ?? [0, v.spec.floor, 0], c = this.cab, still = f.avatar.speed === 0; let k = this.fresh ? 1 : damp(2.6 * clamp(s.pace, 1, 3), dt); this.indoors = true; t.fov = clamp(62 * this.zoom, 40, 78);
     if (ship) {
       const here = this.aim.set(L[0], L[1], L[2]), T = this.trail; if (!T.length || T[T.length - 1].distanceTo(here) > 0.2) T.push(here.clone()); let need = 2.7, at = T.length - 1; const p = this.tmp.copy(here); while (at >= 0 && need > 0) { const d = p.distanceTo(T[at]); if (d >= need) { p.lerp(T[at], need / d); need = 0; } else { p.copy(T[at]); need -= d; at--; } } if (at > 1) T.splice(0, at - 1);
       if (need > 0) { const h = (f.avatar.localHeading ?? 0); p.x -= Math.sin(h) * need; p.z += Math.cos(h) * need; p.x = clamp(p.x, -5.3, 5.3); }
       c.x = lerp(c.x, p.x, k); c.y = lerp(c.y, p.y + 1.7, k); c.z = lerp(c.z, p.z, k); v.world([c.x, c.y, c.z], t.p); this.gaze(t, this.aim.copy(s.head).setY(s.head.y - 0.12)); return;
     }
-    const sec = v.spec.sections.find(([a, b]) => L[2] >= a && L[2] <= b) ?? v.spec.sections[0], lo = sec[0] + 1.3, hi = sec[1] - 1.3, sits = still && f.avatar.anim === 'sit', face = sits ? Math.cos(f.avatar.localHeading ?? 0) : 0, gap = sits ? 1.55 : still ? 2.0 : 2.5; if (this.fresh) c.side = 1;
+    const sec = v.spec.sections.find(([a, b]) => L[2] >= a && L[2] <= b) ?? v.spec.sections[0], lo = sec[0] + 1.3, hi = sec[1] - 1.3, sits = still && f.avatar.anim === 'sit', face = sits ? Math.cos(f.avatar.localHeading ?? 0) : 0, gap = sits ? 1.55 : still ? 2.0 : 2.5; if (this.fresh) c.side = 1; const was = c.side, seat = v.spec.ride;
     if (Math.abs(face) > 0.5) c.side = face > 0 ? -1 : 1; // seated: from the front, the backs of the seats would hide him
+    else if (f.phase === 'board' && seat.sit && Math.abs(Math.cos(seat.heading)) > 0.5) c.side = Math.cos(seat.heading) > 0 ? -1 : 1; // on the way there already, as soon as there is room
     if (c.side > 0 ? L[2] + gap > hi && L[2] - gap >= lo : L[2] - gap < lo) c.side = -c.side;
-    c.z = lerp(c.z, clamp(L[2] + c.side * gap, lo, hi), k); c.x = lerp(c.x, still && Math.abs(L[0]) > 0.5 ? -Math.sign(L[0]) * 0.3 : 0, k); c.y = lerp(c.y, L[1] + 1.7, k); v.world([c.x, c.y, c.z], t.p); this.gaze(t, this.aim.copy(s.head).setY(s.head.y - 0.14));
+    if (c.side !== was && !this.fresh) { this.from = null; this.blend = k = 1; } // to his other side with a cut, not through him
+    c.z = lerp(c.z, clamp(L[2] + c.side * gap, lo, hi), k); c.x = lerp(c.x, -0.3 * Math.sign(Math.abs(L[0]) > 0.5 ? L[0] : seat.pos[0] * (v.mirror ? -1 : 1)) /* past the poles in the middle of the aisle */, k); c.y = lerp(c.y, L[1] + 1.7, k); v.world([c.x, c.y, c.z], t.p); this.gaze(t, this.aim.copy(s.head).setY(s.head.y - 0.14));
   }
   private deck(s: RigSubject, t: Pose, aft: boolean) { this.aboard = true; const d = aft ? DECK.aft : DECK.fore; s.vehicle!.world(d[0], t.p); t.fov = clamp(54 * this.zoom, 34, 74); this.gaze(t, s.vehicle!.world(d[1], this.aim)); }
 
@@ -183,7 +188,7 @@ export class CameraRig {
     if (!T || u <= 0) { this.view.ok = false; return; }
     const V = this.view; if (!V.ok || this.fresh) { // the best place to look from: on the traveller's side, free of walls, high enough
       V.ok = true; const R = clamp(Math.max(tall * 1.45, wide * 0.95, far * 1.25 + 14), 34, 620), h0 = close ? s.heading + Math.PI : Math.atan2(s.head.x - T.x, -(s.head.z - T.z)), mid = this.tmp.set(T.x, base + tall * 0.5, T.z); let best = Infinity;
-      for (const e of [0.2, 0.34, 0.5, 0.72]) for (const a of [0, 0.35, -0.35, 0.75, -0.75, 1.2, -1.2, 1.8, -1.8, 2.6, -2.6]) { const p = v2.copy(mid).addScaledVector(dir(h0 + a, e, v1), R); p.y = Math.max(p.y, this.world.ground(p.x, p.z) + 3); const free = Math.min(this.world.clear(p, top), this.world.clear(p, v1.set(s.head.x, s.head.y + 0.4, s.head.z))), k = Math.abs(a) * 0.5 + e * 0.9 + (this.world.clear(p, v1.copy(mid)) > 1 - (wide * 0.6 + 8) / R ? 0 : 1.2) + (free > 0.9 ? 0 : 0.5) + (this.world.clear(v1.copy(p).setY(p.y + 60), p) < 0.99 ? 3 : 0); if (k < best) { best = k; V.p.copy(p); } }
+      for (const e of [0.2, 0.34, 0.5, 0.72, 1]) for (const a of [0, 0.35, -0.35, 0.75, -0.75, 1.2, -1.2, 1.8, -1.8, 2.6, -2.6]) { const p = v2.copy(mid).addScaledVector(dir(h0 + a, e, v1), R); p.y = Math.max(p.y, this.world.ground(p.x, p.z) + 3); const free = Math.min(this.world.clear(top, p), this.world.clear(p, v1.set(s.head.x, s.head.y + 0.4, s.head.z))), k = Math.abs(a) * 0.5 + e * 0.9 + (this.world.clear(v1.copy(mid), p) > 0.97 /* seen from the sight, whose own walls do not count */ ? 0 : 0.5 + 0.9 * (1 - this.world.clear(p, v1))) + (free > 0.9 ? 0 : 0.5) + (this.world.clear(v1.copy(p).setY(p.y + 60), p) < 0.99 ? 3 : 0); if (k < best) { best = k; V.p.copy(p); } }
     }
     const drift = this.reducedMotion ? 0 : Math.sin(this.filmT * 0.12) * 0.12, C = this.tmp.set(T.x, base + tall * 0.46, T.z), d = V.p.distanceTo(C) * clamp(this.zoom, 0.55, 1.6), h = Math.atan2(C.x - V.p.x, -(C.z - V.p.z)) + drift + this.orbitYaw, e = clamp(Math.asin(clamp((V.p.y - C.y) / Math.max(d, 1), -0.95, 0.95)) + this.orbitPitch, -0.05, 1.4), P = v1.copy(C).addScaledVector(dir(h, -e, v2), -d); P.y = Math.max(P.y, this.world.ground(P.x, P.z) + 2);
     C.lerp(v2.set(s.head.x, C.y, s.head.z), close ? 0 : 0.18); const q0 = this.q.copy(t.q), up = Math.sin(u * Math.PI) * Math.min(30, d * 0.12); t.p.lerp(P, u); t.p.y += up; this.look(t, C); t.q.slerpQuaternions(q0, m.copy(t.q), smooth(u * 1.6)); t.fov = lerp(t.fov, 46, u);
@@ -193,10 +198,17 @@ export class CameraRig {
 
   private first(dt: number, s: RigSubject, t: Pose) {
     const f = s.frame, v = s.vehicle, seated = f.avatar.inVehicle && v && (f.phase === 'ride' || f.phase === 'dwell') && f.avatar.speed === 0 && f.avatar.anim !== 'idle'; let h: number, pitch = -0.03; this.indoors = f.avatar.inVehicle && !(f.vehicle?.kind === 'ferry' && seated);
-    if (seated) { t.p.copy(v.eye); h = v.heading + (v.spec.ride.heading ? v.spec.ride.heading * (v.mirror ? -1 : 1) * (v.spec.ride.sit ? 0.72 : 0.32) /* standing: along the car, with the window beside */ : v.mirror ? -0.5 : 0.5) * (this.camera.aspect < 0.8 ? 0.55 : 1); }
+    if (seated) { t.p.copy(v.eye); h = v.heading + this.glance(s) * (v.mirror ? -1 : 1); }
     else { t.p.copy(s.head); h = s.heading; if (f.avatar.speed > 0 && !this.reducedMotion) { this.bob += dt * clamp(f.avatar.speed * s.pace, 0, 5) * 2.4; t.p.y += Math.sin(this.bob * 2) * 0.018; t.p.x += Math.cos(this.bob) * 0.012; } if (f.phase === 'arrive' && s.target) { h = Math.atan2(s.target.x - s.head.x, -(s.target.z - s.head.z)); pitch = Math.atan2(s.target.y - s.head.y, Math.hypot(s.target.x - s.head.x, s.target.z - s.head.z)) * 0.7; } if (f.phase === 'wait' && v && !f.underground) h += clamp(angleDelta(h, Math.atan2(v.pos.x - t.p.x, -(v.pos.z - t.p.z))), -1.3, 1.3) * smooth(clamp(1.2 - t.p.distanceTo(v.pos) / 90, 0, 1)); }
     const tilt = f.avatar.anim === 'stairsDown' ? -0.3 : f.avatar.anim === 'stairsUp' ? 0.1 : 0; /* eyes on the steps */ this.tilt = this.fresh ? pitch + tilt : lerp(this.tilt, pitch + tilt, damp(2.2, dt)); pitch = this.tilt;
     this.yawS = this.fresh ? h : this.yawS + clamp(angleDelta(this.yawS, h) * damp(seated ? 5 : 3.4 * clamp(s.pace, 1, 3), dt), -2.3 * dt, 2.3 * dt) /* a head does not whip round */; t.fov = clamp(68 * this.zoom, 38, 80); this.look(t, v2.copy(t.p).add(dir(this.yawS + this.orbitYaw, clamp(pitch + this.orbitPitch, -1.3, 1.3), v1)));
+  }
+
+  /** where a passenger looks, to the right of straight ahead: out of the window beside him with the cabin at the edge of the picture; in a tunnel down the car */
+  private glance(s: RigSubject): number {
+    const k = s.frame.vehicle?.kind, r = s.vehicle!.spec.ride, slim = this.camera.aspect < 0.8, sway = this.reducedMotion ? 0 : Math.sin(this.filmT * 0.21) * 0.07;
+    if (k === 'ferry') return r.heading * 0.72 * (slim ? 0.55 : 1); if (k === 'taxi') return slim ? 0.1 : 0.34; if (k === 'funicular') return 0.12;
+    return s.frame.underground ? 0.5 * (slim ? 0.55 : 1) : (r.sit ? 0.98 : 1.2) * (slim ? 0.75 /* the frame of the window stays in the narrow picture */ : 1) + sway;
   }
 
   private bird(dt: number, s: RigSubject, t: Pose) {
@@ -207,7 +219,7 @@ export class CameraRig {
 
   /** a small repertoire of shots, changed every few seconds of film or when the action changes */
   private film(dt: number, s: RigSubject, t: Pose) {
-    const f = s.frame, v = s.vehicle, kind = f.vehicle?.kind, inside = f.avatar.inVehicle && !!v, seated = inside && (f.phase === 'ride' || f.phase === 'dwell') && f.avatar.speed === 0 && f.avatar.anim !== 'idle', q = this.shot, pace = clamp(s.pace, 1, 3);
+    const f = s.frame, v = s.vehicle, kind = f.vehicle?.kind, inside = f.avatar.inVehicle && !!v && !entering(s), seated = inside && (f.phase === 'ride' || f.phase === 'dwell') && f.avatar.speed === 0 && f.avatar.anim !== 'idle', q = this.shot, pace = clamp(s.pace, 1, 3);
     const key = f.underground || (inside && !seated && kind !== 'taxi') ? 'set' : f.phase === 'arrive' ? 'arrive' : inside ? 'ride' : f.phase === 'alight' ? 'off' : f.phase === 'wait' || f.phase === 'board' || (f.phase === 'gate' && !!s.comes) ? 'stop' : 'walk';
     if (key === 'set' || key === 'arrive') { if (q.key !== key) { q.key = key; this.where = ''; this.fresh = true; this.from = null; this.blend = 1; } return this.third(dt, s, t); }
     const c = inside ? v!.pos : s.head, hd = inside ? v!.heading : s.heading;

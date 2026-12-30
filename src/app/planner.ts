@@ -3,6 +3,7 @@ import { Walk, type RouteOption, type TransitData, type TransitLine } from '../c
 import type { Frame } from '../geo/frame';
 import type { Nets } from '../geo/nets';
 import type { ShapeBuilder } from '../geo/shapes';
+import { quickest } from '../routing/choose';
 import { Router, type Itinerary, type RouteEnd } from '../routing/router';
 import { walkView } from '../routing/view';
 
@@ -39,12 +40,12 @@ export class Planner {
     if (this.routerOf) return this.routerOf; const { nets, transit } = this.d, D = nets.drive;
     return (this.routerOf = new Router({
       walk: walkView(nets), transit, nearest: (x, z, m) => nets.nearestWalk(x, z, m)?.node ?? -1, mainland: (x, z, m) => nets.nearestWalk(x, z, m, (e) => STREET.has(nets.walk.ekind[e]), TOWN)?.node ?? -1, drive: (a, b) => nets.routeDrive([a.x, a.y, a.z], [b.x, b.y, b.z]),
-      island: (n) => nets.walk.componentLength(n) < 2500, solid: (x, y, z) => this.d.shapes.blocked?.(x, y, z) ?? false,
+      island: (n) => nets.walk.componentLength(n) < 2500, solid: (x, y, z) => y < this.d.shapes.terrain.at(x, z, y) + 2.5 /* who walks higher walks on a deck, as over the Rialto between its shops */ && (this.d.shapes.blocked?.(x, y, z) ?? false),
       kerbs: (e) => nets.kerbs(e.x, e.z).filter((q) => D.componentLength(D.to[q.h]) > 1500).map((q) => { const [x, y, z] = D.piece(q.h, q.s, q.s + 0.5), w = nets.walk.nearest(x, z, 30), W = nets.walk; return { x, y, z, d: Math.hypot(x - e.x, z - e.z), nodes: w ? [W.to[w.edge * 2], W.to[w.edge * 2 + 1]] : [] }; }),
     }));
   }
   /** signs that carry no name in the data are called after the street */
-  private name(i: number) { const q = this.d.transit.stops[i], { nets } = this.d; if (!q.name) q.name = (nets.nearestStreet(q.x, q.z, 90) ?? nets.nearestStreet(q.x, q.z, 260))?.name ?? ''; }
+  private name(i: number) { const q = this.d.transit.stops[i], { nets } = this.d; if (q.name) return; q.name = (nets.nearestStreet(q.x, q.z, 90) ?? nets.nearestStreet(q.x, q.z, 260))?.name ?? ''; const en = nets.latin(q.name); if (en) q.names = { ...q.names, en }; }
 
   /** a summit with a cable car is reached from its valley station, not from the nearest road, which may lie at the foot of a cliff on the wrong side */
   private async valley(e: RouteEnd, also = false /* although a road goes up as well */): Promise<Valley | null> {
@@ -53,9 +54,12 @@ export class Planner {
     return null;
   }
 
+  /** The ground under an end of the trip. Its block is often not loaded when the visitor chooses it, and height 0 would let the way end in a pit or on a stilt. */
+  private foot(e: RouteEnd) { if (!e.guess) return; const y = this.d.shapes.terrain.at(e.x, e.z, NaN); e.guess = Number.isNaN(y); e.y = e.guess ? this.d.nets.nearestWalk(e.x, e.z, 250)?.y ?? e.y : y; }
+
   async search(from: RouteEnd, to: RouteEnd): Promise<RouteOption[]> {
     const D = Math.hypot(from.x - to.x, from.z - to.z), S = this.d.transit.stops, pts: Disc[] = [{ x: from.x, z: from.z, r: ENDS }, { x: to.x, z: to.z, r: ENDS }]; if (D < NEAR) for (let t = 0.2; t < 0.85; t += 0.2) pts.push({ x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t, r: 350 });
-    await this.d.needNets(pts); const a = await this.valley(from), b = await this.valley(to); from = a ?? from; to = b ?? to; this.refine(); this.found.clear(); let list = this.router.options(from, to, 6, D < NEAR);
+    await this.d.needNets(pts); this.foot(from); this.foot(to); const a = await this.valley(from), b = await this.valley(to); from = a ?? from; to = b ?? to; this.refine(); this.found.clear(); let list = this.router.options(from, to, 6, D < NEAR);
     // the road takes a long way round (up a mountain, around a bay) where a taxi would really help: follow the open ends of the streets, as for the trip itself
     const dull = () => D > 700 && !list.some((l) => l.option.modes.includes('taxi') || (l.option.duration < 1500 && l.option.climb < 150));
     for (let i = 0; i < 4 && D < NEAR && dull(); i++) { const more = [...this.d.nets.openRoads(from.x, from.z, to), ...this.d.nets.openRoads(to.x, to.z, from)]; if (!more.length) break; await this.d.needNets(more.map((q) => ({ ...q, r: 1 }))); if (this.d.nets.routeDrive([from.x, from.y, from.z], [to.x, to.y, to.z])) { this.refine(); list = this.router.options(from, to, 6, true); } }
@@ -67,8 +71,8 @@ export class Planner {
     for (const { option, itinerary } of list) this.found.set(option.id, { option, itinerary, from, to, ready: false }); const out = list.map((l) => l.option);
     // a road goes up as well, but most people take the cable car
     const v = b ? null : await this.valley(to, true), best = v && this.router.options(from, v, 6, D < NEAR).find((l) => !l.option.modes.includes('taxi'));
-    if (v && best) { const o = byLift(best.option, v); if (out.every((q) => q.modes.includes('taxi') || q.duration > o.duration * 1.1)) { o.id = `lift_${o.id}`; for (const q of [o, ...out]) q.tags = q.tags.filter((t) => t !== 'fastest'); if (out.every((q) => q.duration > o.duration)) o.tags.unshift('fastest'); this.found.set(o.id, { option: o, itinerary: best.itinerary, from, to: v, ready: false }); out.unshift(o); } }
-    return out;
+    if (v && best) { const o = byLift(best.option, v); if (out.every((q) => q.modes.includes('taxi') || q.duration > o.duration * 1.1)) { o.id = `lift_${o.id}`; this.found.set(o.id, { option: o, itinerary: best.itinerary, from, to: v, ready: false }); out.unshift(o); } }
+    quickest(out); return out;
   }
   /** streets and vehicle paths along the whole route, then the final legs; null when the trip cannot be driven after all */
   async prepare(r: RouteOption, progress: (f: number) => void = () => {}): Promise<{ option: RouteOption; from: RouteEnd; to: RouteEnd } | null> {
@@ -84,6 +88,6 @@ export class Planner {
     }
     // the road leaves the straight corridor (a bay, a mountain, a bridge upstream): follow the open ends of the roads from both sides
     if (r.modes.includes('taxi')) for (let i = 0; i < 7 && !this.d.nets.routeDrive([f.from.x, f.from.y, f.from.z], [f.to.x, f.to.y, f.to.z]); i++) { const more = [...this.d.nets.openRoads(f.from.x, f.from.z, f.to), ...this.d.nets.openRoads(f.to.x, f.to.z, f.from)]; if (!more.length) break; await this.d.needNets(more.map((q) => ({ ...q, r: 1 }))); }
-    const again = this.router.realize(f.itinerary, f.from, f.to, true); if (!again) return null; again.id = r.id; again.tags = r.tags; if (r.lift !== undefined) byLift(again, f.to as Valley); f.option = again; f.ready = true; return f;
+    this.foot(f.from); this.foot(f.to); const again = this.router.realize(f.itinerary, f.from, f.to, true); if (!again) return null; again.id = r.id; again.tags = r.tags; if (r.lift !== undefined) byLift(again, f.to as Valley); f.option = again; f.ready = true; return f;
   }
 }

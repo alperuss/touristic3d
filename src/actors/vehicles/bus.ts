@@ -188,7 +188,7 @@ function interior(g: Geo, gl: Geo, o: VehicleOptions, at: { fabric: Surf; rail: 
   };
   const X = [0.85, 0.4];
   for (const z of [-1.95, -1.12]) for (const s of [-1, 1]) for (const x of X) seat(s * x, z, F);
-  for (const x of X) { seat(x, SPEC.ride.pos[2], F, { ride: x === SPEC.ride.pos[0] }); seat(-x, 1.75, F); for (const s of [-1, 1]) seat(s * x, 2.82, F + 0.3, { legs: x < 0.6 }); for (const z of [3.78, 4.52]) seat(-x, z, F); }
+  for (const x of X) { seat(x, SPEC.ride.pos[2], F, { ride: true }); /* the seat beside the traveller stays free, or he vanishes behind his neighbour */ seat(-x, 1.75, F); for (const s of [-1, 1]) seat(s * x, 2.82, F + 0.3, { legs: x < 0.6 }); for (const z of [3.78, 4.52]) seat(-x, z, F); }
   for (const x of [-0.97, -0.485, 0, 0.485, 0.97]) seat(x, 5.22, F + 0.3, { legs: false }); g.box(2.4, 0.42, 0.36, boxW, 0.02, [0, F + 0.5, 5.36]);
   seat(-0.93, AXF + 0.2, F + 0.62, { legs: false }); // above the front wheel, driver side
   // luggage shelf above the other front wheel

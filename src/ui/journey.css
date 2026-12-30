@@ -8,7 +8,8 @@
 .t3 .sg-t { display: block; font: 800 31px/.98 var(--display); overflow-wrap: anywhere; text-wrap: balance; }
 .t3:is(:lang(ja), :lang(zh), :lang(ar)) .sg-t { font-size: 22px; line-height: 1.2; }
 .t3 .sg-2 { display: flex; align-items: center; gap: 9px; margin-top: 4px; min-width: 0; } .t3 .sg-2:not(:has(.badge)) .sg-s { -webkit-line-clamp: 2; }
-.t3 .sg-s { font-size: 16px; line-height: 1.22; font-weight: 550; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.t3 .sg-s { font-size: 16px; line-height: 1.22; font-weight: 550; padding-top: 2px; margin-top: -2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* the name on the signs there, beside the one the visitor can read */ .t3 .sg-s .signs { margin-inline: 8px; /* both sides: the name may run from right to left */ font-size: .84em; font-weight: 500; opacity: .82; }
 .t3 .sg-2 .badge { box-shadow: 0 0 0 1.5px var(--paper); }
 .t3 .sg-c { flex: none; display: grid; justify-items: end; text-align: end; max-width: 34%; }
 .t3 .sg-n { font: 850 38px/.9 var(--display); word-spacing: -.22em; font-variant-numeric: tabular-nums; white-space: nowrap; } .t3 .sg-c small { font-size: 13px; font-weight: 600; line-height: 1.15; margin-top: 3px; } .t3 .sg-c small:empty { display: none; }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { CellData } from '../../contracts';
-import type { TileLayer } from '../layer';
+import type { CellData, Quality } from '../../contracts';
+import type { FrameInfo, TileLayer } from '../layer';
 import { forgetPixels, levels } from '../detail';
 import { geometryOf, run } from './client';
 import { coverage } from './coverage';
@@ -9,17 +9,20 @@ import { COARSE } from './jobs';
 import { lookFor, type GroundLook } from './look';
 import { decalMaterial, farMaterial, groundMaterial, lookUniforms, type LookUniforms } from './material';
 
+/** reach of real kerbs and paint in metres, times the general factor of the level (world.ts LODK): a small screen shows a painted street sooner */
+const FINE: Record<Quality, number> = { low: 380, medium: 450, high: 520, ultra: 520 };
 /** Streets, pavements, squares, parks, quays: 2 draw calls per near cell, 1 per far cell. */
 export class GroundLayer implements TileLayer {
   readonly name = 'ground';
-  readonly lods = [{ radius: 520 }, { radius: 1500 }, { radius: Infinity }];
+  readonly lods = [{ radius: FINE.high }, { radius: 1500 }, { radius: Infinity }];
   readonly look: GroundLook; readonly uniforms: LookUniforms;
   readonly material: THREE.MeshStandardMaterial; readonly decals: THREE.MeshStandardMaterial;
   /** @param country ISO code of the area, @param lat latitude (some countries span climates) */
-  constructor(country: string, lat = 45, scale = 1, lon = NaN) {
+  constructor(country: string, lat = 45, private scale = 1, lon = NaN) {
     this.look = lookFor(country, lat, lon); this.uniforms = lookUniforms(this.look); this.material = groundMaterial(this.uniforms); this.decals = decalMaterial(this.uniforms);
     if (scale !== 1) this.lods = this.lods.map((l) => ({ radius: l.radius * scale }));
   }
+  update(f: FrameInfo) { this.lods[0].radius = FINE[f.quality] * this.scale; }
   async build(cell: CellData, lod: number): Promise<THREE.Object3D | null> {
     const o = cell.ground.index.length ? await this.make(cell, lod) : new THREE.Group(); // open water: nothing to draw, but the far terrain must know the cell is here
     o.userData.cell = cell.key; coverage.add(cell.key, o); return o;

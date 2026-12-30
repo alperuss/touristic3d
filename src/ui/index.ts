@@ -28,7 +28,7 @@ export const createUi: CreateUi = (init) => {
   const saved = store.get('lang') as Lang | null, act = init.actions, q0 = store.get('quality') as Quality | 'auto' | null;
   const root = h('div', 't3'), live = h('div', { class: 'sr', 'aria-live': 'polite', role: 'status' }), toastEl = h('div', { class: 'toast', role: 'status' }), pickBar = h('div', { class: 'pickbar plate', hidden: true }), tools = h('div', 'tools'), credit = h('footer', 'credit'), stream = h('i', { class: 'stream', 'aria-hidden': 'true' });
   const on = new Actions(root), off = new AbortController();
-  const s: State = { screen: 'landing', area: null, from: null, to: null, routes: [], route: null, hour: init.hour, quality: q0 && QUALITIES.includes(q0) ? q0 : 'auto', labels: store.get('labels') !== '0', muted: store.get('muted') === '1', said: [] };
+  const s: State = { screen: 'landing', area: null, from: null, to: null, routes: [], route: null, hour: init.hour, quality: q0 && QUALITIES.includes(q0) ? q0 : 'auto', labels: store.get('labels') !== '0', muted: store.get('muted') === '1', said: [], gone: null };
   let toastTimer = 0, sayTimer = 0, loadingCity = '', goSeq = 0, picking: 'from' | 'to' | null = null, lastInsets = '', layoutQueued = false, hourPop = false, lastT = 0, target: LonLat | null = null, wanted = true /* false: the visitor went back while a city was being built */, linked = parseLink(location.hash)?.trip;
 
   const c: Ctx = {
@@ -148,6 +148,7 @@ export const createUi: CreateUi = (init) => {
     finished(r) { if (s.screen === 'arrived') return; go('arrived'); arrival.show(r); c.layout(); },
     placeTapped(p) { if (picking || s.screen === 'journey' || s.screen === 'landing') return; if (s.screen !== 'explore') go('explore'); explore.openPlace(p, false); },
     stopTapped(e) { if (picking || s.screen === 'journey' || s.screen === 'landing') return; if (s.screen !== 'explore') go('explore'); explore.openStop(e); },
+    unplayable(r) { if (s.screen !== 'journey') return; routes.drop(r); go('routes'); c.say(c.i.t(s.gone!)); },
     hint(k: TextKey, params) { const ico: Partial<Record<TextKey, IconName>> = { hintLocation: 'warn', hintFar: 'warn', hintDrag: 'eye', hintFree: 'free', hintPicked: 'check' }; c.toast(c.i.t(k, params), ico[k] ?? 'info'); },
     problem(k, retry) { if (s.screen !== 'landing') go('landing'); landing.problem(k, retry); },
     setHour(v) { setHour(v, false); }, setQuality(q) { if (s.quality === 'auto') return; s.quality = q; if (dialogs.isOpen) dialogs.render(); },

@@ -5,6 +5,7 @@ import * as mosque from './mosque';
 import * as church from './church';
 import * as eastern from './eastern';
 import * as asia from './asia';
+import { maya } from './maya';
 
 type Gen = (c: Ctx) => void;
 /** names a style profile may carry instead of an ISO code */
@@ -37,6 +38,7 @@ export function variantOf(def: ShrineDef, cc: string, r: () => number): Gen {
     case 'orthodox': return CAUC(cc) ? eastern.caucasian : ONION(cc) ? eastern.onion : cc === 'GR' && def.sx < 11 && def.sx * def.sz < 200 ? church.cycladic : eastern.byzantine;
     case 'synagogue': return eastern.synagogue;
     case 'hindu': return DRAV(cc, def) ? asia.dravidian : cc === 'NP' ? asia.newari : asia.nagara;
+    case 'maya': return maya;
     case 'pagoda': return cc === 'NP' ? asia.newari : asia.pagoda;
     case 'temple':
       if (WATS(cc)) return asia.wat; if (cc === 'JP') return SHINTO.test(def.name ?? '') || (!BUDDHA.test(def.name ?? '') && def.sx < 9 && r() < 0.5) ? asia.shinto : asia.hall; if (cc === 'NP') return asia.newari; if (INDIC(cc)) return asia.nagara;

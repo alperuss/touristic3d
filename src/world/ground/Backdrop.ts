@@ -38,7 +38,7 @@ export class Backdrop implements WorldPart {
     if (this.seen !== coverage.poll()) { this.seen = coverage.version; this.cover.fill(0); coverage.each((x, y) => { this.cover[(y & 255) * 256 + (x & 255)] = 255; }); this.coverTex.needsUpdate = true; }
     if ((this.clock -= f.dt) <= 0) { this.clock = 0.7; this.plan(f.focus.x, f.focus.z, reach); }
     for (const e of this.patches.values()) {
-      if (!e.land) continue; const d = this.dist(e, cam.x, cam.z), up = Math.max(0, cam.y - (e.patch?.hi ?? 0)), q = Math.hypot(d, up) / Math.min(1, detail.k), k = q < 7000 ? 0 : q < 15000 ? 1 : 2; if (e.land.geometry.index !== this.index[k]) e.land.geometry.setIndex(this.index[k]);
+      if (!e.land) continue; const d = this.dist(e, cam.x, cam.z), up = Math.max(0, cam.y - (e.patch?.hi ?? 0)), q = Math.hypot(d, up) / Math.min(1, detail.k), k = q < (detail.k > 0.5 ? 7000 : 2500) /* small screens: hills a kilometre away may be plainer */ ? 0 : q < 15000 ? 1 : 2; if (e.land.geometry.index !== this.index[k]) e.land.geometry.setIndex(this.index[k]);
       for (const h of e.houses) { const s = h.geometry.boundingSphere!; const D = Math.hypot(e.patch!.cx + s.center.x - cam.x, e.patch!.cz + s.center.z - cam.z, up) - s.radius, R = HOUSES[f.quality]; h.visible = R > 0 /* the low level has none, not even around the eye */ && D < R; if (h.visible) (h.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.ceil((h.userData.n as number) * clamp(1 - ((D - 1800) / (R - 1500)) * 0.75, 0.25, 1)); } // the list starts with the big ones: far off only these are more than a dot
     }
   }

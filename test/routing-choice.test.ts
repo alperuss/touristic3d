@@ -44,7 +44,7 @@ describe('choice', () => {
   });
   it('gives tags that are true', () => {
     const metro = trip(600, ['metro', '1', 0, 6, 17, 2, 6000]), bus = trip(150, ['bus', '9', 0, 6, 30, 6, 6500]), walk = trip(3000), out = pick(metro, bus, walk, taxi(18, 7));
-    expect(out[0]).toBe(metro); expect(metro.tags).toContain('fastest'); expect(bus.tags).toContain('lessWalking'); expect(bus.tags).not.toContain('fastest'); expect(walk.tags).toEqual(['walkOnly']); expect(out[out.length - 1].tags).toEqual(['taxi']);
+    expect(out[0]).toBe(metro); expect(metro.tags).toContain('fastestPublic'); expect(metro.tags).not.toContain('fastest'); expect(bus.tags).toContain('lessWalking'); expect(bus.tags).not.toContain('fastestPublic'); expect(walk.tags).toEqual(['walkOnly']); expect(out[out.length - 1].tags).toEqual(['fastest', 'taxi']);
     expect(out.filter((o) => o.tags.includes('fastest')).length).toBe(1);
   });
   it('does not suggest a ride that is slower than the walk', () => { const o = pick(trip(900), trip(600, ['bus', '3', 0, 1, 14, 9, 900])); expect(o.length).toBe(1); expect(o[0].modes).toEqual([]); });

@@ -1,6 +1,7 @@
 /** Downloads and decodes everything one block needs, once, and hands it to the builders (ground, buildings, nets, scenery). */
 import { BLOCK_Z, type AreaDef } from '../contracts';
 import { driveLeft, roadScale } from '../core/region';
+import { romanize } from '../core/romanize';
 import { buildDem, sampleGrid, type BlockDem } from './dem';
 import { Frame, keyTile, type Rect } from './frame';
 import { gradeTerrain } from './grade';
@@ -15,6 +16,8 @@ export interface BlockContext {
   edges: RoadEdge[]; connectors: Map<string, [number, number]>;
   infra: Feat[]; landUse: Feat[]; land: Feat[]; landCover: Feat[]; water: Feat[]; places: Feat[];
   sea: number[][][]; inland: number[][][];
+  /** street names in other scripts -> in Latin letters */
+  latin?: [string, string][];
   /** all water around the block, up to about a kilometre beyond its border */
   shores?: number[][][];
   dem: BlockDem;
@@ -45,11 +48,19 @@ export async function loadContext(src: TileSource, area: AreaDef, key: number, n
   const conn = T.connector ?? [], edges = buildEdges(T.segment ?? [], conn, buildings.map((b) => b.rings[0]), roadScale(area.country), await placeSegments(src, frame, key, T.segment ?? [], conn));
   const ctx: BlockContext = {
     key, bx, by, rect, area, frame, left: driveLeft(area.country), buildings, parts, edges, connectors: new Map(conn.map((c) => [c.id, [c.parts[0][0], c.parts[0][1]]])),
-    infra: base('infrastructure'), landUse: base('land_use'), land: base('land'), landCover: base('land_cover'), water, places: [], sea, inland, shores: [...seaN, ...inlandN], dem,
+    infra: base('infrastructure'), landUse: base('land_use'), land: base('land'), landCover: base('land_cover'), water, places: [], latin: latinNames(T.segment ?? [], area.country), sea, inland, shores: [...seaN, ...inlandN], dem,
     y: (x, z) => sampleGrid(dem.land, dem.n, rect, x, z), waterY: (x, z) => sampleGrid(dem.water, dem.n, rect, x, z),
   };
   gradeTerrain(ctx); if (places) ctx.places = await patience(places); return ctx;
 }
+/** What the bilingual street sign says: the English name of the map, a transcription of the map, or one by rule. No entry when nobody knows. */
+export function latinNames(roads: Feat[], country: string): [string, string][] {
+  const out = new Map<string, string>(); for (const f of roads) {
+    const n = f.name; if (!n || !OTHER_SCRIPT.test(n) || out.has(n)) continue; const c = f.json<{ common?: Record<string, string> }>('names')?.common ?? {}, twin = /^[^(（]*[(（]([^)）]+)[)）]$/.exec(n)?.[1];
+    const t = [c.en, ...Object.keys(c).filter((k) => /latn|_rm$/i.test(k)).map((k) => c[k]), twin, romanize(n, country)].find((q) => q && !OTHER_SCRIPT.test(q)); if (t) out.set(n, t.trim());
+  } return [...out];
+}
+const OTHER_SCRIPT = /(?!\p{Script=Latin})\p{L}/u;
 /** Shops and cafes only decide what the ground floors look like, and in Manhattan they weigh more than everything else together: a slow line does not wait for them. */
 export async function loadPlaces(src: TileSource, frame: Frame, bx: number, by: number): Promise<Feat[]> { const b = await src.vector('places', 14, bx, by).catch(() => null); return b ? decode(b, frame, 14, bx, by, ['place']).place ?? [] : []; }
 const patience = (p: Promise<Feat[]>): Promise<Feat[]> => { let t: ReturnType<typeof setTimeout>; return Promise.race([p, new Promise<Feat[]>((r) => { t = setTimeout(() => r([]), PLACES_WAIT); })]).finally(() => clearTimeout(t)); };

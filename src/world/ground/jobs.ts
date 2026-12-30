@@ -28,7 +28,7 @@ function join(a: MeshData | null, b: MeshData | null): MeshData | null {
 }
 /** a mesh over a whole block in squares that can be culled one by one */
 export interface Cut { mesh: MeshData; parts: Piece[] }
-function cut(a: MeshData | null, size: number, whole: number, cells: number[]): Cut | null { if (!a || !a.index.length) return null; const m = tight(a); return { mesh: { ...m, index: new Uint32Array(0) }, parts: pieces(lookup(m), size, whole, cells) }; }
+function cut(a: MeshData | null, size: number, whole: number, cells: number[]): Cut | null { if (!a || !a.index.length) return null; const m = tight(a); return { mesh: { ...m, index: new Uint32Array(0) }, parts: pieces(lookup(m), a.index.length > 360000 ? size * 0.66 : size /* a railway yard or viaducts: around the camera everything is drawn in full, so keep that square small */, whole, cells) }; }
 
 export const JOBS = {
   cell: (c: CellInput, look: GroundLook) => { const o = buildCell(c, look); return { ground: levelled(o.ground, COARSE.cell), decal: tight(o.decal) }; },

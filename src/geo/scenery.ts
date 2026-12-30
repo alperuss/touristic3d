@@ -15,6 +15,7 @@ import { cellIndex, cellRects, isFood, PointGrid } from './buildings';
 import type { BlockContext } from './context';
 import type { RoadEdge } from './roads';
 import { area2, polygons, type Feat } from './tiles';
+import { stages } from '../world/landmarks/hero/table';
 
 type B = CellData['buildings'];
 type G = Pick<CellData, 'ground' | 'crossings'>;
@@ -70,12 +71,13 @@ export function buildSceneryWithStats(ctx: BlockContext, style: StyleProfile, gr
   const G16 = 16, bn = Math.ceil(Math.max(W, D) / G16) + 2, built = new Float32Array(bn * bn); const bi = (x: number, z: number) => clamp(Math.floor((z - R.z0) / G16), 0, bn - 1) * bn + clamp(Math.floor((x - R.x0) / G16), 0, bn - 1);
   interface Wall { ax: number; az: number; bx: number; bz: number; f: number; t: BType; fl: number; seed: number; i: number }
   const walls: Wall[] = [], fronts: { x: number; z: number; nx: number; nz: number; l: number; t: BType; fl: number; seed: number; h: number }[] = [];
-  let bid = 0;
+  let bid = 0; const low = new PointGrid(60), high = new PointGrid(60);
   for (const c of rects) {
     const q = blds.get(c.key); if (!q) continue;
     for (let i = 0; i < q.n; i++, bid++) {
       const fl = q.flags[i], hidden = !!(fl & BFlag.Hidden); if (hidden && !(fl & BFlag.Monument)) continue; const solid = q.minHeight[i] < 2.4 && q.type[i] !== BType.Roof, rings: number[][] = [];
       for (let r = q.ring[i]; r < q.ring[i + 1]; r++) { const o: number[] = []; for (let v = q.ringV[r]; v < q.ringV[r + 1]; v++) o.push(q.v[v * 2] + c.cx, q.v[v * 2 + 1] + c.cz); rings.push(o); }
+      if (solid && q.height[i] > 13) high.add(rings[0][0], rings[0][1]); else if (solid && !(fl & BFlag.Part) && q.type[i] !== BType.Small) low.add(rings[0][0], rings[0][1]);
       if (solid) { mat.polygon(rings, HOUSE); if (!(fl & BFlag.Part)) built[bi(rings[0][0], rings[0][1])] += area2(rings[0]) / 2; }
       let v = q.ringV[q.ring[i]]; const r = rings[0]; for (let k = 0; k < r.length; k += 2, v++) {
         const e = q.edge[v]; if (!(e & (Edge.Main | Edge.Shop))) continue; const j = (k + 2) % r.length, dx = r[j] - r[k], dz = r[j + 1] - r[k + 1], l = Math.hypot(dx, dz); if (l < 0.5) continue;
@@ -113,8 +115,9 @@ export function buildSceneryWithStats(ctx: BlockContext, style: StyleProfile, gr
     if (ok(x, z, r, q, allow, pass)) return [x, z]; for (let d = 0.6; d <= reach; d += 0.6) for (let k = 0; k < 8; k++) { const a = x + D8[k][0] * d, c = z + D8[k][1] * d; if (ok(a, c, r, q, allow, pass)) return [a, c]; } return null;
   };
   const T: number[][] = rects.map(() => []), P: number[][] = rects.map(() => []), treeAt = new Taken(8), propAt = new Taken(4), lampAt = new PointGrid(20), mappedLamps = new PointGrid(40);
-  const plant = (x: number, z: number, h: number, kind: Tree) => { const i = cellIndex(ctx, x, z), c = rects[i], r = hash2(Math.round((x - R.x0) * 10), Math.round((z - R.z0) * 10)); T[i].push(x - c.cx, ctx.y(x, z), z - c.cz, h, kind, r * TAU); };
-  const put = (k: Prop, x: number, z: number, heading: number, variant = hash2(Math.round((x - R.x0) * 10), Math.round((z - R.z0) * 10) + 7), r = 0.5) => { if (!inside(x, z)) return; const i = cellIndex(ctx, x, z), c = rects[i]; P[i].push(x - c.cx, ctx.y(x, z), z - c.cz, ((heading % TAU) + TAU) % TAU, k, clamp(variant, 0, 0.9999)); propAt.add(x, z, r); stats.props[k] = (stats.props[k] ?? 0) + 1; };
+  const stage = stages(ctx.frame), BULKY = new Set<Prop>([Prop.Statue, Prop.Column, Prop.Planter, Prop.Kiosk, Prop.FoodCart, Prop.Fountain, Prop.Umbrella, Prop.InfoTotem, Prop.PhoneMast, Prop.Recycling]);
+  const plant = (x: number, z: number, h: number, kind: Tree) => { if (stage(x, z)) return; const i = cellIndex(ctx, x, z), c = rects[i], r = hash2(Math.round((x - R.x0) * 10), Math.round((z - R.z0) * 10)); T[i].push(x - c.cx, ctx.y(x, z), z - c.cz, h, kind, r * TAU); };
+  const put = (k: Prop, x: number, z: number, heading: number, variant = hash2(Math.round((x - R.x0) * 10), Math.round((z - R.z0) * 10) + 7), r = 0.5) => { if (!inside(x, z) || (BULKY.has(k) && stage(x, z))) return; const i = cellIndex(ctx, x, z), c = rects[i]; P[i].push(x - c.cx, ctx.y(x, z), z - c.cz, ((heading % TAU) + TAU) % TAU, k, clamp(variant, 0, 0.9999)); propAt.add(x, z, r); stats.props[k] = (stats.props[k] ?? 0) + 1; };
   const rnd = (a: number, b2: number) => hash2(a, b2);
 
   // ---- roads around a point
@@ -188,8 +191,10 @@ export function buildSceneryWithStats(ctx: BlockContext, style: StyleProfile, gr
   }
 
   // =========================================================== mapped trees and rows
-  const species = (t: Record<string, string>, or: Tree): Tree => { const s = `${t.genus ?? ''} ${t.species ?? ''} ${t.taxon ?? ''} ${t['genus:en'] ?? ''} ${t['species:en'] ?? ''}`.toLowerCase(); if (s.length > 4) for (const [r, k] of GENUS) if (r.test(s)) return k; if (t.leaf_type === 'palm' || t.type === 'palm') return Tree.Palm; if (t.leaf_type === 'needleleaved') return MEDIT.has(cc) ? Tree.Pine : Tree.Conifer; return s.trim() ? Tree.Broad : or; };
-  const urban = style.trees.filter((t) => t.kind !== Tree.Shrub && t.kind !== Tree.Conifer), local = urban.length ? urban : style.trees, tall = (k: Tree, r: number, f = 1) => (HEIGHT[k][0] + (r * 2 - 1) * HEIGHT[k][1]) * f;
+  const species = (t: Record<string, string>, or: Tree): Tree => { const s = `${t.genus ?? ''} ${t.species ?? ''} ${t.taxon ?? ''} ${t['genus:en'] ?? ''} ${t['species:en'] ?? ''}`.toLowerCase(); if (s.length > 4) for (const [r, k] of GENUS) if (r.test(s)) return k === Tree.Blossom && !bloom && !/prunus|cerasus|cercis/.test(s) ? Tree.Broad /* pears, magnolias and jacarandas are green for most of the year */ : k; if (t.leaf_type === 'palm' || t.type === 'palm') return Tree.Palm; if (t.leaf_type === 'needleleaved') return MEDIT.has(cc) ? Tree.Pine : Tree.Conifer; return s.trim() ? Tree.Broad : or; };
+  // flowering trees stand for spring in East Asia; elsewhere they are a rare accent, and a whole street must not turn pink because its name drew the lot
+  const bloom = /^(JP|KR|CN|TW)$/.test(cc), total = style.trees.reduce((s, t) => s + (t.kind === Tree.Blossom ? 0 : t.w), 0), kinds = bloom ? style.trees : style.trees.map((t) => (t.kind === Tree.Blossom ? { ...t, w: Math.min(t.w, total * 0.02) } : t));
+  const urban = kinds.filter((t) => t.kind !== Tree.Shrub && t.kind !== Tree.Conifer), local = urban.length ? urban : kinds, tall = (k: Tree, r: number, f = 1) => (HEIGHT[k][0] + (r * 2 - 1) * HEIGHT[k][1]) * f;
   const streetKind = (x: number, z: number): Tree => { const n = nearest(x, z, 14, carRoad); return pick(local, n ? rnd(hashStr(n.e.name ?? n.e.seg), 3) : rnd(Math.round(x - R.x0), Math.round(z - R.z0))).kind; };
   let nTree = 0, listed = 0; for (const f of ctx.land) if (f.type === 1 && f.sub === 'tree' && inside(f.parts[0][0], f.parts[0][1])) listed++; const keep = Math.min(1, 5600 / Math.max(1, listed)), CAP = 6000, treeMap = new PointGrid(40), TREE_PASS = 1 << Lane.Door | 1 << Lane.Foot;
   const mappedTree = (x: number, z: number, t: Record<string, string>, kind?: Tree) => {
@@ -207,7 +212,7 @@ export function buildSceneryWithStats(ctx: BlockContext, style: StyleProfile, gr
   const beside = (x: number, z: number, ux: number, uz: number, s: number, off: number, r: number, q: number, allow: number, pass = 1 << Lane.Door): [number, number] | null => { for (const d of [0, 0.35, 0.8, 1.3]) { const px = x - uz * s * (off + d), pz = z + ux * s * (off + d); if (ok(px, pz, r, q, allow, pass)) return [px, pz]; } return null; };
   for (const c of C) {
     const e0 = c.e[0], cls = c.cls, foot = cls === 'pedestrian' || cls === 'footway'; if (c.len < 9) continue;
-    const midE = c.e[c.e.length >> 1], mx = midE.pts[0], mz = midE.pts[1], d = dens(mx, mz), old = foot || cls === 'living_street' || (d > 0.42 && midE.hw + Math.min(midE.freeL, midE.freeR) < 8 && !/US|CA|AU|JP|KR|CN|TW|HK|AE/.test(cc)), poles = (poleCity || (poleSub && d < 0.22 && d > 0.03 && quarter[bi(mx, mz)] < 0.24 /* a gap between towers is not a suburb */)) && /^(residential|tertiary|unclassified|living_street|secondary)$/.test(cls) && (cc !== 'JP' ? midE.hw < 6 : midE.hw < 4.6);
+    const midE = c.e[c.e.length >> 1], mx = midE.pts[0], mz = midE.pts[1], d = dens(mx, mz), old = foot || cls === 'living_street' || (d > 0.42 && midE.hw + Math.min(midE.freeL, midE.freeR) < 8 && !/US|CA|AU|JP|KR|CN|TW|HK|AE/.test(cc)), poles = (poleCity || (poleSub && d < 0.22 && d > 0.03 && quarter[bi(mx, mz)] < 0.24 && low.count(mx, mz, 120) >= 8 && high.count(mx, mz, 170) < 3 /* rows of low houses: a park or a gap between towers is not a suburb */)) && /^(residential|tertiary|unclassified|living_street|secondary)$/.test(cls) && (cc !== 'JP' ? midE.hw < 6 : midE.hw < 4.6);
     // --- lamps
     const park = zone.at(mx, mz) === Zone.Park; const lit = LAMPED.test(cls) ? d > 0.05 || /primary|secondary|trunk|motorway/.test(cls) : cls === 'footway' && park && c.len > 40;
     if (lit && !e0.sub.includes('sidewalk')) {
@@ -281,7 +286,7 @@ export function buildSceneryWithStats(ctx: BlockContext, style: StyleProfile, gr
   const N = Math.round(W / 3.1), sx = W / N, NZ = Math.round(D / sx), sz = D / NZ, cell = sx * sz;
   //                                None Forest Needle Park Garden Cemetery Scrub Orchard Yard Meadow Bare : trees per m2, distance
   const RATE = [0, 1 / 26, 1 / 22, 1 / 130, 1 / 95, 1 / 85, 1 / 20, 1 / 34, 1 / 150, 1 / 700, 0], DIST = [0, 1.9, 1.7, 2.6, 2.1, 2, 1.1, 2.5, 2.6, 3, 9];
-  const cherry = cc === 'JP' ? 0.12 : cc === 'KR' ? 0.1 : /CN|TW|VN/.test(cc) ? 0.06 : MEDIT.has(cc) ? 0.015 : 0.03; // ornamental cherries are the mark of Japan, elsewhere one garden in thirty has a flowering tree
+  const cherry = cc === 'JP' ? 0.12 : cc === 'KR' ? 0.1 : /CN|TW|VN/.test(cc) ? 0.06 : MEDIT.has(cc) ? 0.01 : 0.02; // ornamental cherries are the mark of Japan, elsewhere one garden in fifty has a flowering tree
   const wild = MEDIT.has(cc) && lat < 44 ? 1 : Math.abs(lat) > 54 ? 2 : Math.abs(lat) < 24 ? 3 : 0, WOODS: { kind: Tree; w: number }[][] = [[{ kind: Tree.Broad, w: 6 }, { kind: Tree.Linden, w: 2 }, { kind: Tree.Conifer, w: 2 }, { kind: Tree.Birch, w: 1 }], [{ kind: Tree.Pine, w: 5 }, { kind: Tree.Broad, w: 4 }, { kind: Tree.Cypress, w: 1 }], [{ kind: Tree.Conifer, w: 5 }, { kind: Tree.Birch, w: 3 }, { kind: Tree.Broad, w: 2 }], [{ kind: Tree.Broad, w: 7 }, { kind: Tree.Acacia, w: 1.5 }, { kind: Tree.Palm, w: 1 }]];
   const noise = (x: number, z: number, s: number) => { const u = (x - R.x0) / s, v = (z - R.z0) / s, i = Math.floor(u), j = Math.floor(v), a = smoothstep(0, 1, u - i), b2 = smoothstep(0, 1, v - j), h = (p: number, q: number) => hash2(p + ctx.bx * 131, q + ctx.by * 137); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b2) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b2; };
   const zoneAt = (x: number, z: number, m: number): Zone => { let q = zone.at(x, z) as Zone; if (m === Mat.Wood && q !== Zone.Needle) q = Zone.Forest; else if (m === Mat.Cemetery) q = Zone.Cemetery; else if (q === Zone.None && (m === Mat.Base || m === Mat.Dirt)) q = Zone.Yard; else if (q === Zone.None && m === Mat.Grass) q = Zone.Garden; return q; };
@@ -293,7 +298,7 @@ export function buildSceneryWithStats(ctx: BlockContext, style: StyleProfile, gr
     const q = zoneAt(x, z, m); if (!RATE[q]) continue; const p = rate(q, x, z) * cell * thin; if (h0 > p) continue;
     const r1 = h0 / Math.max(p, 1e-9), r2 = hash2(i + 31, j + 37); let kind: Tree;
     if (q === Zone.Forest) kind = pick(WOODS[wild], r1).kind; else if (q === Zone.Needle) kind = wild === 1 ? (r1 < 0.85 ? Tree.Pine : Tree.Cypress) : r1 < 0.88 ? Tree.Conifer : Tree.Birch; else if (q === Zone.Cemetery) kind = wild === 1 ? (r1 < 0.7 ? Tree.Cypress : Tree.Pine) : cc === 'JP' ? (r1 < 0.5 ? Tree.Blossom : Tree.Shrub) : r1 < 0.45 ? Tree.Linden : r1 < 0.7 ? Tree.Conifer : Tree.Broad;
-    else if (q === Zone.Scrub) kind = r1 < 0.88 ? Tree.Shrub : wild === 1 ? Tree.Olive : wild === 3 ? Tree.Acacia : Tree.Birch; else if (q === Zone.Orchard) kind = wild === 1 ? Tree.Olive : Tree.Blossom; else if (q === Zone.Garden || q === Zone.Yard) kind = r1 < 0.3 ? Tree.Shrub : r1 < 0.3 + cherry && wild !== 3 ? Tree.Blossom : pick(style.trees, (r1 - 0.3 - cherry) / (0.7 - cherry)).kind; else kind = r1 < 0.16 ? Tree.Shrub : r1 < 0.16 + cherry / 2 ? Tree.Blossom : r1 < 0.55 ? pick(WOODS[wild], (r1 - 0.16 - cherry / 2) / (0.39 - cherry / 2)).kind : pick(style.trees, (r1 - 0.55) / 0.45).kind;
+    else if (q === Zone.Scrub) kind = r1 < 0.88 ? Tree.Shrub : wild === 1 ? Tree.Olive : wild === 3 ? Tree.Acacia : Tree.Birch; else if (q === Zone.Orchard) kind = wild === 1 ? Tree.Olive : Tree.Blossom; else if (q === Zone.Garden || q === Zone.Yard) kind = r1 < 0.3 ? Tree.Shrub : r1 < 0.3 + cherry && wild !== 3 ? Tree.Blossom : pick(kinds, (r1 - 0.3 - cherry) / (0.7 - cherry)).kind; else kind = r1 < 0.16 ? Tree.Shrub : r1 < 0.16 + cherry / 2 ? Tree.Blossom : r1 < 0.55 ? pick(WOODS[wild], (r1 - 0.16 - cherry / 2) / (0.39 - cherry / 2)).kind : pick(kinds, (r1 - 0.55) / 0.45).kind;
     const shrub = kind === Tree.Shrub, wall = shrub ? 0.8 : q === Zone.Yard ? 1.8 : 2.2; if (!ok(x, z, wall, shrub ? 0.6 : 0.9, GREEN, 0) || !treeAt.free(x, z, shrub ? 0.5 : DIST[q] * 0.75) || !propAt.free(x, z, 0.6)) continue;
     plant(x, z, tall(kind, r2, q === Zone.Forest || q === Zone.Needle ? 1.1 : q === Zone.Yard || q === Zone.Garden ? 0.68 : 0.9), kind); treeAt.add(x, z, shrub ? 0.5 : DIST[q] * 0.75); stats.scattered++;
   }

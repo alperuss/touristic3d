@@ -20,7 +20,7 @@ describe('towns', () => {
     for (const [q, lang, want] of [['ist', 'tr', 'Istanbul/TR'], ['İSTANBUL', 'tr', 'Istanbul/TR'], ['Londra', 'tr', 'London/GB'], ['東京', 'ja', 'Tokyo/JP'], ['القاهرة', 'ar', 'Cairo/EG'], ['Москва', 'ru', 'Moscow/RU'], ['muenchen', 'de', 'Munich/DE'], ['rom', 'de', 'Rome/IT'], ['göreme', 'tr', 'Göreme/TR'], ['istambul', 'en', 'Istanbul/TR'], ['hallstatt', 'de', 'Hallstatt/AT']] as const) expect(await first(q, lang), q).toBe(want);
   });
   it('can be narrowed by region or country', async () => { expect((await world.cities('paris texas', 'en', 3))[0].country).toBe('US'); expect((await world.cities('paris', 'en', 3))[0].country).toBe('FR'); });
-  it('nearestCity prefers the big city over its suburbs', async () => { expect((await world.nearestCity(2.2945, 48.8583)).name).toBe('Paris'); expect((await world.nearestCity(28.98, 41.01)).name).toBe('İstanbul'); });
+  it('nearestCity prefers the big city over its suburbs', async () => { expect((await world.nearestCity(2.2945, 48.8583)).name).toBe('Paris'); expect((await world.nearestCity(28.98, 41.01)).name).toBe('İstanbul'); expect((await world.nearestCity(139.7965, 35.7101)).names?.en).toBe('Tokyo'); });
 });
 
 describe('sights', () => {
@@ -37,9 +37,17 @@ describe('sights', () => {
       ['Tokyo', 139.75, 35.68, 9, [/Sensō-ji/, /Meiji Shrine/, /Tokyo Tower/, /Shibuya Crossing/]], ['Cairo', 31.24, 30.03, 16, [/Great Pyramid/, /Sphinx/, /Khan el-Khalili/, /Egyptian Museum/]], ['Rio', -43.2, -22.93, 9, [/Christ the Redeemer/, /Sugarloaf/, /Copacabana/, /Selarón/]],
       ['Sydney', 151.21, -33.865, 7, [/Opera House/, /Harbour Bridge/, /Bondi/]], ['Bangkok', 100.5, 13.75, 8, [/Grand Palace/, /Wat Pho/, /Wat Arun/]], ['Barcelona', 2.17, 41.395, 6, [/Sagrada Família/, /Park Güell/, /Casa Batlló/, /Rambla/]], ['Prague', 14.42, 50.085, 5, [/Charles Bridge/, /Prague Castle/, /Old Town Square/]],
       ['Marrakesh', -7.99, 31.63, 5, [/Jemaa/, /Majorelle/, /Koutoubia/, /Bahia/]], ['Delhi', 77.22, 28.61, 10, [/Red Fort/, /Humayun/, /India Gate/, /Jama Masjid/]], ['Mexico City', -99.15, 19.42, 9, [/Anthropology/, /Bellas Artes/, /Zócalo/, /Templo Mayor/]],
+      ['Cape Town', 18.42, -33.925, 9, [/Table Mountain/, /V&A Waterfront/, /Bo-Kaap/, /Kirstenbosch/]], ['Singapore', 103.853, 1.287, 9, [/Marina Bay/, /Gardens by the Bay/, /Merlion/]], ['Buenos Aires', -58.375, -34.608, 9, [/Plaza de Mayo/, /Casa Rosada/, /Caminito/, /Teatro Colón/]],
+      ['Melbourne', 144.967, -37.815, 9, [/Flinders Street Station/, /Federation Square/, /Queen Victoria Market/]], ['Seoul', 126.98, 37.565, 9, [/Gyeongbokgung/, /Bukchon/, /N Seoul Tower/]], ['Vancouver', -123.12, 49.283, 9, [/Stanley Park/, /Gastown/, /Granville Island/]],
+      ['Lima', -77.03, -12.08, 9, [/Plaza Mayor/, /Huaca Pucllana/]], ['Warsaw', 21.01, 52.24, 9, [/Royal Castle/, /Old Town/]], ['Berlin', 13.39, 52.516, 9, [/Brandenburg Gate/, /Reichstag/, /East Side Gallery/]], ['Kyoto', 135.765, 35.01, 9, [/Fushimi Inari/, /Kinkaku/, /Kiyomizu/]],
     ] as [string, number, number, number, RegExp[]][]) {
       const t = (await world.near(lon, lat, km)).slice(0, 15); for (const w of want) expect(t.map((p) => p.names?.en ?? p.name).join(' # '), where).toMatch(w);
-      for (const p of t) { expect(['station', 'airport', 'pier', 'hotel']).not.toContain(p.cat); expect(p.name).not.toMatch(/wiew|selfie|starbucks|tussaud|\bmall\b|\bltd\b|gmbh/i); }
+      for (const p of t) { expect(['station', 'airport', 'pier', 'hotel']).not.toContain(p.cat); expect(p.name).not.toMatch(/wiew|selfie|starbucks|tussaud|\bmall\b|\bltd\b|gmbh/i); expect(p.names?.en ?? p.name).not.toMatch(/Bells of Happiness|(segment|piece) of|Wall segment|^Saint Louis$/); }
+    }
+  });
+  it('advertising is found by search but never promoted', async () => {
+    for (const [lon, lat, km, rx] of [[2.7836, 48.8674, 4, /disneyland/i], [11.558, 48.177, 3, /bmw/i], [-118.353, 34.138, 3, /universal studios/i], [11.6247, 48.2188, 3, /allianz/i]] as [number, number, number, RegExp][]) {
+      const t = (await world.near(lon, lat, km)).filter((p) => rx.test(p.name) && p.cat !== 'station'); expect(t.length, String(rx)).toBeGreaterThan(0); expect(Math.max(...t.map((p) => p.fame)), String(rx)).toBeLessThanOrEqual(9);
     }
   });
   it('the well known ones have a name in every language', async () => {

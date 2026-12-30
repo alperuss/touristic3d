@@ -19,7 +19,7 @@ interface B {
   f: Feat; id: string; seed: number; part: boolean; parent: number; ml: boolean; ghost: boolean /* outside the block: only a neighbour */; border: boolean;
   rings: number[][]; edge: number[][]; area: number; x: number; z: number; x0: number; z0: number; x1: number; z1: number; box: Box;
   type: BType; flags: number; dead: boolean;
-  top: number; min: number; roofH: number; roof: Roof; axis: number; floors: number; known: boolean; ruin?: boolean; walk?: boolean /* roofed walk around a temple court */; high?: number /* way up of a lean-to roof */; // metres over the reference ground
+  top: number; min: number; roofH: number; roof: Roof; axis: number; floors: number; known: boolean; ruin?: boolean; walk?: boolean /* roofed walk around a temple court */; high?: number /* way up of a lean-to roof */; mound?: boolean /* ruin of a Maya or Aztec town */; kura?: boolean /* white walled store house or turret of a Japanese castle */; // metres over the reference ground
   color: number; roofColor: number; // 0 = unknown
 }
 
@@ -218,6 +218,17 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
     const b = all[i]; if (b.dead) continue; const old = dig.at(b.x, b.z) === 1, temple = ANCIENT && b.f.cls === 'temple' && b.f.p.height === undefined; if (!temple && !(plain(b) && (TOMB.test(b.f.name ?? '') || (old && b.area >= 60)))) continue;
     b.type = BType.Small; b.flags |= BFlag.Historic; b.floors = 1; b.ruin = true; b.top = (temple ? 3.4 : 1.5) + Math.min(3.2, Math.sqrt(b.area) * 0.09) + 1.3 * hash2(b.seed, 41);
   }
+  // temple mounds, platforms and palaces of the Maya and their neighbours keep their shape: they become models (makeShrines). Only what bends around a court stays plain masonry
+  const MESO = /^(MX|GT|BZ|HN|SV)$/.test(ctx.area.country), pyr: B[] = [], old: B[] = []; let site = (x: number, z: number) => dig.at(x, z) === 1;
+  if (MESO) { // Teotihuacan is not outlined as an excavation: there the names tell
+    for (let i = 0; i < nOut; i++) { const b = all[i], s = b.f.name ?? ''; if (b.dead || b.f.cls) continue; if (/pir[aá]mide|pyramid/i.test(s)) pyr.push(b); if (/pir[aá]mide|pyramid|templo|palacio|plataforma|conjunto|juego de pelota|ciudadela|murallas|basamento|adosada/i.test(s)) old.push(b); }
+    if (pyr.length && old.length > 3) { const in0 = site; site = (x, z) => in0(x, z) || pyr.some((q) => Math.hypot(q.x - x, q.z - z) < 480) || old.some((q) => Math.hypot(q.x - x, q.z - z) < 130); }
+  }
+  if (MESO) for (let i = 0; i < nOut; i++) {
+    const b = all[i], p = b.f.p, name = b.f.name ?? '', side = Math.sqrt(b.area), r = hash2(b.seed, 41); if (b.dead || (b.ml && !old.some((q) => Math.hypot(q.x - b.x, q.z - b.z) < 110) /* a roof seen from the air between ruins is one of them */) || !site(b.x, b.z) || p.has_parts === true || (b.f.cls && b.f.cls !== 'temple') || !/^(entertainment|religious|)$/.test(b.f.sub ?? '') || b.area < 60 || /museo|museum|visit|taquilla|ba[ñn]o|tienda|restauran/i.test(name)) continue;
+    b.type = BType.Small; b.flags |= BFlag.Historic; b.floors = 1; b.ruin = true; b.mound = b.box.fill > 0.42; b.color = ctx.area.country === 'MX' ? 0xb7ad99 : 0xaaa390; b.flags |= BFlag.ColorKnown; const h = num(p.height);
+    b.top = h > 1 && h < 80 ? h : !b.mound ? 1.4 + Math.min(2.6, side * 0.05) : b.box.L > 60 && b.box.L > b.box.W * 4.2 ? 7 : /pir[aá]mide|pyramid/i.test(name) ? clamp(side * 0.44, 7, 62) : /templo|temple|castillo|osario|acr[oó]polis/i.test(name) ? clamp(side * 0.29, 4.5, 26) : /plataf|platform|altar|adorat|cr[aá]neo|tzompan/i.test(name) ? clamp(side * 0.09, 1.3, 3) : name ? clamp(side * 0.17, 4.2, 9) : b.area < 160 ? 1 + 1.6 * r : clamp(side * (0.05 + 0.2 * r), 1.4, 12);
+  }
   const mute = (b: B) => !b.dead && !b.ruin && !b.ml && !b.f.cls && !b.f.sub && !b.f.name && b.f.p.height === undefined && b.f.p.num_floors === undefined && b.f.p.has_parts !== true;
   for (let i = 0; i < nOut; i++) { const b = all[i]; if (mute(b) && b.area < 90 && slight(b) < 1.25) thin.add(b.x, b.z); }
   for (let i = 0; i < nOut; i++) { const b = all[i]; if (!mute(b)) continue; const t = slight(b), n = thin.count(b.x, b.z, 45); if (t < 0.95 || n >= 4 || (dig.at(b.x, b.z) && (n > 0 || b.area < 60))) { b.type = BType.Small; b.flags |= BFlag.Historic; b.floors = 1; b.top = n >= 4 || dig.at(b.x, b.z) ? 0.8 + 2.4 * hash2(b.seed, 41) * Math.min(1, 0.5 + t * 0.3) : 2.4; b.ruin = true; } }
@@ -247,11 +258,21 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
   // ---- nameless buildings on temple ground are galleries, gates and priests' halls: low and roofed like the temple beside them, no stone towers (Todai-ji)
   const wats = new PointGrid(80); for (let i = 0; i < nOut; i++) { const b = all[i]; if (!b.dead && b.type === BType.Temple) wats.add(b.x, b.z); }
   for (let i = 0; i < nOut; i++) { const b = all[i]; if (!b.dead && b.type === BType.Religious && !b.f.cls && !b.f.sub && wats.count(b.x, b.z, 170)) { b.type = BType.Temple; b.flags |= BFlag.Historic; } }
+  if (MESO) for (const b of all) if (!b.dead && b.part && !b.color && b.parent >= 0 && !all[b.parent].f.cls && site(b.x, b.z)) { b.type = BType.Small; b.color = b.roofColor = 0xb7ad99; b.flags |= BFlag.ColorKnown | BFlag.Historic; } // slopes and terraces of a pyramid drawn part by part
   // ---- palaces of East Asia (Gyeongbokgung, Forbidden City): most halls and galleries carry a name at best. Many hall names close together make a court of timber halls, not blocks of flats
   if (COURTLY.has(ctx.area.country)) {
     const halls = new PointGrid(60), hall = (b: B) => { const n = b.f.json<{ primary?: string; common?: Record<string, string> }>('names'); return !!n && [n.primary, n.common?.zh, n.common?.ja].some((t) => !!t && HALL.test(t) && !/[0-9]|大[門门]$/.test(t)); };
     for (let i = 0; i < nOut; i++) { const b = all[i]; if (!b.dead && b.area > 40 && b.area < 4000 && b.f.name && hall(b)) halls.add(b.x, b.z); }
     for (let i = 0; i < nOut; i++) { const b = all[i], p = b.f.p; if (b.dead || b.type !== BType.Generic || b.f.cls || b.f.sub || num(p.height) > 24 || num(p.num_floors) > 2 || halls.count(b.x, b.z, 180) < 6 || !halls.count(b.x, b.z, 70)) continue; b.type = BType.Temple; b.flags |= BFlag.Historic | BFlag.Monument; }
+    // ---- the grounds of a Japanese castle: turrets, gates and store houses with white plaster and grey tiles, no brick cottages
+    if (ctx.area.country === 'JP') {
+      for (let i = 0; i < nOut; i++) { const b = all[i]; if (!b.dead && b.area < 200 && /手水|水舎|水屋/.test(b.f.name ?? '')) { b.type = BType.Roof; b.kura = true; b.flags |= BFlag.Historic; if (!b.roofColor) b.roofColor = 0x5e656b; } else if (!b.dead && b.area < 120 && (b.type === BType.Temple || b.f.sub === 'religious') && !(num(b.f.p.height) > 6)) { b.type = BType.Small; b.kura = true; b.flags |= BFlag.Historic | BFlag.Monument | BFlag.ColorKnown; b.color ||= 0xf1eee6; b.roofColor ||= 0x5e656b; } } // side chapels too small for a model; the basin where hands are washed stands under an open roof
+      const keep = new PointGrid(60); for (let i = 0; i < nOut; i++) { const b = all[i]; if (!b.dead && /(櫓|天守閣?|[^寺大]城|多聞|^.の門)$/.test(b.f.name ?? '')) keep.add(b.x, b.z); }
+      for (let i = 0; i < nOut; i++) {
+        const b = all[i], p = b.f.p, own = /(櫓|[^大]門|番所|米蔵|土蔵)$/.test(b.f.name ?? ''); if (b.dead || (b.f.cls && b.f.cls !== 'roof' && b.f.cls !== 'shelter') || (b.f.sub && b.f.sub !== 'outbuilding') || num(p.height) > 16 || num(p.num_floors) > 3 || b.area > 1500 || keep.count(b.x, b.z, 230) < 4 || (!own && keep.count(b.x, b.z, 130) < 2)) continue;
+        b.type = BType.Small; b.kura = true; b.flags = (b.flags & ~BFlag.HasShops) | BFlag.Historic | BFlag.Monument | BFlag.ColorKnown; if (!b.color) b.color = 0xf1eee6; if (!b.roofColor) b.roofColor = 0x5e656b;
+      }
+    }
     // ---- roofed walks around their courts: narrow wings that bend or run around a yard, or long rows in line with a great hall, mapped without a word (Gyeongbokgung, Todai-ji)
     const great: B[] = []; for (let i = 0; i < nOut; i++) { const b = all[i]; if (!b.dead && b.type === BType.Temple && b.area > 380 && b.box.W > 14) great.push(b); }
     if (great.length) for (let i = 0; i < nOut; i++) {
@@ -419,7 +440,7 @@ function partsOrOutline(all: B[], o: B, list: number[]) {
   }
   // the outline stays: keep only parts that stick out of it, or its shaped roofs
   let rest = 0; const lows = list.filter((i) => all[i].known && all[i].min > 2.5).map((i) => all[i].min), alone = list.some((i) => all[i].known && all[i].area > o.area * 0.08);
-  if (o.known && alone && top >= o.top * 0.9 && !(num(o.f.p.num_floors) >= 1 && Number.isNaN(num(o.f.p.height)))) o.top = lows.length ? Math.max(2.5, Math.min(...lows)) : o.top * 0.62; // the tagged height was that of the tower or dome
+  if (o.known && alone && top >= o.top * 0.9 && !(num(o.f.p.num_floors) >= 1 && Number.isNaN(num(o.f.p.height)))) o.top = lows.length ? Math.max(o.min + 2.5, Math.min(...lows)) : o.min + (o.top - o.min) * 0.62; // the tagged height was that of the tower or dome
   for (const i of list) { const b = all[i]; if (!useful(b)) b.dead = true; else rest++; if (o.flags & BFlag.Monument) b.flags |= BFlag.Monument; }
   if (rest) o.flags |= 256; // resolved in estimate(): parts are compared with the final outline height
 }
@@ -430,6 +451,7 @@ function estimate(all: B[], nOut: number, ctx: BlockContext, style: StyleProfile
   const X: number[] = [], Z: number[] = [], F: number[] = [], A: number[] = [], K: number[] = [], St: boolean[] = [];
   const kind = (b: B) => (b.type === BType.House ? 1 : b.type === BType.Small || b.type === BType.Roof ? 2 : b.type === BType.Industrial ? 3 : b.type >= BType.Religious && b.type <= BType.Temple ? 4 : 0);
   for (let i = 0; i < nOut; i++) { const b = all[i]; if (b.dead || !b.known || b.area < 20) continue; const k = kind(b); if (k > 2) continue; const n = X.length; X.push(b.x); Z.push(b.z); F.push(clamp(b.floors || (b.top - (b.roofH > 0 ? b.roofH : 0) - 0.6) / FH, 1, 60)); A.push(Math.log(b.area)); K.push(k); St.push(strip(b)); const q = key(Math.floor(b.x / C), Math.floor(b.z / C)), l = grid.get(q); if (l) l.push(n); else grid.set(q, [n]); }
+  const ancient: B[] = []; for (let i = 0; i < nOut; i++) { const b = all[i]; if (b.area > 1500 && (b.type === BType.Mosque || b.type === BType.Church || b.type === BType.Temple || b.type === BType.Castle) && (languages(b.f) >= 20 || (ctx.area.country === 'JP' && b.type === BType.Temple))) ancient.push(b); }
   for (let i = 0; i < all.length; i++) {
     const b = all[i]; if (b.dead) continue;
     if (!b.part && Number.isNaN(b.top)) {
@@ -441,6 +463,7 @@ function estimate(all: B[], nOut: number, ctx: BlockContext, style: StyleProfile
       let W = 0, s = 0; const gi = Math.floor(b.x / C), gj = Math.floor(b.z / C), la = Math.log(b.area), kb = kind(b);
       if (kb < 3) for (let a = gi - 2; a <= gi + 2; a++) for (let d = gj - 2; d <= gj + 2; d++) for (const n of grid.get(key(a, d)) ?? []) { if ((b.border && !St[n]) || (K[n] !== kb && (K[n] === 2 || kb === 2))) continue; const e2 = (X[n] - b.x) ** 2 + (Z[n] - b.z) ** 2; if (e2 > 19600) continue; const w = Math.exp(-0.9 * Math.abs(A[n] - la)) / (1 + e2 / 1200); W += w; s += w * Math.log(Math.min(F[n], prior * 2.6)); }
       fl = W > 0 ? Math.exp(lerp(Math.log(prior), s / W, W / (W + 0.55))) : prior;
+      if (b.kura) { b.top = /櫓$/.test(b.f.name ?? '') ? 5.2 : clamp(2.7 + Math.min(minW, wingOf(b)) * 0.12, 3, 4.6); b.floors = 1; continue; }
       if (t === BType.Small) { b.top = b.area > 120 ? 4 + r1 : 2.5 + r1 * 0.8; b.floors = 1; continue; }
       if (t === BType.Industrial) { b.top = clamp(4.5 + Math.sqrt(b.area) * 0.07, 5, 13) + r1; b.floors = Math.max(1, Math.round(b.top / 5)); continue; }
       if (b.walk) { b.top = 4.2 + Math.min(wingOf(b), 12) * 0.3; b.floors = 1; continue; }
@@ -448,6 +471,7 @@ function estimate(all: B[], nOut: number, ctx: BlockContext, style: StyleProfile
       if (t === BType.Castle) { b.top = 9 + r1 * 4; b.floors = 2; continue; }
       if (t === BType.Transport || t === BType.Entertainment) { b.top = clamp(6 + Math.sqrt(b.area) * 0.1, 6, 20); b.floors = Math.max(1, Math.round(b.top / 5)); continue; }
       fl = clamp(Math.floor(fl + 0.12 + r1 * 0.76), 1, 60); fl = Math.min(fl, Math.max(1, Math.floor((minW * 3.4) / FH))); if (minW < 4) fl = Math.min(fl, 3);
+      if ((fl > 2 || ctx.area.country === 'JP') && b.area < 900 && ancient.some((q) => { const dx = b.x - q.box.x, dz = b.z - q.box.z, u = Math.abs(dx * Math.sin(q.box.h) - dz * Math.cos(q.box.h)), v = Math.abs(dx * Math.cos(q.box.h) + dz * Math.sin(q.box.h)); return u < q.box.L / 2 + 55 && v < q.box.W / 2 + 55; })) { if (ctx.area.country === 'JP') { b.kura = true; b.type = BType.Small; b.flags = (b.flags & ~BFlag.HasShops) | BFlag.Historic | BFlag.Monument | BFlag.ColorKnown; b.color ||= 0xf1eee6; b.roofColor ||= 0x5e656b; b.floors = 1; b.top = clamp(2.7 + minW * 0.12, 3, 4.6); continue; } fl = Math.min(fl, 3); b.flags |= BFlag.Historic; } // what stands at the foot of a great old monument and carries no height is no new block of flats
       b.floors = fl; b.top = fl * FH + 0.5 + r2 * 0.5 + (centre > 0.4 && fl > 2 ? 0.7 : 0);
     }
     if (!b.floors) b.floors = clamp(Math.round((b.top - b.min - (b.roofH > 0 ? b.roofH : 0) - 0.4) / FH), 1, 255);
@@ -466,10 +490,10 @@ function chooseRoof(b: B, ctx: BlockContext, style: StyleProfile, cov: number) {
   const p = b.f.p, tag = p.roof_shape !== undefined, { L, W, fill, h } = b.box, n = b.rings[0].length / 2, r = hash2(b.seed, 5), wall = b.top - b.min; let across = p.roof_orientation === 'across'; const dir = num(p.roof_direction);
   if (!tag && !b.part && !b.ruin) {
     let q = style.pitched; if (b.type === BType.House) q = q > 0.15 ? Math.min(1, q * 1.3) : q; if (b.type === BType.Roof || b.type === BType.Tower) q = 0; if (b.type === BType.Industrial) q = Math.max(q * 0.5, 0.25);
-    if (b.type === BType.Church) q = 1; if (b.type === BType.Temple && b.area > 40) q = 1; if (b.type === BType.Office || b.type === BType.Transport || b.type === BType.Medical) q *= 0.35; if (b.floors > 6) q *= 0.25; if (b.area > 900) q *= 0.4; if (b.area < 22) q *= 0.5;
+    if (b.type === BType.Church) q = 1; if (b.type === BType.Temple && b.area > 40) q = 1; if (b.type === BType.Office || b.type === BType.Transport || b.type === BType.Medical) q *= 0.35; if (b.floors > 6) q *= 0.25; if (b.area > 900) q *= 0.4; if (b.area < 22) q *= 0.5; if (b.kura) q = 1;
     const simple = fill > 0.8 && n <= 9 && b.rings.length === 1 && W > 2.6 && W < 24 && b.area < 1600;
     // blocks with wings and courtyards are roofed like their neighbours: old towns are red or slate grey from above, not concrete
-    let per = 0; const court = b.type === BType.Temple; if (!simple && ((style.pitched > 0.55 && cov > 0.25) || court) && b.floors <= 6 && b.area > 40 && b.area < 5000 && b.rings.length < 8) for (const s of b.rings) for (let i = 0, j = s.length - 2; i < s.length; j = i, i += 2) per += Math.hypot(s[i] - s[j], s[i + 1] - s[j + 1]);
+    let per = 0; const court = b.type === BType.Temple || b.kura === true; if (!simple && ((style.pitched > 0.55 && cov > 0.25) || court) && b.floors <= 6 && b.area > 40 && b.area < 5000 && b.rings.length < 8) for (const s of b.rings) for (let i = 0, j = s.length - 2; i < s.length; j = i, i += 2) per += Math.hypot(s[i] - s[j], s[i + 1] - s[j + 1]);
     const wing = per ? (4 * b.area) / per : 0, winged = wing > 3 && wing < 34 && b.rings.reduce((s, q) => s + q.length, 0) < 160 && !(b.type === BType.Office || b.type === BType.Roof || b.type === BType.Tower || b.type === BType.Medical || b.type === BType.Industrial || b.type === BType.Transport) && (court || r < style.pitched);
     if (ctx.area.country === 'FR' && cov > 0.33 && b.floors >= 4 && b.floors <= 8 && b.area > 90 && fill > 0.72 && n <= 12 && b.rings.length === 1 && W > 7 && r < 0.8) b.roof = Roof.Mansard;
     else if (simple && r < q) b.roof = b.type === BType.Church || b.type === BType.Industrial || L / W > 1.9 ? Roof.Gabled : L / W < 1.12 && hash2(b.seed, 6) < 0.35 ? Roof.Pyramidal : hash2(b.seed, 7) < 0.5 ? Roof.Hipped : Roof.Gabled;
@@ -618,11 +642,19 @@ function makeShrines(all: B[], live: B[], ctx: BlockContext, relig: Map<string, 
   const marks: { x: number; z: number; h: number; minaret: boolean; used: boolean }[] = [];
   for (const f of ctx.infra) if (f.sub === 'tower' && (f.cls === 'minaret' || f.cls === 'bell_tower')) { const q = f.parts[0], [x, z] = f.type === 1 ? [q[0], q[1]] : centroid(q); marks.push({ x, z, h: num(f.p.height ?? f.tags.height), minaret: f.cls === 'minaret', used: false }); }
   const todo = live.filter((b) => !b.part && !b.ghost && b.area > 60 && (b.type === BType.Mosque || b.type === BType.Church || b.type === BType.Temple) && !/wayside|shelter|library|school|presbytery/.test(b.f.cls)).sort((a, b) => b.area - a.area);
+  // ruined mounds: the stair looks at the middle of the site, the walls of a ball court look at each other
+  const mounds = live.filter((b) => b.mound && !b.part && !b.ghost); let gx = 0, gz = 0, gw = 0; for (const b of mounds) { gx += b.x * b.area; gz += b.z * b.area; gw += b.area; } gx /= gw || 1; gz /= gw || 1;
+  for (const b of mounds) {
+    if (b.box.fill < 0.72) { extra.push({ ...b, mound: false, top: 1.3, roofH: 0, roof: Roof.Flat }); b.box = trimBox(b); } // wings and courts: a low terrace with the mapped outline carries the model
+    const { h, L, W, x, z } = b.box, long = L > W * 1.35, twin = L > W * 4.2 ? mounds.find((q) => q !== b && q.box.L > q.box.W * 4.2 && Math.hypot(q.x - x, q.z - z) < 75 && Math.abs(Math.sin(q.box.h - h)) < 0.2) : undefined, tx = (twin ? twin.x : gx) - x, tz = (twin ? twin.z : gz) - z;
+    const hd = (long ? [h + Math.PI / 2, h - Math.PI / 2] : [h, h + Math.PI / 2, h + Math.PI, h - Math.PI / 2]).reduce((a, c) => (tx * Math.sin(c) - tz * Math.cos(c) > tx * Math.sin(a) - tz * Math.cos(a) ? c : a)), across = Math.abs(Math.sin(hd - h)) > 0.5; let y = Infinity; for (let i = 0; i < b.rings[0].length; i += 2) y = Math.min(y, ctx.y(b.rings[0][i], b.rings[0][i + 1]));
+    take(b, { kind: 'maya', x, y, z, heading: ((hd % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), sx: across ? L : W, sz: across ? W : L, h: b.top, towers: [], seed: b.seed & 0xffff, name: b.f.name, id: b.id });
+  }
   for (const b of todo) {
     const own = kids.get(b.id) ?? []; if (own.length >= 5) continue; let { L, W } = b.box; const { fill, h: axis } = b.box, name = b.f.name ?? '', tagged = b.known ? b.top : NaN;
     let per = 0, blind = 0, nx = 0, nz = 0; b.rings[0].forEach((_, i, r) => { if (i & 1) return; const j = (i + 2) % r.length, l = Math.hypot(r[j] - r[i], r[j + 1] - r[i + 1]), e = b.edge[0][i / 2]; per += l; if (e & Edge.Party) blind += l; if (e & Edge.Main && e & Edge.Street) { nx = (r[j + 1] - r[i + 1]) / l; nz = -(r[j] - r[i]) / l; } });
     const mosque = b.type === BType.Mosque, church = b.type === BType.Church, q = qibla(ctx.frame.lon(b.x), ctx.frame.lat(b.z));
-    if (b.area < 120 || blind / per > 0.42 || fill < (b.type === BType.Temple ? 0.72 : 0.6) || W < 7.5 || L / W > 4.5) { if ((mosque || church) && b.area > 70 && b.border === false) extra.push(...slimTower(b, mosque, ORTHODOX.has(cc) || ORTHO_NAME.test(name), marks)); continue; }
+    if (b.area < 120 || blind / per > 0.42 || fill < (b.type === BType.Temple ? 0.72 : 0.6) || W < 7.5 || L / W > 4.5) { if (mosque && !b.known && b.top > 9 + b.roofH) { b.top = 9 + b.roofH; b.floors = 1; } /* arcades around a court, not eight storeys as wide as the court */ if ((mosque || church) && b.area > 70 && b.border === false) extra.push(...slimTower(b, mosque, ORTHODOX.has(cc) || ORTHO_NAME.test(name), marks)); continue; }
     b.box = trimBox(b); L = Math.max(b.box.L, 1); W = b.box.W; const dirs = [axis, axis + Math.PI / 2, axis + Math.PI, axis + Math.PI * 1.5]; let kind: ShrineDef['kind'], hd = axis, best = -Infinity, body: number, towers: ShrineDef['towers'] = [];
     const facing = (h: number) => nx * Math.sin(h) - nz * Math.cos(h); // 1 = this way looks at the main street
     const along = (h: number) => (Math.abs(Math.sin(h - axis)) < 0.5 ? L : W), at = (h: number, f: number, r: number) => ({ x: b.box.x + Math.sin(h) * f + Math.cos(h) * r, z: b.box.z - Math.cos(h) * f + Math.sin(h) * r });
@@ -642,7 +674,7 @@ function makeShrines(all: B[], live: B[], ctx: BlockContext, relig: Map<string, 
       const jew = /synagog|sinagog|shul\b|בית/i.test(name) || b.f.cls === 'synagogue' || near('jewish', b); kind = jew ? 'synagogue' : PAGODA.test(name) || (tagged > W * 2.2 && L / W < 1.3) ? 'pagoda' : near('hindu', b) || /mandir|kovil|gurdwara/i.test(name) || (HINDU.has(cc) && !near('buddhist', b)) ? 'hindu' : 'temple';
       const fe = FAREAST.has(cc); for (const h of dirs) { const short = along(h) === L, c = facing(h) * 1.1 + (fe ? (short ? 0 : 0.35) - Math.cos(h) * 0.25 : (short ? 0.45 : 0) + Math.sin(h) * 0.4); if (c > best) { best = c; hd = h; } }
       if (kind === 'synagogue') { hd = dirs.reduce((a, h) => (-facing(h) + 0.4 * Math.sin(h) > -facing(a) + 0.4 * Math.sin(a) ? h : a)); body = tagged > 6 ? tagged : clamp(6 + W * 0.45, 8, 22); }
-      else body = tagged > 4 ? tagged : kind === 'pagoda' ? clamp(W * 3, 14, 50) : kind === 'hindu' ? clamp(6 + W * 0.9, 9, 40) : clamp(4.5 + Math.min(W, 28) * 0.52, 7, 22);
+      else body = tagged > 4 ? tagged : kind === 'pagoda' ? clamp(W * 3, 14, 50) : kind === 'hindu' ? clamp(6 + W * 0.9, 9, 40) : b.area < 170 ? 5.8 : clamp(4.5 + Math.min(W, 28) * 0.52, 7, 22);
     }
     hd = ((hd % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); const sz = along(hd), sx = sz === L ? W : L;
     const real = mosque || church ? marks.filter((m) => { if (m.used || m.minaret !== mosque) return false; const dx = m.x - b.box.x, dz = m.z - b.box.z, f = Math.abs(dx * Math.sin(hd) - dz * Math.cos(hd)), r = Math.abs(dx * Math.cos(hd) + dz * Math.sin(hd)); return f < sz / 2 + 12 && r < sx / 2 + 12; }) : [];

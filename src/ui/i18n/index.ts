@@ -1,3 +1,4 @@
+import { walkToTr } from './suffix';
 import type { Lang } from '../../contracts';
 import { en } from './en'; import { tr } from './tr'; import { de } from './de'; import { fr } from './fr'; import { es } from './es';
 import { it } from './it'; import { ru } from './ru'; import { ar } from './ar'; import { ja } from './ja'; import { zh } from './zh';
@@ -30,6 +31,8 @@ export class I18n {
     this.region = r;
   }
   t = (k: TextKey, p?: Params): string => fill(this.d[k], p);
+  /** walk to a stop or a place; `turkish`: the name is spelled the Turkish way, so its case ending is known */
+  walkTo(n: string, stop: boolean, turkish: boolean): string { return !n ? this.t('mWalk') : this.lang === 'tr' ? walkToTr(n, stop, turkish) : this.t('walkTo', { n }); }
   /** text for a count; {n} is the count */
   n = (k: PluralKey, n: number, p?: Params): string => { const f: Plural = this.d[k]; return fill(f[this.plural.select(n)] ?? f.other, { n: this.num(n), ...p }); };
   private fmt(key: string, o: Intl.NumberFormatOptions) { let f = this.nf.get(key); if (!f) this.nf.set(key, f = new Intl.NumberFormat(this.locale, o)); return f; }
@@ -42,11 +45,13 @@ export class I18n {
     return this.fmt('km', { style: 'unit', unit: 'kilometer', unitDisplay: 'short', maximumFractionDigits: 1 }).format(m / 1000);
   }
   metres(m: number) { return this.fmt('m', { style: 'unit', unit: 'meter', unitDisplay: 'short', maximumFractionDigits: 0 }).format(Math.round(m)); }
-  minutes(sec: number) { return this.fmt('min', { style: 'unit', unit: 'minute', unitDisplay: 'short' }).format(Math.max(1, Math.round(sec / 60))); }
+  minutes(sec: number) { return this.bare(this.fmt('min', { style: 'unit', unit: 'minute', unitDisplay: 'short' }).format(Math.max(1, Math.round(sec / 60)))); }
+  /** Turkish signs and timetables write "15 dk", without the full stop that would fall before a comma here */
+  private bare(s: string) { return this.lang === 'tr' ? s.replace(/\.$/, '') : s; }
   /** 7 min, 1 h 12 min */
   dur(sec: number) {
     const m = Math.max(1, Math.round(sec / 60)); if (m < 60) return this.minutes(sec);
-    const h = this.fmt('h', { style: 'unit', unit: 'hour', unitDisplay: 'short' }).format(Math.floor(m / 60)); return m % 60 ? `${h} ${this.minutes((m % 60) * 60)}` : h;
+    const h = this.bare(this.fmt('h', { style: 'unit', unit: 'hour', unitDisplay: 'short' }).format(Math.floor(m / 60))); return m % 60 ? `${h} ${this.minutes((m % 60) * 60)}` : h;
   }
   /** elapsed time on the player: 4:07, 1:02:33 */
   clock(sec: number) { const s = Math.max(0, Math.floor(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`; }

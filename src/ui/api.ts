@@ -54,6 +54,8 @@ export interface AppActions {
   sights(): Place[];
   /** Sights, stops and streets near the area, best match first. The UI filters sights() itself as well and removes duplicates. */
   searchPlaces(q: string): Promise<Endpoint[]>;
+  /** a street name of another script in Latin letters, when its spelling is known */
+  latin(street: string): string | undefined;
   /** null = nothing known. */
   describe(place: Place): Promise<Description | null>;
   /** Lines and stops of the current area. The UI reads names, colours and stop sequences of ride legs from it. */
@@ -114,6 +116,8 @@ export interface UiHandle {
   finished(route: RouteOption): void;
   placeTapped(place: Place): void;                     // a landmark or marker was tapped in the 3D view
   stopTapped(stop: Extract<Endpoint, { kind: 'stop' }>): void;
+  /** the trip that was just started cannot be played: back to the list, without it and with a kind word why */
+  unplayable(route: RouteOption): void;
   hint(key: TextKey, params?: Record<string, string | number>): void; // transient message
   problem(kind: Problem, retry?: () => void): void;    // blocking message on the poster
   setHour(hour: number): void;

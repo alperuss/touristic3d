@@ -20,9 +20,9 @@ export const tr: Dict = {
   changeCity: 'Şehri değiştir', openCountry: 'Kırsal alan', fromLabel: 'Neredesin?', toLabel: 'Nereye gitmek istersin?',
   swap: 'Başlangıç ile varışı değiştir', clear: 'Temizle', pickMap: 'Haritadan seç', pickHint: 'Haritada bir yere dokun', myLocation: 'Konumum', mapPoint: 'Haritadaki nokta',
   noMatch: 'Yakında “{q}” adında bir yer yok.', searchErr: 'Arama yanıt vermedi.', grpSights: 'Gezilecek yerler', grpStops: 'Duraklar', grpStreets: 'Sokaklar', suggestions: 'Öneriler',
-  sightsIn: '{city}: mutlaka gör', sightsHere: 'Buralarda mutlaka gör', noSights: 'Burada kayıtlı, bilinen bir gezi yeri yok. Yine de sokak arayabilir ya da haritadan nokta seçebilirsin.',
+  sightsIn: '{city}: görmeden dönme', sightsHere: 'Buralarda görmeden dönme', noSights: 'Burada kayıtlı, bilinen bir gezi yeri yok. Yine de sokak arayabilir ya da haritadan nokta seçebilirsin.',
   noSightsCat: 'Burada bu türden bir yer yok.', showWays: 'Yolları göster', panelMore: 'Paneli büyüt', panelLess: 'Paneli küçült',
-  takeMe: 'Beni götür', startHere: 'Buradan başla', lookAt: 'Yakından bak', localSigns: 'Tabelalarda', rankIn: '{city}: {n}. sırada', heightM: '{n} yüksek', distFrom: 'Başlangıcına {d}',
+  takeMe: 'Beni götür', startHere: 'Buradan başla', lookAt: 'Yakından bak', localSigns: 'Tabelalarda', rankIn: '{city}: {n}. sırada', heightM: 'Yüksekliği {n}', distFrom: 'Başlangıç noktana {d}',
   descLoading: 'Açıklama yükleniyor', descNone: 'Şu anda gösterilecek bir açıklama yok.', source: 'Kaynak', linesHere: 'Bu duraktan geçen hatlar',
 
   cAll: 'Hepsi', gWorship: 'İbadet', gHistory: 'Tarih', gMuseum: 'Müze', gViews: 'Manzara', gNature: 'Doğa', gCity: 'Şehir hayatı', gTravel: 'İstasyon', gOther: 'Diğer',
@@ -30,12 +30,12 @@ export const tr: Dict = {
   bridge: 'Köprü', park: 'Park', viewpoint: 'Seyir noktası', beach: 'Plaj', street: 'Cadde', stadium: 'Stadyum', theatre: 'Tiyatro', zoo: 'Hayvanat bahçesi', ruins: 'Antik alan', station: 'İstasyon',
   airport: 'Havalimanı', pier: 'İskele', hotel: 'Otel', building: 'Bina', nature: 'Doğa', other: 'Gezi yeri',
 
-  waysTitle: 'Gidiş yolları', searching: 'En iyi yollar aranıyor…', noRoutes: 'Bu iki nokta arasında yol bulunamadı. Bir sokağa daha yakın bir başlangıç dene.',
+  waysTitle: 'Gidiş yolları', searching: 'En iyi yollar aranıyor…', noRoutes: 'Bu iki nokta arasında yol bulunamadı. Sokağa daha yakın bir başlangıç noktası dene.',
   noTransit: 'Bu bölge için henüz açık toplu taşıma verisi yok; o yüzden yürüyüşü ve taksiyi gösteriyoruz.',
-  fewTransit: 'Bu şehrin toplu taşıma verisi henüz eksik. Yerinde buradakinden daha çok hat bulabilirsin.', tripFailed: 'Bu yolculuk oynatılamadı. Başka bir yol ya da başka bir başlangıç dene.', stopPlain: 'Durak',
-  fastest: 'En hızlı', lessWalking: 'Az yürüme', fewestTransfers: 'En az aktarma', scenic: 'Manzaralı', walkOnly: 'Yürüyerek', rail: 'Raylı', busTag: 'Otobüsle', ferryTag: 'Vapurla', taxiTag: 'Taksi', lastByCable: 'son bölüm teleferikle, {d}',
-  onFoot: '{d} yürüme', uphill: '{n} yokuş', transfersN: { other: '{n} aktarma' }, direct: 'Aktarmasız',
-  playTrip: 'Yolculuğu oynat', details: 'Ayrıntılar', wait: '{t} bekleme', approx: 'yaklaşık', circa: 'yaklaşık', towards: '{h} yönü', walkTo: '{n} noktasına yürü', getOn: 'Biniş: {n}', getOff: 'İniş: {n}', stopsN: { other: '{n} durak' },
+  fewTransit: 'Bu şehrin toplu taşıma verisi henüz eksik. Yerinde buradakinden daha çok hat bulabilirsin.', goneTaxi: 'Taksiyi listeden çıkardık: haritamızda bu iki yeri birbirine bağlayan bir yol yok. Arada deniz olabilir ya da harita verisi eksik olabilir.', goneTrip: 'Bu yolculuğu listeden çıkardık: yolun bir bölümü haritamızda eksik. Listedeki başka bir yolu ya da başka bir başlangıç noktasını dene.', stopPlain: 'Durak',
+  fastest: 'En hızlı', fastestPublic: 'Toplu taşımayla en hızlı', orderTaxi: 'En rahat yol başta, taksi en sonda', orderEasy: 'En rahat yol başta', lessWalking: 'Az yürüyüş', fewestTransfers: 'En az aktarma', scenic: 'Manzaralı', walkOnly: 'Yürüyerek', rail: 'Raylı sistemle', busTag: 'Otobüsle', ferryTag: 'Vapurla', taxiTag: 'Taksi', lastByCable: 'son bölüm teleferikle, {d}',
+  onFoot: '{d} yürüyüş', uphill: '{n} tırmanış', transfersN: { other: '{n} aktarma' }, direct: 'Aktarmasız',
+  playTrip: 'Yolculuğu oynat', details: 'Ayrıntılar', wait: '{t} bekleme', approx: 'yaklaşık', circa: 'yaklaşık', towards: '{h} yönü', walkTo: 'Şuraya yürü: {n}', getOn: 'Biniş: {n}', getOff: 'İniş: {n}', stopsN: { other: '{n} durak' },
   via: '{s} üzerinden', estimate: 'Süreler ve sefer aralıkları tahminidir, canlı tarife değildir.', start: 'Başlangıç', destination: 'Varış',
   mWalk: 'Yürüyüş', mBus: 'Otobüs', mTrolleybus: 'Troleybüs', mTram: 'Tramvay', mMetro: 'Metro', mRail: 'Tren', mFunicular: 'Füniküler', mMonorail: 'Monoray', mFerry: 'Vapur', mTaxi: 'Taksi',
 
@@ -56,7 +56,7 @@ export const tr: Dict = {
   tipFerry: 'En güzel manzara açık güvertede. Rüzgâra karşı bir hırka al.', tipFunicular: 'En geniş manzara vagonun ucunda.', tipWindow: 'Pencereden dışarı bak, yolun en güzel yeri burası.', tipExitSigns: 'Gideceğin sokağın adını taşıyan çıkış tabelasını izle.',
   tipTaxiMeter: 'Yola çıkarken taksimetrenin açık olduğuna bak.', tipTaxiShow: 'Şoföre bunu göster: {n}', tipWorship: 'Burası bir ibadet yeri: omuz ve dizler kapalı olsun, sessiz ol.', tipMosque: 'Camiye girerken ayakkabını çıkar; omuz ve dizler kapalı olsun, kadınlar başörtüsü takar.',
 
-  arrived: 'Vardın', stamp: 'VARDIN', recapTime: 'Yol süresi', recapWalk: 'Yürüme', recapClimb: 'Yokuş', recapStops: 'Geçilen durak', wayBack: 'Dönüş yolu', anotherPlace: 'Başka yer', playAgain: 'Yeniden oynat',
+  arrived: 'Vardın', stamp: 'VARDIN', recapTime: 'Yol süresi', recapWalk: 'Yürüyüş', recapClimb: 'Yokuş', recapStops: 'Geçilen durak', wayBack: 'Dönüş yolu', anotherPlace: 'Başka yer', playAgain: 'Yeniden oynat',
 
   language: 'Dil', quality: 'Görüntü kalitesi', qAuto: 'Otomatik', qLow: 'Düşük', qMedium: 'Orta', qHigh: 'Yüksek', qUltra: 'En yüksek', qNote: 'Otomatik, cihazının hızına göre ayarlar.',
   labels: '3D görünümde adlar', labelsNote: 'Gezi yerleri, duraklar ve sokaklar', sound: 'Ses', soundNote: 'Sokak, araçlar, anonslar', keys: 'Klavye',

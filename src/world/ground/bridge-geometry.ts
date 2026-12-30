@@ -11,6 +11,7 @@ import { Kd, Solid, stations, type Station, type V3 } from './solid';
 import type { Lines } from './details-geometry';
 import { Decks, type Deck } from './bridge-family';
 import { Dk } from './geometry';
+import { HUMPED } from '../landmarks/hero/table';
 
 export interface BridgeInput extends BlockInput { bridges: BridgeDef[]; roads: (Lines & { half: Float32Array }) | null }
 export interface BridgeMeshes { ground: MeshData | null; solid: MeshData | null; decal: MeshData | null }
@@ -22,6 +23,7 @@ const modelled = (b: Pick<BridgeDef, 'name' | 'form'>) => b.name === 'Tower Brid
 /** @param clear height of the deck over the water, @param cut the bridge goes on in the next block */
 export function superOf(b: Pick<BridgeDef, 'kind' | 'overWater' | 'span' | 'width' | 'id' | 'form' | 'name'>, length: number, old: boolean, clear = 5, cut = false): Super {
   if (b.form === 'beam' || modelled(b)) return 'none'; if (b.form === 'stayed' && b.span > 40) return 'stayed'; if (b.form === 'suspension' && b.span > 50 && length > 60) return cut ? 'stayed' : 'suspension'; if (b.form === 'truss' && b.span > 20) return 'truss';
+  if (b.form === 'arch' && b.kind === 'foot' && b.overWater && b.width > 6) return 'arch-stone'; // a walk as wide as a street on arches is an old stone bridge, however high it stands
   if (b.form === 'arch') return b.overWater && b.kind !== 'rail' && clear < 11 ? 'arch-stone' : b.span > 45 ? 'tied-arch' : 'none';
   if (b.overWater && b.span > 260 && length > 300) return cut ? 'stayed' : 'suspension';
   if (b.overWater && b.span > 105) return b.kind === 'rail' && b.span < 170 ? 'truss' : 'stayed';
@@ -33,7 +35,7 @@ function superStyle(k: Deck, S: BlockSurface, old: boolean): Super { let clear =
 const PAINTS = [0x5f7470, 0x7d8a90, 0x4d6a74, 0x86503f, 0xb9bdb8, 0x3f5a52];
 
 export function buildBridges(b: BridgeInput, look: GroundLook, old: boolean, S = new BlockSurface(b)): BridgeMeshes {
-  const G = new Mesh(), K = new Solid(), M = new Mesh(); const D = new Decks(b); for (const d of D.list) try { { bridge(d, D, S, b.roads, G, K, look, old); lanes(d, M, look); } } catch { /* one odd outline must not cost the others */ }
+  const G = new Mesh(), K = new Solid(), M = new Mesh(); const D = new Decks(b); for (const d of D.list) if (!HUMPED.some((h) => h.name === d.d.name) /* the landmark model has its own stairs */) try { { bridge(d, D, S, b.roads, G, K, look, old); lanes(d, M, look); } } catch { /* one odd outline must not cost the others */ }
   return { ground: G.nx ? G.done() : null, solid: K.nx ? K.done() : null, decal: M.nx ? M.done() : null };
 }
 
@@ -105,7 +107,7 @@ function bridge(me: Deck, D: Decks, S: BlockSurface, roads: BridgeInput['roads']
   if (stone) {
     // the walls rise to whatever deck lies at the outer edge on each side
     const rim = (s: number) => (q: Station) => { const h = D.hit(q.x + q.lx * (me.c + s * (R - 0.4)), q.z + q.lz * (me.c + s * (R - 0.4)), null, undefined, q.y, 6); return h && Math.abs(h.o) < h.deck.W + 0.5 ? h.y : q.y; }, under = (q: Station) => { let y = q.y; for (const m of me.members) { const h = D.hit(q.x, q.z, m); if (h && Math.abs(h.y - q.y) < 6) y = Math.min(y, h.y); } return y; };
-    arches(st, wet, S, G, me.c, R, T, L, [rim(1), rim(-1)], under); return;
+    const piers = arches(st, wet, S, G, me.c, R, T, L, [rim(1), rim(-1)], under); if (SAINTS.test(b.name ?? '')) for (const [i, q] of piers.entries()) for (const e of [-1, 1]) saint(K, q, me.c + e * (R + 0.15), i * 2 + (e > 0 ? 1 : 0)); return;
   }
   // where the main span goes: the middle of the longest stretch over water, else of the bridge
   let c0 = L / 2; if (b.overWater) { let i = 0, best = 0; while (i < st.length) { if (!wet[i]) { i++; continue; } let j = i; while (j + 1 < st.length && wet[j + 1]) j++; const l = st[j].s - st[i].s; if (l > best) { best = l; c0 = (st[i].s + st[j].s) / 2; } i = j + 1; } }
@@ -145,7 +147,7 @@ function fence(K: Solid, st: Station[], o: number, y0: number, h: number, L: num
   const n = Math.max(1, Math.round(L / (L > 150 ? 3.5 : 2))); let i = 0; for (let k = 0; k <= n; k++) { const s = (L * k) / n; while (i < st.length - 2 && st[i + 1].s < s) i++; if (!seg(i)) continue; const a = st[i], b = st[i + 1], f = Math.min(1, (s - a.s) / (b.s - a.s || 1)), q = { ...a, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f }; K.beam(P(q, y0 - 0.02), P(q, y0 + h), 0.05, 0.05, [q.tx, 0, q.tz], false); }
 }
 /** masonry: spandrel walls with round openings, a vault below, cutwaters at the piers */
-function arches(st: Station[], wet: boolean[], S: BlockSurface, G: Mesh, cen: number, W: number, T: number, L: number, rim: ((q: Station) => number)[], under: (q: Station) => number) {
+function arches(st: Station[], wet: boolean[], S: BlockSurface, G: Mesh, cen: number, W: number, T: number, L: number, rim: ((q: Station) => number)[], under: (q: Station) => number): Station[] {
   let i0 = 0, i1 = st.length - 1; if (wet.some((w) => w)) { while (!wet[i0]) i0++; while (!wet[i1]) i1--; i0 = Math.max(0, i0 - 1); i1 = Math.min(st.length - 1, i1 + 1); } let s0 = st[i0].s, s1 = st[i1].s; if (s1 - s0 < 3) { s0 = 0; s1 = L; }
   const n = Math.max(1, Math.round((s1 - s0) / Math.max(12, Math.min(30, (s1 - s0) / 3)))), l = (s1 - s0) / n, pier = n > 1 ? Math.min(1.6, l * 0.12) : 0.5, at = (s: number): Station => { let i = 1; while (i < st.length - 1 && st[i].s < s) i++; const a = st[i - 1], e = st[i], f = Math.min(1, Math.max(0, (s - a.s) / (e.s - a.s || 1))), q = Math.hypot(e.x - a.x, e.z - a.z) || 1, tx = (e.x - a.x) / q, tz = (e.z - a.z) / q; return { s, x: a.x + (e.x - a.x) * f, y: a.y + (e.y - a.y) * f, z: a.z + (e.z - a.z) * f, tx, tz, lx: tz, lz: -tx }; };
   const mid = at((s0 + s1) / 2), wy = S.wet(mid.x, mid.z) ? S.waterY(mid.x, mid.z) : S.lat.y(mid.x, mid.z), O = W + 0.3, I = [Sx.Wall, 0, 0, 0], V = [Sx.Wall, 0, 1, 0];
@@ -159,6 +161,15 @@ function arches(st: Station[], wet: boolean[], S: BlockSurface, G: Mesh, cen: nu
     for (let i = 1; i <= M; i++) { const t = (1 - Math.cos((i / M) * Math.PI)) / 2, q = at(u0 + (u1 - u0) * t), y = yc(t); side(pq, py, q, y); const p = (x: Station, o: number, yy: number): V3 => [x.x + x.lx * (cen + o), yy, x.z + x.lz * (cen + o)]; G.face([...p(pq, O, py), ...p(q, O, y), ...p(q, -O, y), ...p(pq, -O, py)], V, [pq.s, 0.8, q.s, 0.8, q.s, 0.8 + 2 * O, pq.s, 0.8 + 2 * O]); pq = q; py = y; }
     if (k) { const q = at(a); for (const s of [1, -1]) { const w = pier / 2 + 0.1, o1 = cen + O * s, o2 = cen + (O + pier * 0.9) * s, base: V3[] = [[q.x + q.lx * o1 - q.tx * w, 0, q.z + q.lz * o1 - q.tz * w], [q.x + q.lx * o2, 0, q.z + q.lz * o2], [q.x + q.lx * o1 + q.tx * w, 0, q.z + q.lz * o1 + q.tz * w]], y0 = wy - 1.5, y1 = spring + 0.5; for (let j = 0; j < 2; j++) { const A = base[j], B = base[j + 1], f = s < 0 ? [A[0], y0, A[2], B[0], y0, B[2], B[0], y1, B[2], A[0], y1, A[2]] : [B[0], y0, B[2], A[0], y0, A[2], A[0], y1, A[2], B[0], y1, B[2]]; G.face(f, I, [0, -1.5, 1.4, -1.5, 1.4, y1 - wy, 0, y1 - wy]); } const cap = [base[0][0], y1, base[0][2], base[1][0], y1, base[1][2], base[2][0], y1, base[2][2]]; G.face(s < 0 ? cap : [cap[6], y1, cap[8], cap[3], y1, cap[5], cap[0], y1, cap[2]], [Sx.Wall, 1, 0, 0], [0, 0, 1, 0, 1, 1]); } }
   }
+  return Array.from({ length: n + 1 }, (_, k) => at(s0 + l * k));
+}
+/** the Charles Bridge carries a Baroque statue on both parapets over every pier */
+const SAINTS = /^Karlův most$/;
+function saint(K: Solid, q: Station, o: number, n: number) {
+  const P = (a: number, b: number, y: number): V3 => [q.x + q.lx * (o + a) + q.tx * b, q.y + y, q.z + q.lz * (o + a) + q.tz * b], dark = [0x6b655a, 0x5a554c, 0x78705f][n % 3];
+  const body = (b: number, y: number, h: number) => { K.tube([P(0, b, y), P(0, b, y + h * 0.5)], h * 0.2, 7, h * 0.15); K.tube([P(0, b, y + h * 0.5), P(0, b, y + h * 0.8)], h * 0.15, 7, h * 0.17); K.tube([P(0, b, y + h * 0.8), P(0, b, y + h * 0.86)], h * 0.16, 7, h * 0.05); K.tube([P(0, b, y + h * 0.85), P(0, b, y + h * 0.93)], h * 0.06, 7, h * 0.085); K.tube([P(0, b, y + h * 0.93), P(0, b, y + h)], h * 0.085, 7, h * 0.05); K.beam(P(0, b - h * 0.14, y + h * 0.72), P(0.1, b - h * 0.3, y + h * (n % 4 ? 0.5 : 0.95)), h * 0.08, h * 0.08); };
+  K.pen(Kd.Stone, 0xa39a87); K.post(q.x + q.lx * o, q.y - 0.4, q.y + 1.5, q.z + q.lz * o, q.tx, q.tz, 1.1, 0.62); K.post(q.x + q.lx * o, q.y + 1.5, q.y + 1.72, q.z + q.lz * o, q.tx, q.tz, 1.3, 0.8);
+  K.pen(Kd.Stone, dark); const k = n % 5; if (k === 2) { K.beam(P(0, 0, 1.7), P(0, 0, 5.6), 0.24, 0.24, [q.tx, 0, q.tz]); K.beam(P(0, -1, 4.7), P(0, 1, 4.7), 0.24, 0.24); K.pen(Kd.Stone, 0x86683a); body(0, 3.1, 1.7); K.pen(Kd.Stone, dark); body(-0.9, 1.7, 1.9); body(0.9, 1.7, 1.9); } else if (k === 0 || k === 3) { K.post(q.x + q.lx * o, q.y + 1.72, q.y + 2.5, q.z + q.lz * o, q.tx, q.tz, 0.6, 0.5); body(0, 2.5, 2.4); body(-0.85, 1.7, 1.7); body(0.85, 1.7, 1.7); } else body(0, 1.72, 2.7);
 }
 function truss(K: Solid, at: At, P: Pt, m0: number, m1: number, W: number, paint: number, kind: BridgeDef['kind'], own: Own) {
   const l = m1 - m0, n = Math.max(4, Math.round(l / 7.5)), H = Math.min(9.5, Math.max(kind === 'foot' ? 3.2 : 6.2, l * 0.11)), O = W + 0.35, S = (i: number) => at(Math.min(m1 - 1e-3, Math.max(m0 + 1e-3, m0 + (l * i) / n))), t = kind === 'foot' ? 0.6 : 1; K.pen(Kd.Paint, paint);

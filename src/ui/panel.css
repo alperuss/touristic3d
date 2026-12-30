@@ -87,7 +87,7 @@
 .t3 .r-top { display: flex; align-items: center; gap: 10px; } .t3 .r-time { font: 800 33px/.9 var(--display); white-space: nowrap; }
 .t3 .r-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-inline-start: auto; justify-content: flex-end; }
 .t3 .rt { padding: 3px 8px 2px; border-radius: 4px; background: var(--deep); color: var(--paper); font-size: 13px; font-weight: 650; line-height: 1.3; }
-.t3 .rt.fastest { background: var(--coral-d); } .t3 .rt.scenic { background: var(--turq-d); } .t3 .rt.taxi { background: #f2b91d; color: var(--ink); } .t3 .rt.walkOnly { background: var(--paper-2); color: var(--ink); }
+.t3 .rt.fastest { background: var(--coral-d); } .t3 .rt.fastestPublic { background: var(--paper); color: var(--coral-d); box-shadow: inset 0 0 0 1.5px var(--coral-d); } .t3 .rt.scenic { background: var(--turq-d); } .t3 .rt.taxi { background: #f2b91d; color: var(--ink); } .t3 .rt.walkOnly { background: var(--paper-2); color: var(--ink); }
 .t3 .r-facts { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 13.5px; color: var(--ink-2); font-weight: 550; } .t3 .r-facts span { display: inline-flex; align-items: center; gap: 5px; }
 .t3 .r-more { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; color: var(--cobalt); font-size: 14px; } .t3 .r-more.open .ic { transform: rotate(180deg); }
 .t3 .fine { padding: 12px 16px 16px; font-size: 13px; color: var(--ink-2); text-wrap: pretty; }
@@ -120,6 +120,8 @@
 .t3 .lg-off { position: relative; padding-top: 10px; font-size: 15.5px; } .t3 .lg-off b { font-weight: 650; } .t3 .lg .lg-off .knob { inset-inline-start: -30px; top: 14px; } .t3 .lg.ride .lg-t { padding-bottom: 12px; }
 .t3 .lg .pin.end { position: absolute; inset-inline-start: 0; bottom: 0; } .t3 .lg:has(.end) .rail { bottom: 20px; } .t3 .lg:has(.end) .lg-t { padding-bottom: 0; }
 .t3 details summary { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; cursor: pointer; font-size: 13.5px; font-weight: 650; color: var(--cobalt); list-style: none; } .t3 details summary::-webkit-details-marker { display: none; } .t3 details[open] > summary .ic { transform: rotate(180deg); }
+.t3 .legs .signs { margin-inline: 7px; font-size: .86em; font-weight: 450; color: var(--ink-2); } 
+.t3 .order { padding: 10px 16px 2px; font-size: 13px; color: var(--ink-2); }
 .t3 .mid li { position: relative; padding: 3px 0; font-size: 14px; } .t3 .mid li::before { content: ''; position: absolute; z-index: 1; inset-inline-start: -26px; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
 .t3 .turns li { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: center; padding: 5px 0; font-size: 14px; } .t3 .turns small { color: var(--ink-2); } .t3 .turns span small { display: block; }
 

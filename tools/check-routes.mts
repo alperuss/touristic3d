@@ -25,6 +25,7 @@ const PAIRS: [string, string, P, P, RegExp, [number, number]?][] = [
   ['istanbul-kadikoy', 'TR', [41.0172, 28.971, 'Eminonu'], [40.9903, 29.0225, 'Kadikoy'], /ferry /, [22, 50]],
   ['istanbul-taksim', 'TR', [41.037, 28.985, 'Taksim'], [41.0086, 28.9802, 'Hagia Sophia'], /funicular F1 .*tram T1|metro M2 /, [20, 40]],
   ['istanbul-dolmabahce', 'TR', [41.0391, 29.0005, 'Dolmabahce'], [41.0086, 28.9802, 'Hagia Sophia'], /tram T1 /, [18, 40]],
+  ['melbourne-shrine', 'AU', [-37.8183, 144.9671, 'Flinders Street'], [-37.8305, 144.9734, 'Shrine of Remembrance'], /tram \S+ .*> Stop 19/, [10, 22]],
   ['paris-eiffel', 'FR', [48.8606, 2.3376, 'Louvre'], [48.8584, 2.2945, 'Eiffel Tower'], /metro 6 |metro 8 |metro 9 |rail C |bus (69|72) /, [20, 42]],
   ['paris-sacrecoeur', 'FR', [48.853, 2.3499, 'Notre-Dame'], [48.8867, 2.3431, 'Sacre-Coeur'], /metro (4|2|12) /, [20, 45]],
   ['paris-orsay', 'FR', [48.8738, 2.295, 'Arc de Triomphe'], [48.8606, 2.3376, 'Louvre'], /metro 1 [^|]*(Palais Royal|Louvre|Tuileries)/, [12, 28]],
@@ -75,7 +76,7 @@ const PAIRS: [string, string, P, P, RegExp, [number, number]?][] = [
   ['sydney-manly', 'AU', [-33.8568, 151.2153, 'Opera House'], [-33.7988, 151.2855, 'Manly Beach'], /ferry /, [35, 65]],
   ['melbourne-stkilda', 'AU', [-37.818, 144.9691, 'Federation Square'], [-37.8676, 144.974, 'St Kilda Beach'], /tram (16|96|3|3a) /, [22, 50]],
   ['auckland-devonport', 'NZ', [-36.8485, 174.7622, 'Sky Tower'], [-36.8288, 174.7965, 'Devonport'], /ferry /, [20, 50]],
-  ['rio-sugarloaf', 'BR', [-22.9868, -43.189, 'Copacabana'], [-22.9493, -43.1546, 'Sugarloaf'], /taxi/, [12, 35]], // the city buses of Rio are not in the source data; the taxi goes to the cable car
+  ['rio-sugarloaf', 'BR', [-22.9868, -43.189, 'Copacabana'], [-22.9493, -43.1546, 'Sugarloaf'], /bus |metro /, [18, 60]], // the relations of the city buses only list streets, tools/worlddata puts the stops on them
   ['rio-maracana', 'BR', [-22.9836, -43.2045, 'Ipanema'], [-22.9121, -43.2302, 'Maracana'], /metro /, [30, 70]],
   ['buenosaires-palermo', 'AR', [-34.6083, -58.3712, 'Plaza de Mayo'], [-34.5808, -58.4206, 'Plaza Italia'], /metro D /, [18, 45]],
   ['mexico-chapultepec', 'MX', [19.4326, -99.1332, 'Zocalo'], [19.4204, -99.1819, 'Chapultepec Castle'], /metro |bus /, [20, 60]],

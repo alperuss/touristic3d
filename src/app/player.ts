@@ -9,6 +9,7 @@ import type { RigSubject } from '../camera/rig';
 import { Timeline, type JourneyEvent, type StreetStairs } from '../journey/timeline';
 import { VEHICLES } from '../contracts';
 import { Passages } from '../world/props/passage';
+import { clearings, clearWays } from '../world/props/pool';
 import { makeStation, makeTunnel, makeTraveller, makeVehicle, stationAnchors, type StationModel, type TravellerModel, type VehicleModel } from './actors';
 
 export interface PlayerDeps { scene: THREE.Scene; transit: TransitData; style: StyleProfile; driveLeft: boolean; ground(x: number, z: number): number; target?: Vec3; sight?: { tall?: number; size?: number } /* metres of what stands at target */; /** the station entrance at x, z */ stairs?(stop: StopPose, x: number, z: number): StreetStairs | null; onEvent(e: JourneyEvent): void; onEnd(): void }
@@ -23,10 +24,10 @@ export class JourneyPlayer {
   readonly timeline: Timeline; readonly group = new THREE.Group(); t = 0; playing = false; speed = 1; pace = 1; frame: JourneyFrame; ended = false;
   /** since the doors of the current vehicle opened at the stop where we board or leave; null = closed */
   door: { x: number; z: number; since: number } | null = null;
-  private who: TravellerModel | null = null; private vehicles = new Map<string, VehicleModel>(); private cur: VehicleModel | null = null; private curKey = ''; private stations = new Map<number, StationModel>(); private tunnels = new Map<string, THREE.Object3D>(); private pending = new Set<string>(); private ev = 0; private head = new THREE.Vector3(); private v = new THREE.Vector3(); private w = new THREE.Vector3(); private eye = new THREE.Vector3(); private nextName = ''; private dead = false; private fps = false; private subject: RigSubject; private yaw = 0; private passages: Passages;
+  private ways: unknown; private who: TravellerModel | null = null; private vehicles = new Map<string, VehicleModel>(); private cur: VehicleModel | null = null; private curKey = ''; private stations = new Map<number, StationModel>(); private tunnels = new Map<string, THREE.Object3D>(); private pending = new Set<string>(); private ev = 0; private head = new THREE.Vector3(); private v = new THREE.Vector3(); private w = new THREE.Vector3(); private eye = new THREE.Vector3(); private nextName = ''; private dead = false; private fps = false; private subject: RigSubject; private yaw = 0; private passages: Passages;
 
   constructor(readonly route: RouteOption, private d: PlayerDeps, atLeg = 0) {
-    this.timeline = new Timeline(route, { transit: d.transit, driveLeft: d.driveLeft, target: d.target, stairs: d.stairs, ground: d.ground, anchors: stationAnchors() }); this.t = this.timeline.legs[atLeg]?.t0 ?? 0; this.frame = this.timeline.sample(this.t); this.group.name = 'journey'; d.scene.add(this.group); this.passages = new Passages(route.legs.map((l) => (l.kind === 'walk' ? l.path : undefined)), d.ground); this.group.add(this.passages.object);
+    this.timeline = new Timeline(route, { transit: d.transit, driveLeft: d.driveLeft, target: d.target, stairs: d.stairs, ground: d.ground, anchors: stationAnchors() }); this.t = this.timeline.legs[atLeg]?.t0 ?? 0; this.frame = this.timeline.sample(this.t); this.group.name = 'journey'; d.scene.add(this.group); this.passages = new Passages(route.legs.map((l) => (l.kind === 'walk' ? l.path : undefined)), d.ground); this.group.add(this.passages.object); this.ways = clearWays(route.legs.map((l) => (l.kind === 'walk' ? l.path : undefined)));
     this.subject = { frame: this.frame, head: this.head, heading: 0, vehicle: null, pace: 1, target: d.target ? new THREE.Vector3(...d.target) : null, sight: d.sight }; this.seekEvents();
   }
   /** loads the models needed for this trip; call before the first frame */
@@ -80,7 +81,7 @@ export class JourneyPlayer {
   /** a point 45 m up the road or track from the stop where the traveller waits */
   private comes = { leg: -1, p: new THREE.Vector3() };
   private origin(f: JourneyFrame): THREE.Vector3 | null {
-    const l = this.timeline.legs[f.leg], c = this.comes; if (l?.kind !== 'ride' || f.avatar.inVehicle || !(f.phase === 'wait' || f.phase === 'gate' || f.phase === 'board')) return null; if (c.leg === f.leg) return c.p;
+    const l = this.timeline.legs[f.leg], c = this.comes; if (l?.kind !== 'ride' || (f.avatar.inVehicle && f.phase !== 'board') || !(f.phase === 'wait' || f.phase === 'gate' || f.phase === 'board')) return null; if (c.leg === f.leg) return c.p;
     const path = this.timeline.paths[this.rideIndex(f.leg)]; if (!path) return null; const s0 = l.mode === 'taxi' ? 3 : this.line(f.leg)?.patterns.find((p) => p.id === l.pattern)?.dist[l.fromIdx!] ?? 0, q = path.at(s0 > 12 ? Math.max(0, s0 - 45) : s0), h = path.smoothAt(s0, 6).heading; c.leg = f.leg; return s0 > 12 ? c.p.set(q.x, q.y, q.z) : c.p.set(q.x - Math.sin(h) * 45, q.y, q.z + Math.cos(h) * 45);
   }
   private rideIndex(leg: number) { let n = -1; for (let i = 0; i <= leg; i++) if (this.timeline.legs[i].kind === 'ride') n++; return n; }
@@ -107,7 +108,7 @@ export class JourneyPlayer {
     const f = this.frame, l = this.timeline.legs[f.leg]; if (l?.kind !== 'ride' || l.mode === 'taxi' || f.nextStop === undefined) return []; const p = this.line(f.leg)?.patterns.find((q) => q.id === l.pattern); if (!p) return []; const i = Math.max(l.fromIdx!, l.toIdx! - Math.round(f.remain)), o = []; for (let k = i; k <= l.toIdx! && o.length < max; k++) o.push({ name: this.d.transit.stops[p.stops[k]].name, stop: p.stops[k], last: k === l.toIdx }); return o;
   }
   /** stop whose fellow passengers should be on stage now */
-  scene(): { stop: TransitStop; arriving: boolean } | null { const f = this.frame, l = this.timeline.legs[f.leg]; if (!l || l.kind !== 'ride' || l.mode === 'taxi') return null; const early = f.phase === 'wait' || f.phase === 'gate' || f.phase === 'board' || (f.phase === 'ride' && f.remain >= (l.toIdx! - l.fromIdx!) && (f.vehicle?.speed ?? 0) < 3); const i = early ? l.from.stop! : l.to.stop!; return { stop: this.d.transit.stops[i], arriving: !early }; }
+  scene(): { stop: TransitStop; arriving: boolean; /** side of the waiting traveller the vehicle comes from: the queue stands there, the camera on the other side */ side: 1 | -1 } | null { const f = this.frame, l = this.timeline.legs[f.leg]; if (!l || l.kind !== 'ride' || l.mode === 'taxi') return null; const early = f.phase === 'wait' || f.phase === 'gate' || f.phase === 'board' || (f.phase === 'ride' && f.remain >= (l.toIdx! - l.fromIdx!) && (f.vehicle?.speed ?? 0) < 3); const i = early ? l.from.stop! : l.to.stop!, q = this.d.transit.stops[i], p = early ? this.comes.leg === f.leg ? this.comes.p : this.origin(f) : null; return { stop: q, arriving: !early, side: p ? ((p.x - q.x) * Math.cos(q.heading) + (p.z - q.z) * Math.sin(q.heading) > 0 ? 1 : -1) : this.d.driveLeft ? 1 : -1 }; }
   up() { return UP; }
-  dispose() { this.dead = true; this.passages.dispose(); this.group.removeFromParent(); this.who?.dispose?.(); for (const v of this.vehicles.values()) v.dispose(); for (const s of this.stations.values()) s.dispose?.(); for (const o of this.tunnels.values()) o.traverse((m) => (m as THREE.Mesh).geometry?.dispose()); }
+  dispose() { this.dead = true; this.passages.dispose(); if (clearings.way === this.ways) clearWays([]); /* a trip given up while it was being prepared must not take the next one's ways */ this.group.removeFromParent(); this.who?.dispose?.(); for (const v of this.vehicles.values()) v.dispose(); for (const s of this.stations.values()) s.dispose?.(); for (const o of this.tunnels.values()) o.traverse((m) => (m as THREE.Mesh).geometry?.dispose()); }
 }
