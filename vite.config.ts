@@ -17,9 +17,15 @@ function serveTiles(m: Connect.Server) {
     });
 }
 
+/** index.html loads the texts of one language ahead of the app: this tells it the names of the built files. */
+const texts = (): Plugin => ({
+  name: 'texts', apply: 'build',
+  transformIndexHtml: { order: 'post', handler: (html, { bundle }) => html.replace('/* texts */', Object.values(bundle ?? {}).flatMap((c) => { const m = c.type === 'chunk' && /i18n\/([a-z]{2})\.ts$/.exec(c.facadeModuleId ?? ''); return m ? `${m[1]}: './${c.fileName}'` : []; }).join(', ')) },
+});
+
 // `base: './'` keeps every URL relative, so the build runs from any sub-path (GitHub Pages, an artifact, a plain folder).
 export default defineConfig({
-  base: './', plugins: [tileCache()], worker: { format: 'es' },
+  base: './', plugins: [tileCache(), texts()], worker: { format: 'es' },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500, assetsInlineLimit: 0 },
   server: { host: '127.0.0.1', watch: { ignored: ['**/.cache/**', '**/public/world/**'] } },
 });

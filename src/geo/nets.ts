@@ -26,7 +26,7 @@ export const Part = { Walk: 1, Drive: 2, Rail: 4, All: 7 } as const;
 export class Nets {
   private names: string[] = ['']; private ids = new Map<string, number>([['', 0]]); private got = new Map<number, number>() /* block -> parts */;
   readonly walk = new Graph(this.names, this.ids, (k) => PAVED[k] ?? 3); readonly drive = new Graph(this.names, this.ids, () => 0); readonly rail = new Graph(this.names, this.ids, (k) => k);
-  readonly left: boolean; private masks = new Map<number, WaterMask & { r: Rect }>(); private folded: string[] = [];
+  readonly left: boolean; private masks = new Map<number, WaterMask & { r: Rect }>(); /** the block that was asked about last: a ship asks a hundred thousand times */ private basin: (WaterMask & { r: Rect }) | null = null; private folded: string[] = [];
   constructor(readonly frame: Frame) { this.left = driveLeft(frame.a.country); }
 
   private lifts: Lift[] = []; private roman = new Map<string, string>();
@@ -37,14 +37,14 @@ export class Nets {
   /** merges one block; parts that are there already are ignored */
   add(b: NetBlock, part: number = Part.All) {
     const old = this.got.get(b.key) ?? 0, fresh = part & ~old; if (!fresh) return; this.got.set(b.key, old | fresh); const [tx, ty] = keyTile(BLOCK_Z, b.key), r = this.frame.rect(BLOCK_Z, tx, ty), D = this.drive, R = this.rail;
-    if (fresh & Part.Walk) this.walk.add(b.key, r, b.walk); if (fresh & Part.Drive) D.add(b.key, r, b.drive, (e, i) => { D.oneway[e] = b.drive.oneway[i]; D.half[e] = b.drive.half[i]; D.lanes[e] = b.drive.lanes[i]; D.speed[e] = b.drive.speed[i]; D.bus[e] = b.drive.bus[i]; D.under[e] = b.drive.under?.[i] ?? 0; }); if (fresh & Part.Rail) R.add(b.key, r, b.rail, (e, i) => { R.under[e] = b.rail.under[i]; }); const w = (b.rail as RailBlock).water; if (w) this.masks.set(b.key, { ...w, r });
+    if (fresh & Part.Walk) this.walk.add(b.key, r, b.walk); if (fresh & Part.Drive) D.add(b.key, r, b.drive, (e, i) => { D.oneway[e] = b.drive.oneway[i]; D.half[e] = b.drive.half[i]; D.lanes[e] = b.drive.lanes[i]; D.speed[e] = b.drive.speed[i]; D.bus[e] = b.drive.bus[i]; D.under[e] = b.drive.under?.[i] ?? 0; }); if (fresh & Part.Rail) R.add(b.key, r, b.rail, (e, i) => { R.under[e] = b.rail.under[i]; }); const w = (b.rail as RailBlock).water; if (w) { this.basin = null; this.masks.set(b.key, { ...w, r }); }
     for (const [n, t] of b.latin ?? []) if (!this.roman.has(n)) this.roman.set(n, t);
     for (const l of b.lifts ?? []) if (!this.lifts.some((o) => o.name === l.name && o.pts.length === l.pts.length && o.pts.every((v, i) => Math.abs(v - l.pts[i]) < 1))) this.lifts.push(l); // four blocks share a tile
     if (fresh & Part.Walk) this.walk.heal((x, z) => this.has(this.frame.blockAt(x, z), Part.Walk), Walk.Link);
   }
 
   /** 1 navigable water, 0 land, -1 block not loaded */
-  water(x: number, z: number): 1 | 0 | -1 { const k = this.frame.blockAt(x, z), m = this.masks.get(k); if (!m) return this.got.has(k) ? 0 : -1; const i = Math.min(m.n - 1, Math.floor(((x - m.r.x0) / (m.r.x1 - m.r.x0)) * m.n)), j = Math.min(m.n - 1, Math.floor(((z - m.r.z0) / (m.r.z1 - m.r.z0)) * m.n)), q = j * m.n + i; return ((m.bits[q >> 3] >> (q & 7)) & 1) as 0 | 1; }
+  water(x: number, z: number): 1 | 0 | -1 { let m = this.basin; if (!m || x < m.r.x0 || x >= m.r.x1 || z < m.r.z0 || z >= m.r.z1) { const k = this.frame.blockAt(x, z); this.basin = m = this.masks.get(k) ?? null; if (!m) return this.got.has(k) ? 0 : -1; } const i = Math.min(m.n - 1, Math.floor(((x - m.r.x0) / (m.r.x1 - m.r.x0)) * m.n)), j = Math.min(m.n - 1, Math.floor(((z - m.r.z0) / (m.r.z1 - m.r.z0)) * m.n)), q = j * m.n + i; return ((m.bits[q >> 3] >> (q & 7)) & 1) as 0 | 1; }
   waterLevel(x: number, z: number): number { const m = this.masks.get(this.frame.blockAt(x, z)); if (!m) return 0; const i = Math.round(((x - m.r.x0) / (m.r.x1 - m.r.x0)) * 8), j = Math.round(((z - m.r.z0) / (m.r.z1 - m.r.z0)) * 8); return m.level[Math.min(8, Math.max(0, j)) * 9 + Math.min(8, Math.max(0, i))]; }
 
   /** nearest walkable point. `name` is the street; reading `.node` turns the point into a node of the graph. */

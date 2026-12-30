@@ -28,6 +28,10 @@ describe('the film in words', () => {
     expect(say('tr', 'walk', 0)).toBe('Sultanahmet durağına 380 m yürü, 5 dk, Atmeydanı Caddesi, Divan Yolu Caddesi üzerinden'); expect(say('tr', 'board', 1)).toBe('Kabataş yönündeki T1 hattına bin, 7 dk arayla, yaklaşık 3 dk bekleme'); expect(say('tr', 'off', 1)).toBe('Karaköy durağında in'); expect(say('tr', 'walk', 2)).toBe('Galata Kulesi’ne 500 m yürü, 8 dk, 38 m tırmanış');
   });
   it('marks what is only estimated', () => { const c = ctx('en'); expect(plainWords(c, wordsFor(c, { ...route, rough: true }, 'open', 0))).toContain('≈'); expect(plainWords(c, wordsFor(c, route, 'open', 0))).not.toContain('≈'); });
+  it('sends one to the taxi, not on a walk to nowhere', () => {
+    const r: RouteOption = { ...route, legs: [walk(510, 420, { to: { name: 'Müze Caddesi' } }), { ...legs[1], mode: 'taxi', line: undefined, to: { name: 'Uçhisar Kalesi' } } as Leg, walk(200, 240, { to: { name: 'Uçhisar Kalesi' } })] }, c = ctx('tr');
+    expect(plainWords(c, wordsFor(c, r, 'walk', 0))).toContain('Taksiye kadar 510 m yürü'); expect(plainWords(c, wordsFor(c, r, 'off', 1))).not.toContain('Uçhisar'); expect(plainWords(c, wordsFor(c, { ...r, legs: r.legs.slice(0, 2) }, 'off', 1))).toContain('Uçhisar');
+  });
   it('leaves no hole in any language', () => { for (const [l] of LANGS) for (const s of tour.pieces) { const t = say(l, s.part, s.leg); expect(t, l).not.toMatch(/[{}]|undefined/); expect(t.length, l).toBeGreaterThan(5); } });
   it('names the long streets in walking order, and a slope one feels', () => { expect(streetsOf(legs[0], 1)).toEqual(['Divan Yolu Caddesi']); expect(streetsOf(legs[0])).toEqual(['Atmeydanı Caddesi', 'Divan Yolu Caddesi']); expect(riseOf(legs[0])).toBe(0); expect(riseOf(legs[2])).toBe(38); });
 });
