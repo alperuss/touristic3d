@@ -12,6 +12,7 @@
  * in the app (deep links, demo mode) and does nothing when that screen is already open.
  */
 import type { CameraMode, City, JourneyFrame, Lang, Mode, Place, Quality, RouteOption, TransitData } from '../contracts';
+import type { Tour, TourFrame } from '../tour/tour';
 import type { TextKey } from './i18n';
 
 export interface LonLat { lon: number; lat: number; name?: string }
@@ -68,7 +69,14 @@ export interface AppActions {
 
   // --- routes
   search(from: Endpoint, to: Endpoint, first?: (r: RouteOption[]) => void /* the same list with estimated walks, much sooner */): Promise<RouteOption[]>;
-  preview(route: RouteOption | null): void;            // draw it on the 3D map and frame it from above
+  /**
+   * Draws the way on the 3D map and plays its film from above (src/tour/tour.ts) at once: the whole trip in half a minute.
+   * This is the main thing the app shows. The UI gets UiHandle.tour() every frame and shows the steps with it. null = nothing.
+   */
+  preview(route: RouteOption | null): void;
+  tourPlay(on: boolean): void;                         // go on (follows the traveller again) / stand still; from the start when it was over
+  tourTo(f: number): void;                             // film second, e.g. Tour.marks[i].f for a tap on a step
+  /** "look closer": the same trip on the street in third person, first person ..., in real streets and vehicles */
   start(route: RouteOption, atLeg?: number): void;
   exit(): void;                                        // leaves the journey, back to the route list
 
@@ -99,6 +107,9 @@ export interface Playback {
   upcoming?: { name: string; stop: number; last: boolean }[];
 }
 
+/** The film from above of the route on the screen. One reused object. */
+export interface TourState { route: RouteOption; tour: Tour; frame: TourFrame; playing: boolean; /** the visitor moved the map: the film goes on, the camera stays with the visitor until tourPlay(true) */ astray: boolean; /** false: estimated walks, the exact ones replace this film in a moment */ exact: boolean }
+
 /** The part of the world that is loaded now. */
 export interface AreaInfo {
   city: Pick<City, 'name' | 'names' | 'region'> | null;  // null = open country, the UI shows the country or the coordinates
@@ -124,6 +135,8 @@ export interface UiHandle {
   setMode(mode: AppMode): void;
   playback(p: Playback): void;                         // every frame during a journey; the UI throttles itself. p may be one reused object
   finished(route: RouteOption): void;
+  /** every frame while a route is shown from above; null when there is none any more */
+  tour?(s: TourState | null): void;
   placeTapped(place: Place): void;                     // a landmark or marker was tapped in the 3D view
   stopTapped(stop: Extract<Endpoint, { kind: 'stop' }>): void;
   /** the trip that was just started cannot be played: back to the list, without it and with a kind word why */

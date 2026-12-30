@@ -53,6 +53,11 @@ export class CameraRig {
     if (o.instant || this.reducedMotion) { this.at.set(x, this.world.ground(x, z), z); this.dist = dist; this.yaw = w.yaw; this.pitch = w.pitch; this.hardCut(); }
   }
 
+  /** the camera of the film from above (src/tour): exactly this view, until the visitor drags the map */
+  follow(v: { x: number; y: number; z: number; dist: number; yaw: number; pitch: number }) { const w = this.want; this.at.set(v.x, v.y, v.z); this.dist = v.dist; this.yaw = v.yaw; this.pitch = v.pitch; w.x = v.x; w.z = v.z; w.dist = v.dist; w.yaw = v.yaw; w.pitch = v.pitch; this.flight = 0; this.led = true; }
+  private led = false;
+  /** somebody took the map into the own hands */ onGrab?: () => void;
+
   // --- input -----------------------------------------------------------------------------
   private bind() {
     const e = this.el; e.style.touchAction = 'none';
@@ -69,9 +74,9 @@ export class CameraRig {
     });
     e.addEventListener('wheel', (a) => { a.preventDefault(); this.scale(Math.exp(clamp(a.deltaY, -240, 240) * 0.0013)); }, { passive: false });
   }
-  private pan(dx: number, dy: number) { const k = (this.want.dist * 2 * Math.tan((this.camera.fov * Math.PI) / 360)) / this.el.clientHeight, f = dir(this.want.yaw), s = Math.max(0.35, Math.sin(this.want.pitch)); this.want.x += (Math.cos(this.want.yaw) * -dx * k) + (f.x * dy * k) / s; this.want.z += (Math.sin(this.want.yaw) * -dx * k) + (f.z * dy * k) / s; this.flight = 0; }
-  private orbit(dx: number, dy: number) { this.idle = 0; if (this.mode === 'free') { this.want.yaw += dx * 0.005; this.want.pitch = clamp(this.want.pitch + dy * 0.004, 0.1, 1.5); } else { this.orbitYaw += dx * 0.0055 * (this.mode === 'fps' ? -0.6 : 1); this.orbitPitch = clamp(this.orbitPitch + dy * 0.004 * (this.mode === 'fps' ? 0.8 : 1), -0.9, 0.9); } }
-  private scale(k: number) { if (this.mode === 'free') this.want.dist = clamp(this.want.dist * k, 14, 7000); else if (this.mode === 'bird') this.birdH = clamp(this.birdH * k, 45, 1500); else this.zoom = clamp(this.zoom * k, 0.55, 2.6); }
+  private pan(dx: number, dy: number) { this.onGrab?.(); const k = (this.want.dist * 2 * Math.tan((this.camera.fov * Math.PI) / 360)) / this.el.clientHeight, f = dir(this.want.yaw), s = Math.max(0.35, Math.sin(this.want.pitch)); this.want.x += (Math.cos(this.want.yaw) * -dx * k) + (f.x * dy * k) / s; this.want.z += (Math.sin(this.want.yaw) * -dx * k) + (f.z * dy * k) / s; this.flight = 0; }
+  private orbit(dx: number, dy: number) { this.idle = 0; this.onGrab?.(); if (this.mode === 'free') { this.want.yaw += dx * 0.005; this.want.pitch = clamp(this.want.pitch + dy * 0.004, 0.1, 1.5); } else { this.orbitYaw += dx * 0.0055 * (this.mode === 'fps' ? -0.6 : 1); this.orbitPitch = clamp(this.orbitPitch + dy * 0.004 * (this.mode === 'fps' ? 0.8 : 1), -0.9, 0.9); } }
+  private scale(k: number) { this.onGrab?.(); if (this.mode === 'free') this.want.dist = clamp(this.want.dist * k, 14, 7000); else if (this.mode === 'bird') this.birdH = clamp(this.birdH * k, 45, 1500); else this.zoom = clamp(this.zoom * k, 0.55, 2.6); }
   key(code: string, dt: number) { const s = this.want.dist * 0.9 * dt; const f = dir(this.want.yaw); if (code === 'KeyW') { this.want.x += f.x * s; this.want.z += f.z * s; } if (code === 'KeyS') { this.want.x -= f.x * s; this.want.z -= f.z * s; } if (code === 'KeyA') { this.want.x -= -f.z * s; this.want.z -= f.x * s; } if (code === 'KeyD') { this.want.x += -f.z * s; this.want.z += f.x * s; } if (code === 'KeyQ') this.want.yaw -= dt; if (code === 'KeyE') this.want.yaw += dt; }
 
   // --- frame -----------------------------------------------------------------------------
@@ -132,7 +137,7 @@ export class CameraRig {
   private look(t: Pose, at: THREE.Vector3) { t.q.setFromRotationMatrix(m4.lookAt(t.p, at, UP)); }
 
   private free(dt: number, t: Pose) {
-    const w = this.want, k = damp(this.flight > 0 ? 2.4 : 11, dt); this.flight -= dt; const g = this.world.ground(this.at.x, this.at.z);
+    const w = this.want, k = damp(this.flight > 0 ? 2.4 : 11, dt); this.flight -= dt; const g = this.led ? this.at.y : this.world.ground(this.at.x, this.at.z); this.led = false;
     this.at.x = lerp(this.at.x, w.x, k); this.at.z = lerp(this.at.z, w.z, k); this.at.y = lerp(this.at.y, g, damp(5, dt)); this.dist = Math.exp(lerp(Math.log(this.dist), Math.log(w.dist), k)); this.yaw = lerpAngle(this.yaw, w.yaw, k); this.pitch = lerp(this.pitch, w.pitch, k); this.focus.copy(this.at);
     const lim = Math.max(this.pitch, 0.12); t.p.copy(this.at).addScaledVector(dir(this.yaw, -lim, v2), -this.dist); t.p.y = Math.max(t.p.y, this.world.ground(t.p.x, t.p.z) + 2); t.fov = 45; this.look(t, v1.copy(this.at).setY(this.at.y + 1.5));
   }

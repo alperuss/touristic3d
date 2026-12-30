@@ -39,7 +39,7 @@ let T = 0, playing = false, speed = 1, camera = (q.get('cam') ?? 'tps') as Camer
 const log = (...a: unknown[]) => { if (state === 'live') console.info('app', ...a); };
 const info = () => ({ city: world.m.city, country: world.m.city.country, lon: world.m.city.lon, lat: world.m.city.lat, sights: world.sights, hasTransit: world.transit.lines.length > 0 });
 const actions: AppActions = {
-  latin: () => undefined, async searchCities(s) { await wait(state === 'live' ? 220 : 0); const f = fold(s); return ALL.map((c) => [c, matchName(f, c.name, ...Object.values(c.names ?? {}))] as const).filter((x) => x[1]).sort((a, b) => b[1] - a[1] || b[0].pop - a[0].pop).map((x) => x[0]); },
+  latin: () => undefined, tourPlay: () => {}, tourTo: () => {}, async searchCities(s) { await wait(state === 'live' ? 220 : 0); const f = fold(s); return ALL.map((c) => [c, matchName(f, c.name, ...Object.values(c.names ?? {}))] as const).filter((x) => x[1]).sort((a, b) => b[1] - a[1] || b[0].pop - a[0].pop).map((x) => x[0]); },
   async goTo(t) { const m = Object.values(CITIES).find((c) => 'country' in t && c.city.country === t.country) ?? CITIES.istanbul; world = new MockWorld(m); const st: [LoadStage, number][] = [['data', 0.35], ['world', 0.75], ['transit', 0.88], ['finish', 1]]; let f = 0; for (const [g, to] of st) while (f < to) { f = Math.min(to, f + 0.02); ui.loading(f, g); await wait(60); } ui.loading(1, 'ready'); await wait(250); ui.area(info()); },
   async locate() { await wait(500); if (!document.querySelector('.t3[data-screen="explore"]')) await actions.goTo({ lon: 0, lat: 0 }); return { kind: 'point', x: 120, z: -60, from: 'gps' }; },
   sights: () => world.sights, transit: () => world.transit,

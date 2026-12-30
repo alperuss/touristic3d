@@ -16,7 +16,8 @@ import { tidy } from '../geo/store';
 import { TransitWorld } from '../geo/transit';
 import type { SourceDef } from '../geo/worker';
 import type { RouteEnd } from '../routing/router';
-import type { AppActions, AppMode, CreateUi, Endpoint, Insets, LonLat, Playback, UiHandle } from '../ui/api';
+import { Tour, type TourLine } from '../tour/tour';
+import type { AppActions, AppMode, CreateUi, Endpoint, Insets, LonLat, Playback, TourState, UiHandle } from '../ui/api';
 import { POPULAR } from '../ui/cities';
 import type { FrameInfo } from '../world/layer';
 import { Scenery, buildLayers, preloadParts } from '../world/scenery';
@@ -50,6 +51,7 @@ export class App {
     this.engine = new Engine(o.canvas, (dt) => this.frame(dt)); this.engine.scene.add(this.ribbons.object, this.plates.object, this.puck.object);
     this.rig = new CameraRig(this.engine.camera, o.canvas, { ground: (x, z) => this.st?.world.terrain.at(x, z) ?? 0, clear: (a, b) => (this.st ? Math.min(this.st.world.obstacles.clear01(a.x, a.y, a.z, b.x, b.y, b.z), this.st.scenery.clear(a, b)) : 1), folk: (a, b) => this.st?.scenery.folk(a, b) ?? false, leafy: (p) => this.st?.world.obstacles.crown(p.x, p.y, p.z) ?? false }); this.rig.onTap = (x, y) => this.tap(x, y); this.rig.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.engine.onQuality = (q) => { if (this.st) { this.st.world.quality = q; this.st.scenery.setQuality(q); } this.ui?.setQuality(q); };
+    this.rig.onGrab = () => { if (this.show && !this.player) this.show.astray = true; };
     this.engine.onLost = () => this.dark(); this.engine.onLate = () => this.ui.pause(true);
     this.engine.onGone = () => { this.audio.update(0.1, QUIET); this.table?.dispose(); this.table = null; this.engine.stage = null; this.st?.world.empty(); this.st?.scenery.renew(); if (this.st) this.ui.streaming(true); };
     this.engine.onRestored = () => { this.ui.pause(false); const s = this.st; if (s) { s.world.empty(); s.scenery.renew(); s.world.renew(); this.wasStreaming = false; this.ui.streaming(false); this.rig.hardCut(); } if (this.atHome) { this.atHome = false; this.home(true); } };
@@ -101,7 +103,7 @@ export class App {
       locate: () => this.locate(), sights: () => this.st?.sights ?? [], searchPlaces: (q) => Promise.resolve(this.findPlaces(q)), describe: (p) => describe(p, this.lang), latin: (n) => this.st?.nets.latin(n), transit: () => this.st?.transit ?? { stops: [], lines: [] },
       flyTo: (p) => { this.rig.setMode('free'); this.rig.flyTo(p.x, p.z, clamp((p.size ?? 60) * 3.2, 170, 700), { pitch: 0.5 }); },
       pickOnMap: () => new Promise((r) => { this.picker?.(null); this.picker = r; this.o.canvas.style.cursor = 'crosshair'; }), cancelPick: () => { this.picker?.(null); this.picker = null; this.o.canvas.style.cursor = ''; },
-      search: (a, b, first) => this.search(this.end(a, near(a)), this.end(b, near(b)), first), preview: (r) => this.preview(r), start: (r, leg) => void this.begin(r, leg ?? 0), exit: () => this.exit(),
+      search: (a, b, first) => this.search(this.end(a, near(a)), this.end(b, near(b)), first), preview: (r) => this.preview(r), tourPlay: (on) => this.tourPlay(on), tourTo: (f) => { const T = this.show; if (T) { T.f = f; T.over = false; T.astray = false; T.playing = true; this.rig.cut(1.1); } }, start: (r, leg) => void this.begin(r, leg ?? 0), exit: () => this.exit(),
       play: () => { void this.audio.start(); this.player?.play(); }, pause: () => this.player?.pause(), seek: (t) => { this.player?.seek(t); this.rig.hardCut(); }, setSpeed: (m) => { if (this.player) this.player.speed = m; }, setCamera: (m) => this.setCamera(m), recenter: () => this.rig.recenter(),
       setHour: (h) => { this.hour = h; this.engine.env.setHour(h); }, setQuality: (q) => this.engine.setQuality(q), setMuted: (m) => this.audio.setOn(!m), setLang: (l) => { this.lang = l; this.refreshPlates(); if (this.table) { this.table.words(this.words()); this.table.rtl = isRtl(l); } }, home: (on) => this.home(on), setLabels: (on) => { this.plates.enabled = on; }, setInsets: (i) => { this.engine.setInsets(i); this.plates.cover = i; }, setWords: (i) => { this.beside = i; if (this.table) this.table.cover = i; },
     };
@@ -158,10 +160,27 @@ export class App {
   }
   private soon = 0; private soonMap = 0;
   private preview(r: RouteOption | null) {
-    this.route = r; if (!this.st || !r) { this.ribbons.clear(); this.refreshPlates(); return; } this.readyFor(r, this.st); const lines = this.legLines(r); this.ribbons.set(lines, 2.5); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const l of lines) for (let i = 0; i < l.pts.length; i += 3) { x0 = Math.min(x0, l.pts[i]); x1 = Math.max(x1, l.pts[i]); z0 = Math.min(z0, l.pts[i + 2]); z1 = Math.max(z1, l.pts[i + 2]); }
+    this.route = r; if (!this.st || !r) { this.show = null; this.ribbons.clear(); this.refreshPlates(); return; } this.readyFor(r, this.st); const lines = this.legLines(r); this.ribbons.set(lines, 2.5); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const l of lines) for (let i = 0; i < l.pts.length; i += 3) { x0 = Math.min(x0, l.pts[i]); x1 = Math.max(x1, l.pts[i]); z0 = Math.min(z0, l.pts[i + 2]); z1 = Math.max(z1, l.pts[i + 2]); }
     for (const e of [this.ends.from, this.ends.to]) if (e && x1 > x0) { const q = this.st.sights.find((p) => p.id === e.place) ?? e; x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); } // the plate of a large sight stands in its middle, not where the way ends
-    if (x1 > x0) { this.rig.setMode('free'); const v = this.engine.view, H = this.engine.size.h, edge = (f: number, px: number) => (f * H) / Math.max(f * H - px, f * H * 0.55); /* both ends with their plates inside the part that no panel covers */ this.rig.flyTo((x0 + x1) / 2, (z0 + z1) / 2, clamp(Math.max(((x1 - x0) / v.w) * edge(v.w, 130) + (z1 - z0) * 0.22 /* the near edge of a tilted picture shows less */, ((z1 - z0) / v.h) * edge(v.h, 60)) * 1.3 + 160, 260, 13000), { yaw: 0, pitch: 0.95 }); } this.refreshPlates();
+void x0; void x1; void z0; void z1; this.film(r, lines); this.refreshPlates();
   }
+
+  // --- the film from above -------------------------------------------------------------------
+  /** the film of the route on the screen */
+  private show: (TourState & { f: number; over: boolean }) | null = null;
+  private film(r: RouteOption, lines: { pts: ArrayLike<number> }[]) {
+    const s = this.st!, old = this.show, legs = r.legs.map((l, i): TourLine => { const pts = lines[i]?.pts ?? []; if (l.kind === 'walk') return { kind: 'walk', pts }; const p = s.transit.lines.find((x) => x.id === l.line)?.patterns.find((x) => x.id === l.pattern), d0 = p ? p.dist[l.fromIdx!] : 0; return { kind: 'ride', mode: l.mode, pts, stops: p?.dist.slice(l.fromIdx!, l.toIdx! + 1).map((d) => d - d0) }; }), to = this.ends.to, place = to && s.sights.find((q) => q.id === to.place), g = place ? { x: place.x, y: s.world.terrain.at(place.x, place.z), z: place.z, size: place.size, tall: place.height } : to ? { x: to.x, y: to.y, z: to.z } : null;
+    const tour = new Tour(r, legs, g), same = old && old.route.id === r.id ? old : null, f = same ? (same.f / same.tour.length) * tour.length : 0; this.show = { route: r, tour, frame: tour.frame(f), playing: same?.playing ?? true, astray: same?.astray ?? false, exact: !r.rough, f, over: same?.over ?? false }; this.rig.setMode('free'); if (!same || !same.astray) this.rig.cut(same ? 0.8 : 1.4);
+  }
+  private tourPlay(on: boolean) { const T = this.show; if (!T) return; if (on && T.over) { T.f = 0; T.over = false; } if (on && (T.astray || !T.f)) this.rig.cut(1.1); if (on) T.astray = false; T.playing = on; }
+  private showTour(dt: number) {
+    const T = this.show; if (!T || this.player || this.mode !== 'routes') { if (this.shown) { this.shown = false; this.ui.tour?.(null); } return; } const v = this.engine.view; if (T.playing) { T.f += dt; if (T.f >= T.tour.length) { T.f = T.tour.length; T.playing = false; T.over = true; } }
+    T.frame = T.tour.frame(T.f); if (!T.astray) this.rig.follow(T.tour.view(T.f, v.w / v.h)); this.shown = true; this.ui.tour?.(T);
+    if ((this.lead -= 1) <= 0) { this.lead = 20; const list = []; for (let k = 0; k <= 8; k++) { const q = T.tour.view(Math.min(T.tour.length, T.f + k * 1.5), v.w / v.h); list.push({ x: q.x, z: q.z, r: clamp(q.dist * 0.7, 240, 900), w: 0.3 + k * 0.3 }); } this.st!.world.setFocus(list); }
+  }
+  private shown = false; private spot = new THREE.Vector3();
+  /** metre of the drawn line up to which the film is */
+  private tourDone(): number { const T = this.show; return T ? (this.ribbons.starts[T.frame.leg] ?? 0) + T.frame.m : -1; }
 
   // --- journey ------------------------------------------------------------------------------
   private async begin(r: RouteOption, leg: number) {
@@ -228,13 +247,13 @@ export class App {
   // --- frame ----------------------------------------------------------------------------------
   private frame(dt: number) {
     const s = this.st, e = this.engine; if (!s) { this.audio.update(dt, QUIET); return; } if (this.rig.mode === 'free') for (const k of this.keys) this.rig.key(k, dt);
-    const p = this.player, sub = (this.subject = p ? p.update(dt) : null), f = sub?.frame ?? null; this.rig.update(dt, sub); const under = !!f?.underground, roam = !!sub && !under && this.rig.mode === 'free' /* looks around on its own: the city is needed where it looks */, cam = e.camera, focus = sub && !roam ? sub.head : this.rig.at, height = cam.position.y - s.world.terrain.at(cam.position.x, cam.position.z);
+    this.showTour(dt); const p = this.player, film = !p && this.shown ? this.show : null, sub = (this.subject = p ? p.update(dt) : null), f = sub?.frame ?? null; this.rig.update(dt, sub); const under = !!f?.underground, roam = !!sub && !under && this.rig.mode === 'free' /* looks around on its own: the city is needed where it looks */, cam = e.camera, focus = sub && !roam ? sub.head : this.rig.at, height = cam.position.y - s.world.terrain.at(cam.position.x, cam.position.z);
     if (p && f) this.foresee(p, roam); const info: FrameInfo = { dt, time: e.time, camera: cam, focus, hour: this.hour, night: e.env.night, mode: this.rig.mode, underground: under, quality: s.world.quality, within: !!p && this.within(cam.position) };
     e.env.shadowRadius = clamp(sub && !roam && this.rig.mode !== 'bird' ? 34 + height * 1.6 : cam.position.distanceTo(focus) * 1.05, 34, 520); e.env.sun.shadow.intensity = 1 - smoothstep(300, 480, height); /* from there up the city is a map: no shadows, and half of the triangles stay away (engine.ts) */ e.env.dome.visible = !under; lightHall(e.env, under); e.env.update(e.time, focus, e.renderer);
     const riding = !!f?.avatar.inVehicle && !under; e.setCutaway(sub && !roam && this.rig.mode !== 'fps' && this.rig.mode !== 'bird' /* the map marks him anyway */ && !under && !this.rig.indoors && !this.rig.aboard && !(riding && f?.vehicle?.kind === 'ferry') ? (riding ? this.seen.copy(sub.vehicle?.pos ?? sub.head).setY((sub.vehicle?.pos ?? sub.head).y + 1.7) : sub.head) : null, riding ? 2.6 : f?.phase === 'arrive' ? 0.62 * clamp(1.6 - cam.position.distanceTo(focus) / 25, 0, 1) : 0.62, this.rig.indoors && this.rig.mode !== 'fps');
     s.world.update(info); const sc = p?.scene() ?? null, key = sc ? `${sc.stop.id}${sc.arriving}` : ''; if (key !== this.sceneKey) { this.sceneKey = key; s.scenery.setScene(sc?.stop ?? null, sc?.arriving ?? false, sc?.side); } s.scenery.update(info, { door: p?.door ?? null, boss: sub?.vehicle && f?.vehicle ? { x: sub.vehicle.pos.x, z: sub.vehicle.pos.z, h: sub.vehicle.heading, len: sub.vehicle.spec.length, v: f.vehicle.speed } : null, avatar: sub && f && !f.avatar.inVehicle ? sub.head : null, facing: sub?.heading, pace: p?.playing ? sub!.pace : 1, height, stern: f?.vehicle?.kind === 'ferry' && f.avatar.inVehicle && sub?.vehicle ? this.stern.set(sub.vehicle.pos.x - Math.sin(sub.vehicle.heading) * 26, sub.vehicle.pos.y + 6, sub.vehicle.pos.z + Math.cos(sub.vehicle.heading) * 26) : null });
-    const map = this.rig.mode === 'bird' || this.rig.mode === 'free', cabin = this.rig.indoors; this.ribbons.update(e.size.w, e.size.h, map); this.ribbons.ghost(!f || (map && height > 30), !p); this.ribbons.setDone(p ? this.done(p) : -1); this.ribbons.object.visible = !under && !cabin && !(p && this.rig.mode === 'cinema');
-    this.puck.update(sub && f && this.rig.mode === 'bird' && !under ? sub.head : null, sub?.heading ?? 0, cam, e.size.h); if (p && (this.platesT -= dt) < 0) { this.platesT = 0.6; this.refreshPlates(); } this.plates.update(dt, cam, e.size.w, e.size.h, under || cabin || !!(sub?.low && this.rig.mode !== 'bird') || (!!p && this.rig.mode === 'cinema'), this.rules(sub)); if (!p && (this.platesT -= dt) < 0 && this.mode === 'explore') { this.platesT = 1.2; this.refreshPlates(); this.refineLoaded(); }
+    const map = this.rig.mode === 'bird' || this.rig.mode === 'free', cabin = this.rig.indoors; this.ribbons.update(e.size.w, e.size.h, map); this.ribbons.ghost(!f || (map && height > 30), !p); this.ribbons.setDone(p ? this.done(p) : film ? this.tourDone() : -1); this.ribbons.object.visible = !under && !cabin && !(p && this.rig.mode === 'cinema');
+    this.puck.update(film ? this.spot.set(film.frame.x, film.frame.y + 2, film.frame.z) : sub && f && this.rig.mode === 'bird' && !under ? sub.head : null, film ? film.frame.heading : sub?.heading ?? 0, cam, e.size.h); if (p && (this.platesT -= dt) < 0) { this.platesT = 0.6; this.refreshPlates(); } this.plates.update(dt, cam, e.size.w, e.size.h, under || cabin || !!(sub?.low && this.rig.mode !== 'bird') || (!!p && this.rig.mode === 'cinema'), this.rules(sub)); if (!p && (this.platesT -= dt) < 0 && this.mode === 'explore') { this.platesT = 1.2; this.refreshPlates(); this.refineLoaded(); }
     if (p && f) { this.pb.playing = p.playing; this.pb.speed = p.speed; this.pb.t = p.t; this.pb.duration = p.timeline.duration; this.pb.frame = f; this.pb.route = this.routeOf(p); this.pb.camera = this.camMode; this.pb.upcoming = p.upcoming(99); this.ui.playback(this.pb); }
     const busy = !p && s.world.missing > 6; if (busy !== this.wasStreaming) { this.wasStreaming = busy; this.ui.streaming(busy); }
     this.audio.update(dt, { frame: f, pace: sub?.pace ?? 1, height, night: e.env.night, ...s.scenery.mood(focus), inside: !!f?.avatar.inVehicle && (this.rig.mode === 'fps' || under), vehicleDist: sub?.vehicle ? cam.position.distanceTo(sub.vehicle.pos) : 1e3, playing: !p || p.playing });
