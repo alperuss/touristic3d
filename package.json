@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "description": "See how to get to a sight before you go: a 3D street-level rehearsal of the walk, the stop, the ride and the arrival.",
   "scripts": {
     "dev": "vite",
