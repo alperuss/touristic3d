@@ -146,7 +146,7 @@ export class PlacesWorld {
       const s: { i: number; s: number }[] = [];
       for (const [k, quality] of hits) {
         const i = t.order[k]; let v = quality * 26 + t.weight[i] * 0.62;
-        if (quality >= 2) { const mine = fold(nameIn({ name: t.name[i], names: namesAt(t.col, i) }, lang)); if (mine === f) v += 14; else if (mine.startsWith(f)) v += 6; }
+        if (quality >= 2) { const names = namesAt(t.col, i), mine = fold(nameIn({ name: t.name[i], names }, lang)); if (mine === f || fold(t.name[i]) === f || (names?.en && fold(names.en) === f)) v += 14; /* the name of the place itself counts like the visitor's own: Barcelona is not only the one in Venezuela for a Turk */ else if (mine.startsWith(f)) v += 6; }
         if (want) { const cc = t.country[t.ci[i]].toLowerCase(), region = fold(t.region[t.ri[i]] ?? ''); if (cc !== want && !region.startsWith(want) && !region.includes(' ' + want)) continue; }
         s.push({ i, s: v });
       }
