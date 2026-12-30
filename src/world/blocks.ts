@@ -1,21 +1,31 @@
 /** Main-thread side of the block workers: a prioritised queue in front of a small pool. */
 import type { AreaDef, BlockData, NetBlock } from '../contracts';
+import { device } from '../app/device';
 import type { FromWorker, SourceDef, ToWorker } from '../geo/worker';
 
 type Kind = 'block' | 'nets';
 interface Job { key: number; kind: Kind; prio: number; resolve(v: unknown): void; reject(e: Error): void; promise: Promise<unknown>; tries: number; loaded?: boolean }
 
+/** a worker, or the same code on the page where workers are forbidden (sandboxed frames): slow, but there is a city */
+type Hand = Pick<Worker, 'postMessage' | 'terminate'> & { onmessage: ((e: MessageEvent<FromWorker>) => void) | null; onerror: ((e: ErrorEvent) => void) | null };
+class Local implements Hand {
+  onmessage: Hand['onmessage'] = null; onerror: Hand['onerror'] = null; private dead = false;
+  private run = import('../geo/worker').then((m) => m.serve((d) => { if (!this.dead) this.onmessage?.({ data: d } as MessageEvent<FromWorker>); }));
+  postMessage(m: unknown) { void this.run.then((f) => f(m as ToWorker)); }
+  terminate() { this.dead = true; }
+}
+
 export class BlockPool {
-  private workers: { w: Worker; busy: number }[] = []; private queue: Job[] = []; private open = new Map<string, Job>(); private flying = new Map<number, { job: Job; w: number }>(); private seq = 0;
-  constructor(private area: AreaDef, private source: SourceDef, size = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 1))) {
+  private workers: { w: Hand; busy: number }[] = []; private queue: Job[] = []; private open = new Map<string, Job>(); private flying = new Map<number, { job: Job; w: number }>(); private seq = 0;
+  constructor(private area: AreaDef, private source: SourceDef, size = Math.max(1, Math.min(device.lean ? 2 : 3 /* each keeps some fifty megabytes of map */, device.cores - 1))) {
     for (let i = 0; i < size; i++) this.workers.push({ w: this.hire(i), busy: 0 });
   }
   private crashes = 0;
-  private hire(i: number): Worker {
-    const w = new Worker(new URL('../geo/worker.ts', import.meta.url), { type: 'module' }); w.onmessage = (e: MessageEvent<FromWorker>) => this.done(e.data);
+  private hire(i: number): Hand {
+    let w: Hand; try { w = this.crashes > 5 ? new Local() : new Worker(new URL('../geo/worker.ts', import.meta.url), { type: 'module' }); } catch { w = new Local(); } w.onmessage = (e: MessageEvent<FromWorker>) => this.done(e.data);
     // a worker that could not start or died answers nobody: hand its jobs back and hire another one
     w.onerror = (e) => { console.warn('block worker', e.message); const s = this.workers[i]; if (s?.w !== w) return; w.terminate(); const lost = [...this.flying].filter(([, f]) => f.w === i).map(([id]) => id); setTimeout(() => { if (this.workers[i]?.w !== w) return; if (this.crashes++ < 12) s.w = this.hire(i); for (const id of lost) this.done({ id, ok: false, error: 'the block worker stopped' }); }, 400); };
-    w.postMessage({ type: 'init', area: this.area, source: this.source } satisfies ToWorker); return w;
+    w.postMessage({ type: 'init', area: this.area, source: this.source, lean: device.lean } satisfies ToWorker); return w;
   }
   nets(key: number, prio = 0) { return this.ask(key, 'nets', prio) as Promise<NetBlock>; }
   block(key: number, prio = 0) { return this.ask(key, 'block', prio) as Promise<BlockData>; }

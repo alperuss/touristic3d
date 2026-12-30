@@ -84,7 +84,7 @@ export function buildSceneryWithStats(ctx: BlockContext, style: StyleProfile, gr
       }
     }
   }
-  const share = boxBlur(built, bn, 2).map((v) => v / (25 * G16 * G16)), dens = (x: number, z: number) => share[bi(x, z)];
+  const share = boxBlur(built, bn, 2).map((v) => v / (25 * G16 * G16)), dens = (x: number, z: number) => share[bi(x, z)], quarter = boxBlur(built, bn, 8).map((v) => v / (289 * G16 * G16));
   // lanes
   for (const e of ctx.edges) { if (e.tunnel || e.level < 0) continue; if (e.kind === 'rail') { if (e.level === 0 || e.bridge) lane.line(e.pts, 1.9, Lane.Rail); } else if (e.kind === 'road' && !e.car && e.cls !== 'pedestrian') lane.line(e.pts, Math.min(e.hw, 1.1), Lane.Foot); else if (e.cls === 'pedestrian') lane.line(e.pts, Math.min(1.5, e.hw * 0.55), Lane.Foot); }
   for (const e of ctx.edges) if (e.kind === 'road' && e.car && !e.tunnel && e.level >= 0 && e.cls !== 'pedestrian') lane.line(e.pts, e.hw + 0.1, Lane.Car);
@@ -207,7 +207,7 @@ export function buildSceneryWithStats(ctx: BlockContext, style: StyleProfile, gr
   const beside = (x: number, z: number, ux: number, uz: number, s: number, off: number, r: number, q: number, allow: number, pass = 1 << Lane.Door): [number, number] | null => { for (const d of [0, 0.35, 0.8, 1.3]) { const px = x - uz * s * (off + d), pz = z + ux * s * (off + d); if (ok(px, pz, r, q, allow, pass)) return [px, pz]; } return null; };
   for (const c of C) {
     const e0 = c.e[0], cls = c.cls, foot = cls === 'pedestrian' || cls === 'footway'; if (c.len < 9) continue;
-    const midE = c.e[c.e.length >> 1], mx = midE.pts[0], mz = midE.pts[1], d = dens(mx, mz), old = foot || cls === 'living_street' || (d > 0.42 && midE.hw + Math.min(midE.freeL, midE.freeR) < 8 && !/US|CA|AU|JP|KR|CN|TW|HK|AE/.test(cc)), poles = (poleCity || (poleSub && d < 0.22 && d > 0.03)) && /^(residential|tertiary|unclassified|living_street|secondary)$/.test(cls) && (cc !== 'JP' ? midE.hw < 6 : midE.hw < 4.6);
+    const midE = c.e[c.e.length >> 1], mx = midE.pts[0], mz = midE.pts[1], d = dens(mx, mz), old = foot || cls === 'living_street' || (d > 0.42 && midE.hw + Math.min(midE.freeL, midE.freeR) < 8 && !/US|CA|AU|JP|KR|CN|TW|HK|AE/.test(cc)), poles = (poleCity || (poleSub && d < 0.22 && d > 0.03 && quarter[bi(mx, mz)] < 0.24 /* a gap between towers is not a suburb */)) && /^(residential|tertiary|unclassified|living_street|secondary)$/.test(cls) && (cc !== 'JP' ? midE.hw < 6 : midE.hw < 4.6);
     // --- lamps
     const park = zone.at(mx, mz) === Zone.Park; const lit = LAMPED.test(cls) ? d > 0.05 || /primary|secondary|trunk|motorway/.test(cls) : cls === 'footway' && park && c.len > 40;
     if (lit && !e0.sub.includes('sidewalk')) {
@@ -281,6 +281,7 @@ export function buildSceneryWithStats(ctx: BlockContext, style: StyleProfile, gr
   const N = Math.round(W / 3.1), sx = W / N, NZ = Math.round(D / sx), sz = D / NZ, cell = sx * sz;
   //                                None Forest Needle Park Garden Cemetery Scrub Orchard Yard Meadow Bare : trees per m2, distance
   const RATE = [0, 1 / 26, 1 / 22, 1 / 130, 1 / 95, 1 / 85, 1 / 20, 1 / 34, 1 / 150, 1 / 700, 0], DIST = [0, 1.9, 1.7, 2.6, 2.1, 2, 1.1, 2.5, 2.6, 3, 9];
+  const cherry = cc === 'JP' ? 0.12 : cc === 'KR' ? 0.1 : /CN|TW|VN/.test(cc) ? 0.06 : MEDIT.has(cc) ? 0.015 : 0.03; // ornamental cherries are the mark of Japan, elsewhere one garden in thirty has a flowering tree
   const wild = MEDIT.has(cc) && lat < 44 ? 1 : Math.abs(lat) > 54 ? 2 : Math.abs(lat) < 24 ? 3 : 0, WOODS: { kind: Tree; w: number }[][] = [[{ kind: Tree.Broad, w: 6 }, { kind: Tree.Linden, w: 2 }, { kind: Tree.Conifer, w: 2 }, { kind: Tree.Birch, w: 1 }], [{ kind: Tree.Pine, w: 5 }, { kind: Tree.Broad, w: 4 }, { kind: Tree.Cypress, w: 1 }], [{ kind: Tree.Conifer, w: 5 }, { kind: Tree.Birch, w: 3 }, { kind: Tree.Broad, w: 2 }], [{ kind: Tree.Broad, w: 7 }, { kind: Tree.Acacia, w: 1.5 }, { kind: Tree.Palm, w: 1 }]];
   const noise = (x: number, z: number, s: number) => { const u = (x - R.x0) / s, v = (z - R.z0) / s, i = Math.floor(u), j = Math.floor(v), a = smoothstep(0, 1, u - i), b2 = smoothstep(0, 1, v - j), h = (p: number, q: number) => hash2(p + ctx.bx * 131, q + ctx.by * 137); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b2) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b2; };
   const zoneAt = (x: number, z: number, m: number): Zone => { let q = zone.at(x, z) as Zone; if (m === Mat.Wood && q !== Zone.Needle) q = Zone.Forest; else if (m === Mat.Cemetery) q = Zone.Cemetery; else if (q === Zone.None && (m === Mat.Base || m === Mat.Dirt)) q = Zone.Yard; else if (q === Zone.None && m === Mat.Grass) q = Zone.Garden; return q; };
@@ -292,7 +293,7 @@ export function buildSceneryWithStats(ctx: BlockContext, style: StyleProfile, gr
     const q = zoneAt(x, z, m); if (!RATE[q]) continue; const p = rate(q, x, z) * cell * thin; if (h0 > p) continue;
     const r1 = h0 / Math.max(p, 1e-9), r2 = hash2(i + 31, j + 37); let kind: Tree;
     if (q === Zone.Forest) kind = pick(WOODS[wild], r1).kind; else if (q === Zone.Needle) kind = wild === 1 ? (r1 < 0.85 ? Tree.Pine : Tree.Cypress) : r1 < 0.88 ? Tree.Conifer : Tree.Birch; else if (q === Zone.Cemetery) kind = wild === 1 ? (r1 < 0.7 ? Tree.Cypress : Tree.Pine) : cc === 'JP' ? (r1 < 0.5 ? Tree.Blossom : Tree.Shrub) : r1 < 0.45 ? Tree.Linden : r1 < 0.7 ? Tree.Conifer : Tree.Broad;
-    else if (q === Zone.Scrub) kind = r1 < 0.88 ? Tree.Shrub : wild === 1 ? Tree.Olive : wild === 3 ? Tree.Acacia : Tree.Birch; else if (q === Zone.Orchard) kind = wild === 1 ? Tree.Olive : Tree.Blossom; else if (q === Zone.Garden || q === Zone.Yard) kind = r1 < 0.3 ? Tree.Shrub : r1 < 0.42 && wild !== 3 ? Tree.Blossom : pick(style.trees, (r1 - 0.42) / 0.58).kind; else kind = r1 < 0.16 ? Tree.Shrub : r1 < 0.22 ? Tree.Blossom : r1 < 0.55 ? pick(WOODS[wild], (r1 - 0.22) / 0.33).kind : pick(style.trees, (r1 - 0.55) / 0.45).kind;
+    else if (q === Zone.Scrub) kind = r1 < 0.88 ? Tree.Shrub : wild === 1 ? Tree.Olive : wild === 3 ? Tree.Acacia : Tree.Birch; else if (q === Zone.Orchard) kind = wild === 1 ? Tree.Olive : Tree.Blossom; else if (q === Zone.Garden || q === Zone.Yard) kind = r1 < 0.3 ? Tree.Shrub : r1 < 0.3 + cherry && wild !== 3 ? Tree.Blossom : pick(style.trees, (r1 - 0.3 - cherry) / (0.7 - cherry)).kind; else kind = r1 < 0.16 ? Tree.Shrub : r1 < 0.16 + cherry / 2 ? Tree.Blossom : r1 < 0.55 ? pick(WOODS[wild], (r1 - 0.16 - cherry / 2) / (0.39 - cherry / 2)).kind : pick(style.trees, (r1 - 0.55) / 0.45).kind;
     const shrub = kind === Tree.Shrub, wall = shrub ? 0.8 : q === Zone.Yard ? 1.8 : 2.2; if (!ok(x, z, wall, shrub ? 0.6 : 0.9, GREEN, 0) || !treeAt.free(x, z, shrub ? 0.5 : DIST[q] * 0.75) || !propAt.free(x, z, 0.6)) continue;
     plant(x, z, tall(kind, r2, q === Zone.Forest || q === Zone.Needle ? 1.1 : q === Zone.Yard || q === Zone.Garden ? 0.68 : 0.9), kind); treeAt.add(x, z, shrub ? 0.5 : DIST[q] * 0.75); stats.scattered++;
   }

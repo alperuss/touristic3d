@@ -40,7 +40,7 @@ const FOLK: Record<Quality, [count: number, radius: number]> = { low: [40, 70], 
 
 /** two colours per dome */
 const DOMES = [[0x2f7d5b, 0xe0b64a], [0x2c5fa8, 0xf0ece0], [0xb5402f, 0x3f8f6a], [0x3f9aa8, 0xf0ece0], [0xd9a441, 0x2f7d5b], [0x7a9a3c, 0xb5402f], [0xc96a35, 0x2c5fa8]];
-const OPEN = new Set<HeroId>(['eiffel', 'arc', 'brandenburg', 'constantine', 'severus', 'carrousel']);
+const OPEN = new Set<HeroId>(['eiffel', 'arc', 'brandenburg', 'constantine', 'severus', 'carrousel', 'towerbridge', 'stpetersq']);
 export interface SceneryDeps { style: StyleProfile; left: boolean; quality: Quality; area: AreaDef; frame: Frame; source: SourceDef; nets: Nets }
 export interface SceneryState { door: { x: number; z: number; since: number } | null; boss: { x: number; z: number; h: number; len: number; v: number } | null; avatar: THREE.Vector3 | null; pace: number; height: number; /** stern of the ferry the traveller is on */ stern: THREE.Vector3 | null }
 
@@ -125,6 +125,9 @@ export class Scenery {
     this.shrines?.add(b.key, b.shrines.filter((s) => !this.heroAt.some((p) => inHero(p, s.x, s.z))));
   }
   removeBlock(k: number) { this.blocks.delete(k); for (const p of this.parts) p.removeBlock(k); this.traffic.removeBlock(k); this.people?.removeBlock(k); this.marine?.remove(k); this.shrines?.remove(k); }
+
+  /** after a lost context; the blocks themselves are handed over again by the world */
+  renew() { this.backdrop?.renew(); }
 
   setTransit(t: TransitData) { this.transit = t; this.stopsAt.x = 1e9; this.noParking(); }
   setSights(s: Place[]) { this.sights = [...s].sort((a, b) => b.fame - a.fame).slice(0, 150); }

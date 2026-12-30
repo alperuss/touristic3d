@@ -92,7 +92,7 @@ export class Explore {
       return [title, h('button', { class: 'opt', role: 'option', id: `t3-f${k}`, tabindex: -1, 'aria-selected': k === this.cursor, a: 'choose', p: e }, e.kind === 'place' ? catTile(e.place.cat, 36) : h('span', 'tile plain', icon(endIcon(e), 22)),
         h('span', 'opt-t', h('b', null, endName(c, e)), h('small', null, e.kind === 'place' ? [loc && h('span', { dir: 'auto' }, loc), i.t(e.place.cat)] : lines), d && h('small', 'far', d)))];
     });
-    fillEl(this.p.body, h('div', 'quick', h('button', { class: 'btn', a: 'pick', p: f }, icon('map', 20), i.t('pickMap')), f === 'from' && h('button', { class: 'btn', a: 'here', p: f }, icon('locate', 20), i.t('useLocation'))),
+    fillEl(this.p.body, h('div', 'quick', h('button', { class: 'btn', a: 'pick', p: f }, icon('map', 20), i.t('pickMap')), f === 'from' && !this.c.init.packed && h('button', { class: 'btn', a: 'here', p: f }, icon('locate', 20), i.t('useLocation'))),
       h('div', { id: 't3-found', class: 'opts flat', role: 'listbox', 'aria-label': i.t(f === 'from' ? 'fromLabel' : 'toLabel') }, rows),
       this.status === 'done' && !this.found.length && h('p', 'note', i.t('noMatch', { q: this.q.trim() })), this.status === 'error' && h('p', 'note', i.t('searchErr')));
     for (const x of ['from', 'to'] as Field[]) { const el = this.input(x); if (el) { setAttr(el, 'aria-expanded', String(x === f && this.found.length > 0)); setAttr(el, 'aria-activedescendant', x === f && this.cursor >= 0 ? `t3-f${this.cursor}` : null); } }
@@ -135,7 +135,7 @@ export class Explore {
     fillEl(this.p.body, h('article', 'card', h('div', 'card-top', h('button', { class: 'sq', a: 'cardBack', 'aria-label': i.t('back') }, icon('back', 22, 'flip')), h('span', 'card-cat', i.t('grpStops'))),
       h('div', 'card-name', h('span', { class: 'tile', style: 'width:60px;height:60px;background:#1f4e9e' }, icon(endIcon(e), 36)), h('h2', { dir: 'auto' }, stopName(c, e.stop, e.name))),
       h('div', 'acts', h('button', { class: 'btn go', a: 'goTo', p: e }, icon('arrive', 22), i.t('takeMe')), h('button', { class: 'btn', a: 'startAt', p: e }, icon('start', 20), i.t('startHere'))),
-      lines.length > 0 && [h('h3', null, i.t('linesHere')), h('ul', 'lines', lines.slice(0, 24).map((l) => h('li', null, badge(c, l, l.mode), h('span', { dir: 'auto' }, l.name))))]));
+      lines.length > 0 && [h('h3', null, i.t('linesHere')), h('ul', 'lines', lines.slice(0, 24).map((l) => h('li', null, badge(c, l, l.mode), h('span', { dir: 'auto' }, nameOf(c, { name: l.name, names: { en: l.nameEn } })))))]));
   }
 }
 /** links come from data: only web addresses are allowed */

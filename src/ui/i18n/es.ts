@@ -8,6 +8,7 @@ export const es: Dict = {
   landTitle: '¿Adónde vas?',
   landSub: 'Elige una ciudad, elige un lugar y recorre todo el camino en 3D antes de salir: la acera, la parada, el viaje, la última esquina.',
   cityLabel: 'Ciudad o pueblo', cityPh: 'Busca una ciudad o un pueblo', cityNone: 'No hay ningún lugar llamado «{q}».', cityErr: 'La búsqueda de ciudades no responde ahora mismo.',
+  packNote: 'Esta vista previa incluye {n} ciudades. La versión completa funciona en todo el mundo.',
   useLocation: 'Usar mi ubicación', locating: 'Buscando tu ubicación…', popular: 'Muy visitadas', backTo: 'Volver a {city}',
   settingUp: 'Preparando {city}', buildingHere: 'Preparando tus alrededores',
   stData: 'Datos del mapa', stWorld: 'Calles y edificios', stTransit: 'Paradas y líneas', stFinish: 'Últimos toques', stReady: 'Listo',

@@ -8,6 +8,7 @@ export const de: Dict = {
   landTitle: 'Wohin geht die Reise?',
   landSub: 'Stadt wählen, Ziel wählen und den ganzen Weg schon vorher in 3D gehen: Gehweg, Haltestelle, Fahrt, letzte Ecke.',
   cityLabel: 'Stadt oder Ort', cityPh: 'Stadt oder Ort suchen', cityNone: 'Kein Ort namens „{q}“ gefunden.', cityErr: 'Die Ortssuche ist gerade nicht erreichbar.',
+  packNote: 'Diese Vorschau enthält {n} Städte. Die Vollversion funktioniert weltweit.',
   useLocation: 'Meinen Standort verwenden', locating: 'Standort wird bestimmt…', popular: 'Oft besucht', backTo: 'Zurück nach {city}',
   settingUp: '{city} wird aufgebaut', buildingHere: 'Deine Umgebung wird aufgebaut',
   stData: 'Kartendaten', stWorld: 'Straßen und Gebäude', stTransit: 'Haltestellen und Linien', stFinish: 'Letzter Schliff', stReady: 'Fertig',

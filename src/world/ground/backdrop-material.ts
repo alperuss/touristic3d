@@ -78,9 +78,11 @@ export function landMaterial(u: BackdropUniforms, map: THREE.Texture, cell: THRE
 export function houseMaterial(u: BackdropUniforms): THREE.MeshStandardMaterial {
   return patch(extend(new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0 }), {
     key: 'far-houses', uniforms: { ...u, uCell: { value: new THREE.Vector2() } } as unknown as Record<string, THREE.IUniform>,
-    vertexPars: `attribute vec4 aAt; attribute vec4 aSize; attribute vec2 aCell; varying vec3 vL; flat varying float vSeed; flat varying float vTop; flat varying float vH; ${COVER_V} vec2 hTurn( vec2 p ){ float c = cos( aSize.z ), s = sin( aSize.z ); return vec2( c * p.x + s * p.y, -s * p.x + c * p.y ); }`,
-    normal: 'objectNormal.xz = hTurn( objectNormal.xz );',
-    vertex: /* glsl */`{ float gone = covered( ivec2( floor( aCell ) ) ); vL = position * vec3( aSize.x, aAt.w, aSize.y ); vH = aAt.w; vSeed = aSize.w; vTop = normal.y; if ( abs( normal.x ) > 0.5 ) vL.x = vL.z; vec3 q = position * vec3( aSize.x, aAt.w, aSize.y ); q.xz = hTurn( q.xz ); transformed = aAt.xyz + q; if ( gone > 0.5 ) transformed = vec3( 0.0, -9000.0, 0.0 ); }`,
+    vertexPars: `attribute vec4 aAt; attribute vec4 aSize; attribute vec2 aCell; varying vec3 vL; flat varying float vSeed; flat varying float vTop; flat varying float vH; ${COVER_V} vec2 hTurn( vec2 p ){ float c = cos( aSize.z ), s = sin( aSize.z ); return vec2( c * p.x + s * p.y, -s * p.x + c * p.y ); }
+      // the box has a roof and two walls; quarter turns bring the corner between the walls to the side of the eye
+      vec2 hCorner( vec2 p ){ vec2 e = cameraPosition.xz - ( modelMatrix * vec4( aAt.xyz, 1.0 ) ).xz; float c = cos( aSize.z ), s = sin( aSize.z ); e = vec2( c * e.x - s * e.y, s * e.x + c * e.y ); return e.x > 0.0 ? ( e.y > 0.0 ? p : vec2( p.y, -p.x ) ) : ( e.y > 0.0 ? vec2( -p.y, p.x ) : -p ); }`,
+    normal: 'objectNormal.xz = hTurn( hCorner( objectNormal.xz ) );',
+    vertex: /* glsl */`{ float gone = covered( ivec2( floor( aCell ) ) ); vec3 q = position; q.xz = hCorner( q.xz ); q *= vec3( aSize.x, aAt.w, aSize.y ); vL = q; vH = aAt.w; vSeed = aSize.w; vTop = normal.y; if ( abs( hCorner( normal.xz ).x ) > 0.5 ) vL.x = vL.z; q.xz = hTurn( q.xz ); transformed = aAt.xyz + q; if ( gone > 0.5 ) transformed = vec3( 0.0, -9000.0, 0.0 ); }`,
     fragmentPars: `${GLSL_ATMOS} varying vec3 vL; flat varying float vSeed; flat varying float vTop; flat varying float vH; uniform float uReach; uniform vec3 uRoofA, uRoofB, uRoofC, uWallA, uWallB, uWallC; float hh( vec2 p ){ vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); } vec3 hGlow;`,
     color: /* glsl */`
       float s2 = fract( vSeed * 47.3 ), s3 = fract( vSeed * 91.7 ); hGlow = vec3( 0.0 );

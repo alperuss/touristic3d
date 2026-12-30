@@ -34,7 +34,7 @@ class Strings {
   get(ref: number): string { return ref === 0 ? this.t[this.n++]! : ref > this.n ? '' : this.t[this.n - ref]!; }
 }
 
-interface ShardLine { id: number; mode: number; color: number; headway: number; known: boolean; ref: string; name: string; operator: string; network: string; p0: number; p1: number }
+interface ShardLine { id: number; mode: number; color: number; headway: number; known: boolean; ref: string; name: string; en?: string; operator: string; network: string; p0: number; p1: number }
 interface Shard {
   lon: Int32Array; lat: Int32Array; name: string[]; names: (Partial<Record<Lang, string>> | undefined)[]; mode: Uint8Array; flags: Uint8Array;
   lines: ShardLine[]; code: Float64Array; pflags: Uint8Array; sign: string[]; start: Uint32Array; stops: Uint32Array;
@@ -81,6 +81,7 @@ export function decodeShard(buf: ArrayBuffer, langs: readonly Lang[]): Shard {
     }
   }
   s.stops = Uint32Array.from(refs);
+  if (cols[13]) { const er = R(13), et = new Strings(cols[12]!); for (let i = 0; !er.done;) { i += er.next(); s.lines[i]!.en = et.get(er.next()); } }
   return s;
 }
 
@@ -198,6 +199,7 @@ export class TransitWorld {
             line = { id: `L${l.id.toString(36)}`, ref: l.ref, name: l.name, mode, color, textColor: inkOn(color), headway: l.headway, headwayKnown: l.known, patterns: [] };
             if (l.operator) line.operator = l.operator;
             if (l.network) line.network = l.network;
+            if (l.en) line.nameEn = l.en;
             lines.set(l.id, line);
           }
           line.patterns.push(pattern(id, s.sign[q]!, list, mode, stops));

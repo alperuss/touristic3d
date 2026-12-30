@@ -9,6 +9,7 @@ export const en = {
   landTitle: 'Where are you going?',
   landSub: 'Pick a city, pick a sight, and walk the whole way in 3D before you leave: the pavement, the stop, the ride, the last corner.',
   cityLabel: 'City or town', cityPh: 'Search any city or town', cityNone: 'No town called “{q}” was found.', cityErr: 'City search is not reachable right now.',
+  packNote: 'This preview holds {n} cities. The full version works all over the world.',
   useLocation: 'Use my location', locating: 'Finding you…', popular: 'Often visited', backTo: 'Back to {city}',
   settingUp: 'Setting up {city}', buildingHere: 'Setting up your surroundings',
   stData: 'Map data', stWorld: 'Streets and buildings', stTransit: 'Stops and lines', stFinish: 'Last touches', stReady: 'Ready',

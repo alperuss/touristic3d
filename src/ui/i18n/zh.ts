@@ -8,6 +8,7 @@ export const zh: Dict = {
   landTitle: '你要去哪里？',
   landSub: '选一座城市，选一个景点，出发前先用 3D 走完全程：人行道、车站、车程，直到最后一个街角。',
   cityLabel: '城市或城镇', cityPh: '搜索世界各地的城市', cityNone: '没有找到名为“{q}”的地方。', cityErr: '城市搜索暂时无法连接。',
+  packNote: '此预览版包含 {n} 座城市。完整版适用于全世界。',
   useLocation: '使用我的位置', locating: '正在确定位置…', popular: '热门城市', backTo: '返回{city}',
   settingUp: '正在搭建{city}', buildingHere: '正在搭建你的周边',
   stData: '地图数据', stWorld: '街道和建筑', stTransit: '车站和线路', stFinish: '最后修饰', stReady: '就绪',

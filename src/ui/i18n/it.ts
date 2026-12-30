@@ -8,6 +8,7 @@ export const it: Dict = {
   landTitle: 'Dove vai?',
   landSub: 'Scegli una città, scegli un luogo e percorri tutta la strada in 3D prima di partire: il marciapiede, la fermata, il viaggio, l’ultimo angolo.',
   cityLabel: 'Città o paese', cityPh: 'Cerca una città o un paese', cityNone: 'Nessun luogo chiamato “{q}”.', cityErr: 'La ricerca delle città al momento non risponde.',
+  packNote: 'Questa anteprima contiene {n} città. La versione completa funziona in tutto il mondo.',
   useLocation: 'Usa la mia posizione', locating: 'Cerco la tua posizione…', popular: 'Le più visitate', backTo: 'Torna a {city}',
   settingUp: 'Costruzione di {city}', buildingHere: 'Costruzione dei dintorni',
   stData: 'Dati della mappa', stWorld: 'Strade ed edifici', stTransit: 'Fermate e linee', stFinish: 'Ultimi ritocchi', stReady: 'Pronto',

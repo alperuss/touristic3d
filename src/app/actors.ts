@@ -13,8 +13,17 @@ export interface StationOptions { name: string; lineRef: string; color: string; 
 
 let look: 'a' | 'b' = 'a';
 export const setTravellerStyle = (s: 'a' | 'b') => { look = s; };
+/** the body is modelled once and stays as long as somebody uses it: this one is made while the city loads and never leaves */
+let keeper: Promise<TravellerModel> | null = null;
+export function prepareTraveller(): Promise<unknown> { return (keeper ??= makeTraveller()).catch(() => { keeper = null; }); }
 export async function makeTraveller(): Promise<TravellerModel> { const m = await import('../actors/traveller'); return m.createTraveller({ style: look, seed: 3 }) as TravellerModel; }
-export async function makeVehicle(kind: VehicleKind, _mode: Mode, o: VehicleOptions): Promise<Vehicle> {
+/** vehicles built while the visitor still looks at the route, so that the start of the trip does not stop the picture */
+const garage = new Map<string, Promise<Vehicle>>(), plate = (kind: VehicleKind, o: VehicleOptions) => `${kind}|${o.style.id}|${JSON.stringify({ ...o, style: 0 })}`;
+export function prepareVehicle(kind: VehicleKind, mode: Mode, o: VehicleOptions): Promise<unknown> {
+  const k = plate(kind, o); let p = garage.get(k); if (p) return p; p = buildVehicle(kind, mode, o); garage.set(k, p); p.catch(() => garage.delete(k)); while (garage.size > 3) { const [old, v] = garage.entries().next().value!; garage.delete(old); void v.then((x) => x.dispose(), () => {}); } return p.catch(() => {});
+}
+export async function makeVehicle(kind: VehicleKind, mode: Mode, o: VehicleOptions): Promise<Vehicle> { const k = plate(kind, o), p = garage.get(k); garage.delete(k); return p ?? buildVehicle(kind, mode, o); }
+async function buildVehicle(kind: VehicleKind, _mode: Mode, o: VehicleOptions): Promise<Vehicle> {
   switch (kind) {
     case 'bus': return (await import('../actors/vehicles/bus')).createBus(o);
     case 'taxi': return (await import('../actors/vehicles/taxi')).createTaxi(o);

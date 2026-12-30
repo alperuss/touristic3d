@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { Geo } from './mesh';
 import type { LodCam } from './treemat';
+import { forget, shadowReach, within } from '../detail';
 
 /** instances of one cell. World coordinates. */
 export interface Batch {
@@ -22,6 +23,13 @@ export function toGeometry(g: Geo): THREE.BufferGeometry {
   b.setIndex(new THREE.BufferAttribute(g.position.length / 3 < 65535 ? new Uint16Array(g.index) : g.index, 1)); b.computeBoundingSphere(); return b;
 }
 
+/** several models in one buffer, one behind the other: userData.cuts = where the triangles of each start (detail.ts `levels`) */
+export function pile(list: Geo[]): THREE.BufferGeometry {
+  const cat = (k: 'position' | 'normal' | 'color' | 'uv' | 'fx') => { const o = new Float32Array(list.reduce((n, g) => n + g[k].length, 0)); let n = 0; for (const g of list) { o.set(g[k], n); n += g[k].length; } return o; }, cuts = [0], ix = new Uint32Array(list.reduce((n, g) => n + g.index.length, 0)); let v = 0;
+  for (const g of list) { const a = cuts[cuts.length - 1]; for (let i = 0; i < g.index.length; i++) ix[a + i] = g.index[i] + v; v += g.position.length / 3; cuts.push(a + g.index.length); }
+  const o = toGeometry({ position: cat('position'), normal: cat('normal'), color: cat('color'), uv: cat('uv'), fx: cat('fx'), index: ix } as Geo); o.userData.cuts = cuts; return o;
+}
+
 /** Oriented rectangles kept free of scattered furniture and trees (stops, stairs, platforms): r = metres to the right, f = metres ahead of heading h. */
 export interface Clearing { x: number; z: number; h: number; r0: number; r1: number; f0: number; f1: number }
 export const clearings = { version: 0, list: [] as Clearing[] };
@@ -33,7 +41,7 @@ function hide(b: Batch) {
 
 /** frees a geometry that borrows its vertices from a model: only its own attributes go, the model stays on the graphics card */
 export function freeShared(g: THREE.BufferGeometry, own: string[]) { for (const k of Object.keys(g.attributes)) if (!own.includes(k)) g.deleteAttribute(k); g.setIndex(null); g.dispose(); }
-interface Slot { mesh: THREE.InstancedMesh; fx: THREE.InstancedBufferAttribute; cap: number; n: number }
+interface Slot { mesh: THREE.InstancedMesh; fx: THREE.InstancedBufferAttribute; cap: number; n: number; away: Float32Array /* metres to the eye, ascending */; cast: boolean }
 
 export class Pool {
   readonly object = new THREE.Group();
@@ -48,7 +56,9 @@ export class Pool {
     const fx = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); fx.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iFx', fx);
     const mesh = new THREE.InstancedMesh(geo, this.o.mat[lod], cap); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = this.o.cast?.(key, lod) ?? true; if (this.o.depth[lod]) mesh.customDepthMaterial = this.o.depth[lod]; mesh.count = 0; mesh.name = `${this.o.name}:${key}:${lod}`;
-    if (s) this.drop(s); this.object.add(mesh); s = { mesh, fx, cap, n: 0 }; this.slots.set(id, s); return s;
+    if (s) this.drop(s); this.object.add(mesh); s = { mesh, fx, cap, n: 0, away: new Float32Array(cap), cast: mesh.castShadow }; this.slots.set(id, s); const S = s, cuts = g.userData.cuts as number[] | undefined;
+    // the shadow map gets the light model, and only of what stands close enough to be seen in it
+    mesh.onBeforeShadow = () => { mesh.count = within(S.away, S.n, shadowReach(this.last)); if (cuts) geo.setDrawRange(cuts[1], cuts[2] - cuts[1]); }; mesh.onAfterShadow = () => { mesh.count = S.n; if (cuts) geo.setDrawRange(0, cuts[1]); }; if (cuts) geo.setDrawRange(0, cuts[1]); return s;
   }
   private drop(s: Slot) { this.object.remove(s.mesh); s.mesh.dispose(); freeShared(s.mesh.geometry, ['iFx']); }
   dispose() { for (const s of this.slots.values()) this.drop(s); this.slots.clear(); this.batches.clear(); this.object.removeFromParent(); for (const m of [...this.o.mat, ...this.o.depth]) m?.dispose(); }
@@ -56,25 +66,26 @@ export class Pool {
   /** @returns true when the instances were redistributed */
   update(cam: THREE.Vector3, scale: number, force = false): boolean {
     let sig = clearings.version; for (const b of this.batches) sig = (sig * 31 + (b.owner.parent && b.owner.visible ? b.owner.id : 0)) | 0;
+    { const r = shadowReach(this.last); for (const s of this.slots.values()) s.mesh.castShadow = s.cast && s.n > 0 && s.away[0] < r; } // a model without a tree inside the shadow map need not go there at all
     const L = this.last, moved = Math.hypot(cam.x - L.x, cam.y - L.y, cam.z - L.z), step = 1.2 + Math.max(0, cam.y - 40) * 0.05;
     if (!force && moved < step && L.w === scale && sig === this.sig) return false;
     this.sig = sig; L.set(cam.x, cam.y, cam.z, scale);
     const { near, mid, band } = this.o.levels, inn = near * (1 - band), max = mid * scale; for (const s of this.slots.values()) s.n = 0;
-    const count = new Map<number, number>(), hit: [Batch, number, 0 | 1][] = [];
+    const count = new Map<number, number>(), hit: [Batch, number, 0 | 1, number][] = [];
     for (const b of this.batches) {
       if (!b.owner.parent || !b.owner.visible) continue; if (!this.object.parent) { let top: THREE.Object3D = b.owner.parent; while (top.parent) top = top.parent; top.add(this.object); } // not into the cell group: that one is hidden when culled
       const dx = Math.max(b.x0 - cam.x, 0, cam.x - b.x1), dz = Math.max(b.z0 - cam.z, 0, cam.z - b.z1); if (Math.hypot(dx, dz) * b.kmin > max) continue;
       if (b.cleared !== clearings.version) hide(b);
       for (let i = 0; i < b.n; i++) {
-        if (b.hidden?.[i]) continue; const j = i * 16, d = (Math.hypot(b.mat[j + 12] - cam.x, b.mat[j + 13] - cam.y, b.mat[j + 14] - cam.z) * b.fx[i * 4]) / scale; if (d > mid) continue;
-        for (const lod of [0, 1] as const) if (lod ? d > inn : d < near) { const id = b.key[i] * 2 + lod; count.set(id, (count.get(id) ?? 0) + 1); hit.push([b, i, lod]); }
+        if (b.hidden?.[i]) continue; const j = i * 16, e = Math.hypot(b.mat[j + 12] - cam.x, b.mat[j + 13] - cam.y, b.mat[j + 14] - cam.z), d = (e * b.fx[i * 4]) / scale; if (d > mid) continue;
+        for (const lod of [0, 1] as const) if (lod ? d > inn : d < near) { const id = b.key[i] * 2 + lod; count.set(id, (count.get(id) ?? 0) + 1); hit.push([b, i, lod, e]); }
       }
     }
-    const st = (this.stats = { near: 0, mid: 0, tris: 0 });
-    for (const [b, i, lod] of hit) {
-      const key = b.key[i], s = this.slot(key, lod, count.get(key * 2 + lod)!); if (!s) continue; const q = s.n++;
+    const st = (this.stats = { near: 0, mid: 0, tris: 0 }); hit.sort((p, q) => p[3] - q[3]);
+    for (const [b, i, lod, e] of hit) {
+      const key = b.key[i], s = this.slot(key, lod, count.get(key * 2 + lod)!); if (!s) continue; const q = s.n++; s.away[q] = e;
       s.mesh.instanceMatrix.array.set(b.mat.subarray(i * 16, i * 16 + 16), q * 16); s.mesh.instanceColor!.array.set(b.col.subarray(i * 3, i * 3 + 3), q * 3); s.fx.array.set(b.fx.subarray(i * 4, i * 4 + 4), q * 4);
-      st[lod ? 'mid' : 'near']++; st.tris += s.mesh.geometry.index!.count / 3;
+      st[lod ? 'mid' : 'near']++; st.tris += Math.min(s.mesh.geometry.index!.count, s.mesh.geometry.drawRange.count) / 3;
     }
     for (const s of this.slots.values()) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; if (!s.n) continue; for (const [a, k] of [[s.mesh.instanceMatrix, 16], [s.mesh.instanceColor!, 3], [s.fx, 4]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, s.n * k); a.needsUpdate = true; } }
     this.o.cam.value.set(cam.x, cam.y, cam.z, scale); return true;

@@ -8,6 +8,7 @@ export const tr: Dict = {
   landTitle: 'Nereye gidiyorsun?',
   landSub: 'Bir şehir seç, bir yer seç; yola çıkmadan bütün yolu 3D olarak yürü: kaldırım, durak, yolculuk, son köşe.',
   cityLabel: 'Şehir veya kasaba', cityPh: 'Şehir veya kasaba ara', cityNone: '“{q}” adında bir yer bulunamadı.', cityErr: 'Şehir araması şu anda yanıt vermiyor.',
+  packNote: 'Bu önizlemede {n} şehir var. Tam sürüm dünyanın her yerinde çalışır.',
   useLocation: 'Konumumu kullan', locating: 'Konumun bulunuyor…', popular: 'Sık gidilenler', backTo: '{city} haritasına dön',
   settingUp: '{city} hazırlanıyor', buildingHere: 'Çevren hazırlanıyor',
   stData: 'Harita verisi', stWorld: 'Sokaklar ve binalar', stTransit: 'Duraklar ve hatlar', stFinish: 'Son dokunuşlar', stReady: 'Hazır',

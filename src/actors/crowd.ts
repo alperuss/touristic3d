@@ -9,6 +9,7 @@ import type { Quality } from '../contracts';
 import { G, extend } from '../core/env';
 import { clamp, damp, hash2, lerp, smoothstep, TAU } from '../core/math';
 import type { StyleProfile } from '../core/style';
+import { shadowReach, within } from '../world/detail';
 import { crowdGeometry, crowdTriangles, J } from './crowd-body';
 import { Idle, makeLook, type Look } from './crowd-look';
 
@@ -202,7 +203,7 @@ export class Crowd {
   count = 0;
   /** what the last commit really drew (children included) */
   readonly stats = { near: 0, far: 0, triangles: 0 };
-  private slots: Float32Array; private cap: number; private people = new Map<number, Person>(); private frame = 0; private time = -1; private near: THREE.InstancedMesh; private far: THREE.InstancedMesh; private limit: number; private radius: number;
+  private away: number[] = []; private slots: Float32Array; private cap: number; private people = new Map<number, Person>(); private frame = 0; private time = -1; private near: THREE.InstancedMesh; private far: THREE.InstancedMesh; private limit: number; private radius: number;
   private cam = new THREE.Vector3(); private camSet = false; private tris: [number, number]; private order: { d: number; k: number }[] = []; private drawn: { p: Person; x: number; y: number; z: number; h: number; d: number; hold: number }[] = []; private pool: Crowd['drawn'] = [];
 
   constructor(readonly max: number, quality: Quality, private style: StyleProfile) {
@@ -214,6 +215,9 @@ export class Crowd {
     this.near = make(s.near, this.limit, 'crowd-near'); this.far = make(s.far, this.cap, 'crowd-far'); if (quality === 'low') this.far.castShadow = false; this.tris = [crowdTriangles(s.near, 1), crowdTriangles(s.far, 1)];
     // without update(): the camera of the last rendered frame picks the detail
     const seen = (_r: unknown, _s: unknown, c: THREE.Camera) => { if (!this.camSet) this.cam.setFromMatrixPosition(c.matrixWorld); }; this.near.onBeforeRender = seen; this.far.onBeforeRender = seen;
+    // the far ones come sorted by distance: only those that reach the shadow map are drawn into it
+    this.far.onBeforeShadow = () => { this.far.count = within(this.away, this.stats.far, shadowReach(this.cam)); }; this.far.onAfterShadow = () => { this.far.count = this.stats.far; };
+    this.near.onBeforeShadow = () => { let n = 0; while (n < this.stats.near && this.drawn[n].d < shadowReach(this.cam) ** 2) n++; this.near.count = n; }; this.near.onAfterShadow = () => { this.near.count = this.stats.near; };
   }
   /** Optional, before commit(): where the camera is. */
   update(camera: THREE.Vector3 | THREE.Camera) { this.camSet = true; if (camera instanceof THREE.Vector3) this.cam.copy(camera); else this.cam.setFromMatrixPosition(camera.matrixWorld); }
@@ -237,7 +241,7 @@ export class Crowd {
       if (p.look.child && this.drawn.length < this.cap) { const c = Math.cos(h), s = Math.sin(h), cx = x + c * 0.44 + s * 0.06, cz = z + s * 0.44 - c * 0.06, q = this.person(a[o + 5] + 5000, cx, cz, v); if (q.look !== p.look.child) q.look = p.look.child; q.seen = this.frame; this.pose(q, cx, cz, v, dt, now, -1); this.put(q, cx, y, cz, h, 0); }
     }
     // the nearest ones get the good body
-    const R = this.radius * this.radius, close = this.drawn.filter((e) => e.d < R); if (close.length > this.limit) close.sort((p, q) => p.d - q.d).length = this.limit; const set = new Set(close); let far = 0; close.forEach((e, i) => this.write(this.near, i, e)); for (const e of this.drawn) if (!set.has(e)) this.write(this.far, far++, e);
+    const R = this.radius * this.radius; this.drawn.sort((p, q) => p.d - q.d); let c = 0; while (c < this.drawn.length && c < this.limit && this.drawn[c].d < R) c++; const close = this.drawn.slice(0, c); let far = 0; close.forEach((e, i) => this.write(this.near, i, e)); for (const e of this.drawn.slice(c)) { this.away[far] = Math.sqrt(e.d); this.write(this.far, far++, e); }
     this.flush(this.near, close.length); this.flush(this.far, far); this.stats.near = close.length; this.stats.far = far; this.stats.triangles = close.length * this.tris[0] + far * this.tris[1];
     if (this.people.size > this.drawn.length * 1.5 + 40) for (const [k, p] of this.people) if (this.frame - p.seen > 120) this.people.delete(k);
   }

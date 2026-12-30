@@ -33,7 +33,9 @@ export class World {
   private resting(k: number) { const f = this.failed.get(k); return !!f && performance.now() - f.t < Math.min(180000, 12000 * 2 ** f.n); }
   get radius() { return RADIUS[this.quality]; }
   has(key: number) { return this.blocks.has(key); }
-  blocksAround(x: number, z: number, r: number) { return this.frame.tilesAround(BLOCK_Z, x, z, r); }
+  blocksAround(x: number, z: number, r: number) { const k = this.frame.tilesAround(BLOCK_Z, x, z, r); return this.only ? k.filter(this.only) : k; }
+  /** set when the map ends somewhere (packed cities): no other blocks are asked for */
+  only: ((key: number) => boolean) | null = null;
 
   /** street networks only, much cheaper than the full block; resolves when everything around the points is there */
   async needNets(points: { x: number; z: number; r: number }[], progress?: (done: number, all: number) => void): Promise<void> {
@@ -100,6 +102,9 @@ export class World {
     if (!this.cells.has(s.data.key) || l.want === -2) { if (obj) L.release(obj); return; }
     if (l.obj) { s.group.remove(l.obj); L.release(l.obj); } l.obj = obj; l.lod = lod; if (obj) s.group.add(obj);
   }
+
+  /** the graphics card lost everything: parts whose arrays were freed after the upload are built again */
+  renew() { for (const s of this.cells.values()) s.layers.forEach((l, i) => { if (l.obj) { s.group.remove(l.obj); this.layers[i].release(l.obj); l.obj = null; } l.lod = -1; }); for (const b of this.blocks.values()) { this.hooks.remove?.(b.data.key); this.hooks.add?.(b.data); } }
 
   private plan(f: FrameInfo) {
     const want = new Map<number, number>();

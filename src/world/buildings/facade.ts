@@ -53,7 +53,7 @@ export function design(b: BInfo): Spec {
   const monu = MONU.has(t) || ((b.flags & BFlag.Monument) !== 0 && bulk < 60 && t !== BType.Office), one = [...Array(12)].map(() => r());
   const tall = bulk > 42, shops = (b.flags & BFlag.HasShops) !== 0, house = t === BType.House || (t === BType.Residential && bulk < 8.5 && b.area < 260);
   let mat: Wall;
-  if (monu || t === BType.Military) mat = t === BType.Castle ? Wall.Rubble : t === BType.Temple && b.H < 12 ? Wall.Timber : Wall.Ashlar;
+  if (monu || t === BType.Military) mat = t === BType.Castle ? Wall.Rubble : t === BType.Temple && b.H < 12 && lum(b.color) < 0.7 ? Wall.Timber : Wall.Ashlar;
   else if (t === BType.Industrial) mat = one[0] < 0.45 ? Wall.Metal : one[0] < 0.7 ? Wall.Brick : Wall.Concrete;
   else if (t === BType.Small) mat = one[0] < 0.5 ? Wall.Plaster : one[0] < 0.75 ? Wall.Timber : Wall.Concrete;
   else if (tall && BIG.has(t)) mat = one[0] < (t === BType.Residential ? 0.18 : 0.5) ? Wall.Glass : one[0] < 0.75 ? Wall.Concrete : one[0] < 0.88 ? Wall.Ashlar : Wall.Brick;
@@ -90,12 +90,15 @@ export function design(b: BInfo): Spec {
   while (nf > 1 && fhOf(nf) < 2.3) nf--; while (fhOf(nf) > 5) nf++;
   q.nf = Math.min(nf, 250); q.fh = Math.floor(clamp(fhOf(nf), 2.2, 5.08) * 50) / 50; q.gh = Math.round((q.fh + gExtra) * 25) / 25;
   if (part) { q.nf = nf = Math.max(1, Math.min(250, Math.floor((b.H - 0.3 - gExtra) / want + 0.12))); q.fh = Math.floor(want * 50) / 50; q.gh = Math.round((q.fh + gExtra) * 25) / 25; } // one storey height for the whole building, so rows run through
+  const walk = t === BType.Temple && !part && historic && b.floors === 1 && b.H < 8.5 && b.maxEdge > 7 && (b.flags & BFlag.Monument) !== 0; if (walk) q.nf = nf = 1; // roofed walks and gates of a temple or palace court
   if (nf === 1) q.gh = Math.round(clamp(b.H - top, 2.2, 10) * 25) / 25;
 
   // windows
   const F = q.fh;
   if (mat === Wall.Glass) { q.win = Win.Curtain; q.pitch = 1.3 + 0.5 * ((one[5] * 3) | 0) * 0.5; q.ww = 5; q.sill = one[8] < 0.5 ? 0.1 : 0.7; q.wh = F - q.sill - 0.35; q.frame = one[9] < 0.5 ? 7 : one[9] < 0.8 ? 6 : 5; q.surround = 0; }
   else if (t === BType.Industrial) { q.win = Win.Small; q.pitch = 4.4; q.ww = 2.8; q.wh = Math.min(1.1, F * 0.35); q.sill = F - q.wh - 0.5; q.frame = 6; }
+  else if (walk) { // posts with lattices between them all the way
+    if (!known && b.country === 'JP') { q.mat = Wall.Plaster; q.rgb = 0xeae4d6; } q.win = Win.Lattice; q.pitch = 3.1 + one[5] * 0.3; q.ww = 2.35; q.sill = 0.75; q.wh = clamp(b.H - 1.5, 1.2, 2.5); q.frame = 9; q.surround = 0; q.cornice = 0; }
   else if (monu) { q.win = t === BType.Temple ? Win.Lattice : Win.Arched; q.pitch = 4.2 + one[5]; q.ww = 1.3; q.wh = Math.min(F * 0.62, 3); q.sill = F * 0.22; q.frame = 9; q.surround = 1; }
   else if (modern) {
     if ((t === BType.Office || t === BType.Commercial || tall) && one[5] < 0.45 && mat !== Wall.Brick) { q.win = Win.Ribbon; q.pitch = 1.5; q.ww = 5; q.sill = 0.85; q.wh = Math.min(F - 1.35, 2.2); }
@@ -127,7 +130,7 @@ export function design(b: BInfo): Spec {
     if (!block || nave || b.floating) q.ground = Ground.Same;
   }
   if (b.area < 14 || b.H < 2.1 || t === BType.Roof) { q.blind = true; q.cornice = 0; }
-  if (monu && !part && b.H < 5) q.blind = true;
+  if (monu && !part && b.H < 5 && t !== BType.Temple) q.blind = true;
   q.ww = Math.min(q.ww, q.win === Win.Curtain || q.win === Win.Ribbon ? 5 : q.pitch - 0.5);
   return q;
 }

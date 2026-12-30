@@ -112,6 +112,7 @@ export interface TransitPattern {
 export interface TransitLine {
   id: string; ref: string; name: string; mode: Mode; color: string; textColor: string;
   headway: number; headwayKnown: boolean; operator?: string; network?: string; patterns: TransitPattern[];
+  nameEn?: string;                     // only where `name` is not in Latin letters
 }
 export interface TransitData { stops: TransitStop[]; lines: TransitLine[] }
 

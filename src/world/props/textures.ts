@@ -1,10 +1,10 @@
-/** Leaf atlas, painted once on a canvas (browser main thread). 4 x 4 tiles of 256 px, order = treegen `Leaf`. */
+/** Leaf atlas, painted once on a canvas, in the props worker where it can (half a second of work). 4 x 4 tiles of 256 px, order = treegen `Leaf`. */
 import * as THREE from 'three';
 import { clamp, lerp, rng, TAU } from '../../core/math';
 import { Leaf } from './treegen';
 
 const S = 256, N = 4;
-type Ctx = CanvasRenderingContext2D;
+type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 /** neutral leaf paint: the hue comes from the vertex colours, l = lightness 0..1, h = yellow(+) / blue(-) drift */
 const paint = (l: number, h = 0) => `rgb(${Math.round(clamp(l * (1 + h * 0.14), 0, 1) * 255)},${Math.round(clamp(l, 0, 1) * 255)},${Math.round(clamp(l * (1 - h * 0.3), 0, 1) * 255)})`;
 
@@ -106,13 +106,20 @@ function alphaMips(img: ImageData, cut: number) {
 function tileCover(d: Float32Array, w: number, t: number, k: number, cut: number) { const s = w / N, x0 = (t % N) * s, y0 = Math.floor(t / N) * s; let n = 0; for (let y = y0; y < y0 + s; y++) for (let x = x0; x < x0 + s; x++) if (d[(y * w + x) * 4 + 3] * k > cut * 255) n++; return n / (s * s); }
 
 export const LEAF_CUT = 0.42;
-let atlas: THREE.DataTexture | undefined;
-export function leafAtlas(): THREE.DataTexture {
-  if (atlas) return atlas;
-  const cv = document.createElement('canvas'); cv.width = cv.height = S * N; const c = cv.getContext('2d', { willReadFrequently: true })!;
+export interface Mip { data: Uint8Array; width: number; height: number }
+/** null: this browser has no canvas here (workers of older iPhones) */
+export function paintLeaves(): Mip[] | null {
+  const cv = typeof document !== 'undefined' ? document.createElement('canvas') : typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(S * N, S * N) : null; if (!cv) return null; cv.width = cv.height = S * N; const c = cv.getContext('2d', { willReadFrequently: true }) as Ctx | null; if (!c) return null;
   for (let i = 0; i < N * N; i++) { c.save(); c.translate((i % N) * S, Math.floor(i / N) * S); c.beginPath(); c.rect(0, 0, S, S); c.clip(); DRAW[i](c, rng(i * 71 + 9)); c.restore(); }
-  const mips = alphaMips(c.getImageData(0, 0, S * N, S * N), LEAF_CUT);
-  atlas = new THREE.DataTexture(mips[0].data, S * N, S * N); atlas.mipmaps = mips as never; atlas.generateMipmaps = false; atlas.colorSpace = THREE.SRGBColorSpace;
-  atlas.minFilter = THREE.LinearMipmapLinearFilter; atlas.magFilter = THREE.LinearFilter; atlas.anisotropy = 4; atlas.needsUpdate = true; atlas.name = 'leaves';
+  return alphaMips(c.getImageData(0, 0, S * N, S * N), LEAF_CUT);
+}
+let atlas: THREE.DataTexture | undefined, painted: Promise<void> | undefined;
+/** no tree with leaves may be drawn before this */
+export function leavesReady(paint: () => Promise<Mip[] | null>): Promise<void> {
+  return (painted ??= paint().catch(() => null).then((m) => { const t = leafAtlas(), mips = (m ?? paintLeaves())!; t.image = mips[0] as never; t.mipmaps = mips as never; t.needsUpdate = true; }));
+}
+export function leafAtlas(): THREE.DataTexture {
+  if (atlas) return atlas; atlas = new THREE.DataTexture(new Uint8Array(4), 1, 1); atlas.generateMipmaps = false; atlas.colorSpace = THREE.SRGBColorSpace;
+  atlas.minFilter = THREE.LinearMipmapLinearFilter; atlas.magFilter = THREE.LinearFilter; atlas.anisotropy = 4; atlas.name = 'leaves';
   return atlas;
 }

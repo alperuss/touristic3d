@@ -1,6 +1,6 @@
 """Search data of the whole world: public/world/cities.bin and public/world/places/.
 
-Usage: python build_places.py RAW_DIR OUT_DIR [cities|sights|all]
+Usage: python build_places.py RAW_DIR OUT_DIR [cities|sights|all|again]     ("again" starts from RAW_DIR/signal.pkl of the last full run: enough after changes in mustsee.py, guidebook.py or the word lists)
   RAW_DIR = output of fetch_places.py and fetch_buildings.py (*.parquet), fetch_osmtags.py (osmtags.txt.gz), fetch_outlines.py (outlines.txt.gz, points.txt.gz),
             optionally fetch_names.py (wikidata.json)
 
@@ -10,7 +10,7 @@ places/z-x-y.bin  gzip'd zpk with the sights, stations, airports and piers of on
 
 Sources: Overture Maps (OpenStreetMap part ODbL, places part CDLA-Permissive-2.0 / Apache-2.0), OSM tags (ODbL), Wikidata (CC0).
 """
-import gc, gzip, json, math, os, re, struct, sys, unicodedata
+import gc, gzip, json, math, os, pickle, re, struct, sys, unicodedata
 import mustsee, sights
 import numpy as np
 import pandas as pd
@@ -386,6 +386,8 @@ def famous(raw, c):
             if v == p["name"]: p["names"].pop(l, None)
             else: p["names"][l] = v
             if old and old != v and old not in p["alt"] and l == "en": p["alt"].insert(0, old)
+    mustsee.guide(c, fold, km, sights.HUB | {"pier"})
+    for p in c: p["ad"] = p["cat"] not in sights.HUB and bool(sights.AD.search(p["name"]) or sights.AD.search(p["names"].get("en", "")))
     # the same thing twice that only the new names give away
     c.sort(key=lambda p: -p["f"]); s = [p for p in c if p["cat"] not in sights.HUB]; g = Near([p["lon"] for p in s], [p["lat"] for p in s], 0.005); keys = [{fold(v) for v in (p["name"], p["names"].get("en", ""))} - {""} for p in s]; gone = set()
     for a, p in enumerate(s):
@@ -418,7 +420,8 @@ def choose(c):
 
 
 def fame(p):
-    f = p["f"]; return int(round(max(1, min(100, f if f < 80 else 80 + (f - 80) * 0.55))))
+    """0..100. A brand gets 9: the search finds it, but no name plate (src/app/app.ts) and no list shows it."""
+    f = 9 if p.get("ad") else p["f"]; return int(round(max(1, min(100, f if f < 80 else 80 + (f - 80) * 0.55))))
 
 
 def write_shard(path, c):
@@ -448,14 +451,22 @@ def write_sights(c, out, leaf=5000, zmax=13):
         for p in ps: q[int(p["tx"] * k) - 2 * x + 2 * (int(p["ty"] * k) - 2 * y)].append(p)
         for i in range(4): split(q[i], z + 1, 2 * x + i % 2, 2 * y + i // 2)
     split(c, 0, 0, 0)
-    top = write_shard(f"{out}/top.bin", sorted((p for p in c if p["cat"] not in ("station", "pier")), key=lambda p: -p["f"])[:4000])
+    top = write_shard(f"{out}/top.bin", sorted((p for p in c if p["cat"] not in ("station", "pier") and not p.get("ad")), key=lambda p: -p["f"])[:4000])
     with open(f"{out}/index.json", "w") as f: json.dump({"n": len(c), "licence": "ODbL, (c) OpenStreetMap contributors, Overture Maps Foundation; names: Wikidata (CC0)", "tiles": tiles}, f, separators=(",", ":"))
     print(f"places: {len(c)} in {len(tiles)} shards, {total / 1e6:.2f} MB, largest {big / 1e3:.0f} kB, top.bin {top / 1e3:.0f} kB")
 
 
 if __name__ == "__main__":
     raw, out, what = sys.argv[1], sys.argv[2], (sys.argv[3:] or ["all"])[0]
-    c = famous(raw, places_signal(raw, dedupe(candidates(raw)))) if what != "cities" else None; seen = None
+    c = seen = None; cache = f"{raw}/signal.pkl"
+    if what in ("all", "sights"):
+        c = places_signal(raw, dedupe(candidates(raw)))
+        with open(cache, "wb") as f: pickle.dump(c, f, 4)
+    elif what == "again":
+        with open(cache, "rb") as f: c = pickle.load(f)
+        bad = lambda n: sights.BRAND.search(n) or sights.NEVER.search(n)
+        c = [p for p in c if p["cat"] in sights.HUB or p["f"] >= -1 and not (bad(p["name"]) or bad(p["names"].get("en", "")) or not p["wd"] and p["L"] < 3 and sights.NOTE.search(p["name"]))]
+    if c: c = famous(raw, c)
     if c:   # over a million dictionaries: keep only what is written before the town table needs its memory
         seen = {"lon": np.array([p["lon"] for p in c]), "lat": np.array([p["lat"] for p in c]), "fame": np.array([p["f"] if p["cat"] not in sights.HUB else 0 for p in c])}; c = choose(c); gc.collect()
     towns = town_table(raw, seen)

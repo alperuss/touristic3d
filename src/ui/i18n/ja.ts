@@ -8,6 +8,7 @@ export const ja: Dict = {
   landTitle: 'どこへ行きますか？',
   landSub: '街と行き先を選ぶと、出発前に道のりを3Dで体験できます。歩道、停留所、乗り物、そして最後の曲がり角まで。',
   cityLabel: '都市・町', cityPh: '世界の都市や町を検索', cityNone: '「{q}」という場所は見つかりませんでした。', cityErr: '現在、都市の検索に接続できません。',
+  packNote: 'このプレビューでは{n}都市を試せます。完全版は世界中で使えます。',
   useLocation: '現在地を使う', locating: '現在地を確認しています…', popular: '人気の都市', backTo: '{city}に戻る',
   settingUp: '{city}を準備しています', buildingHere: '周辺を準備しています',
   stData: '地図データ', stWorld: '道路と建物', stTransit: '停留所と路線', stFinish: '仕上げ', stReady: '準備完了',

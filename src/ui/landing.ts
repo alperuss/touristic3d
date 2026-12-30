@@ -72,6 +72,9 @@ export class Landing {
     box.hidden = !open; setAttr(inp, 'aria-expanded', String(open)); setAttr(inp, 'aria-activedescendant', this.cursor >= 0 ? `t3-c${this.cursor}` : null);
   }
 
+  /** a preview holds a few cities only */
+  private here = (p: { lon: number; lat: number }) => !this.c.init.packed || this.c.init.packed.some((q) => Math.hypot(q.lon - p.lon, q.lat - p.lat) < 0.1);
+
   // --- drawing ---
   render() {
     const { c } = this, { i } = c; this.el.dataset.state = this.state; this.art.classList.toggle('run', this.state === 'build');
@@ -79,12 +82,12 @@ export class Landing {
     this.bar = this.now = this.pct = null; this.stops = [];
     if (this.state === 'search') {
       fillEl(this.body, h('h1', null, i.t('landTitle')), h('p', 'lead', i.t('landSub')),
-        h('div', 'combo', h('label', { class: 'field', for: 't3-city' }, icon('search', 24), h('span', 'sr', i.t('cityLabel')), h('input', { id: 't3-city', type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'go', placeholder: i.t('cityPh'), 'aria-controls': 't3-cities', 'aria-expanded': 'false', 'aria-autocomplete': 'list', value: this.q })),
+        c.init.packed ? h('p', 'lead way', i.t('packNote', { n: c.init.packed.length })) : h('div', 'combo', h('label', { class: 'field', for: 't3-city' }, icon('search', 24), h('span', 'sr', i.t('cityLabel')), h('input', { id: 't3-city', type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'go', placeholder: i.t('cityPh'), 'aria-controls': 't3-cities', 'aria-expanded': 'false', 'aria-autocomplete': 'list', value: this.q })),
           h('div', { id: 't3-cities', class: 'opts', role: 'listbox', 'aria-label': i.t('cityLabel'), hidden: true }),
           h('button', { class: 'btn on-blue', a: 'landLocate' }, icon('locate', 20), i.t('useLocation'))),
         c.s.area && h('div', 'land-row', h('button', { class: 'btn on-blue', a: 'landBack' }, icon('back', 20, 'flip'), i.t('backTo', { city: cityName(c, c.s.area) }))),
-        h('div', { class: 'demos', role: 'group', 'aria-labelledby': 't3-demos' }, h('h2', { id: 't3-demos' }, i.t('demoTitle')), h('div', 'demo-l', DEMOS.map((d) => h('button', { class: 'demo', a: 'demo', p: d }, h('span', 'demo-i', icon(modeIcon(d.mode), 26)), h('span', 'demo-t', h('small', null, nameOf(c, d.city)), h('b', null, h('span', null, nameOf(c, d.from)), h('span', null, icon('back', 14, 'fwd'), nameOf(c, d.to)))), h('span', 'demo-p', icon('play', 18)))))),
-        h('div', { class: 'tags', role: 'group', 'aria-label': i.t('popular') }, POPULAR.map((p) => h('button', { class: 'tag', a: 'city', p }, nameOf(c, p)))));
+        h('div', { class: 'demos', role: 'group', 'aria-labelledby': 't3-demos' }, h('h2', { id: 't3-demos' }, i.t('demoTitle')), h('div', 'demo-l', DEMOS.filter((d) => this.here(d.city)).map((d) => h('button', { class: 'demo', a: 'demo', p: d }, h('span', 'demo-i', icon(modeIcon(d.mode), 26)), h('span', 'demo-t', h('small', null, nameOf(c, d.city)), h('b', null, h('span', null, nameOf(c, d.from)), h('span', null, icon('back', 14, 'fwd'), nameOf(c, d.to)))), h('span', 'demo-p', icon('play', 18)))))),
+        h('div', { class: 'tags', role: 'group', 'aria-label': i.t('popular') }, POPULAR.filter(this.here).map((p) => h('button', { class: 'tag', a: 'city', p }, nameOf(c, p)))));
       this.options();
     } else if (this.state === 'build') {
       this.pct = h('b', { class: 'pct', dir: 'ltr' }); this.bar = h('i', 'fill'); this.now = h('p', 'stage-now');

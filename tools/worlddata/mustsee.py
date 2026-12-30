@@ -4,6 +4,8 @@ One line each: lon lat, least fame (raw scale of sights.score), category, patter
 optional names "en=...", "ja=..." and "wd=Q...". A line that matches nothing adds the place itself (needs name=...).
 """
 import re
+import numpy as np
+import guidebook
 
 ROWS = [l.split("|") for l in """
 28.9767 41.0054|100|mosque|^Sultan ?ahmet Cam|en=Blue Mosque
@@ -116,3 +118,57 @@ def match(c, km):
         near = [p for p in c if abs(p["lat"] - m[1]) < 0.01 and abs(p["lon"] - m[0]) < 0.01 and p["cat"] not in ("station", "airport", "pier") and km(m[0], m[1], p["lon"], p["lat"]) < 0.5 and (m[4].search(p["name"]) or m[4].search(p["names"].get("en", "")))]
         out.append((m, max(near, key=lambda p: p["f"], default=None)))
     return out
+
+
+def towns():
+    """[(town, lat, lon, [(raw fame, names to look for, category or None, (lat, lon) or None)])]"""
+    out = []
+    for l in guidebook.TOWNS.strip().split("\n"):
+        head, top, items = l.split("|"); *name, lat, lon = head.split(); T = []
+        for i, x in enumerate(items.split(";")):
+            pos = re.search(r"@(-?[\d.]+),(-?[\d.]+)", x); x = re.sub(r"@-?[\d.]+,-?[\d.]+", "", x); x, _, cat = x.partition(":")
+            T.append((float(top) - 2.2 * i, x.split("/"), cat or None, (float(pos[1]), float(pos[2])) if pos else None))
+        out.append((" ".join(name), float(lat), float(lon), T))
+    return out
+
+
+NOSPACE = re.compile(r"[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u2e80-\u9fff]")          # scripts that do not separate words
+ODD = re.compile(r"Bells of Happiness|Berlin Wall (segment|piece|section)|(segment|piece) of (the )?Berlin Wall|^(Feodor Chaliapin|Matteo Ricci)$|^(historic|old) cent(re|er) of\b|^centro hist[oó]rico\b", re.I)
+
+
+def guide(c, fold, km, hubs, radius=18):
+    """Gives the sights of guidebook.py their rank. Everything else in those towns stays behind the best of them: fame from translations alone is easily won by an odd modern monument."""
+    lon, lat = np.array([p["lon"] for p in c]), np.array([p["lat"] for p in c]); found = lost = added = 0; keys = {}; taken = set()
+    for town, la, lo, items in towns():
+        near = np.flatnonzero((abs(lat - la) < .5) & (abs(lon - lo) < .5 / np.cos(np.radians(la)))); dist = km(lo, la, lon[near], lat[near]); mine = set(); miss = []
+        for f, names, cat, pos in items:
+            q = [fold(n) for n in names]; best = None
+            for i, d in zip(near.tolist(), (dist if not pos else km(pos[1], pos[0], lon[near], lat[near])).tolist()):
+                if d > (1.5 if pos else radius) or i in taken: continue
+                p = c[i]; K = keys.get(i)
+                if K is None: K = keys[i] = {fold(v) for v in (p["name"], *p["names"].values(), *p["alt"])} - {""}
+                s = max((40 - 2 * n if k == v else 22 - n if k.startswith(v + " ") or k.endswith(" " + v) else 0 if pos else 12 - n if len(v) > 4 and f" {v} " in f" {k} " else 10 - n if len(v) > 1 and NOSPACE.match(v) and v in k else 0 for n, v in enumerate(q) for k in K), default=0)
+                if not s: continue
+                sure = s > 15                                   # the name itself, not only a word of it
+                s += .4 * min(p["f"], 90) - (6 if pos else .9) * d + (9 if p["cat"] == cat else 0) - (30 if p["cat"] in hubs else 0) - (14 if p["cat"] == "nature" and cat not in ("nature", None) else 0)
+                if s > 6 and (best is None or s > best[0]): best = (s, i, sure)
+            if best:
+                p = c[best[1]]; p["f"] = f; mine.add(best[1]); taken.add(best[1]); found += 1
+                if cat: p["cat"] = cat
+                elif p["cat"] in hubs or p["cat"] == "hotel": p["cat"] = "other"
+                old = p["names"].get("en", "")
+                if best[2] and fold(old or p["name"]) != fold(names[0]) or not old and p["name"] != p["name"].encode("latin-1", "ignore").decode("latin-1"):
+                    if old and old not in p["alt"]: p["alt"].insert(0, old)
+                    if fold(names[0]) == fold(p["name"]): p["names"].pop("en", None)
+                    else: p["names"]["en"] = names[0]
+            elif pos: c.append(dict(name=names[0], names={}, L=0, cat=cat or "other", wd=None, lon=pos[1], lat=pos[0], size=0, h=0, f=f, t=0, see=True, src="m", cls=None, alt=[n for n in names[1:]])); added += 1
+            else: miss.append(names[0]); lost += 1
+        low = items[-1][0]
+        for i, d in zip(near.tolist(), dist.tolist()):
+            if d < 12 and i not in taken and c[i]["cat"] not in hubs and fold(town) in (fold(c[i]["name"]), fold(c[i]["names"].get("en", ""))): c[i]["f"] = min(c[i]["f"], 24)      # the town itself is no sight in the town
+        for i, d in zip(near.tolist(), dist.tolist()):
+            if i not in taken and d < 14 and c[i]["f"] > low and c[i]["cat"] not in hubs: c[i]["f"] = low + .35 * (c[i]["f"] - low)
+        if miss: print(f"guidebook: {town}: not in the data:", "; ".join(miss))
+    for p in c:
+        if p["f"] > 24 and (ODD.search(p["name"]) or ODD.search(p["names"].get("en", ""))): p["f"] = 24          # curiosities with many translations
+    print("guidebook: found", found, "added", added, "missing", lost)

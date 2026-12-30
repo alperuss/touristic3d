@@ -1,5 +1,5 @@
 /** Mesh building blocks for ground, water, rails and bridges. No three.js, no DOM: runs in workers and tests. */
-export interface MeshData { position: Float32Array; normal: Int16Array /* xyz_ */; info: Uint8Array /* x4 */; uv: Float32Array; index: Uint32Array }
+export interface MeshData { position: Float32Array; normal: Int16Array /* xyz_ */; info: Uint8Array /* x4 */; uv: Float32Array; index: Uint32Array | Uint16Array; /** index lists one behind the other, see coarse.ts */ cuts?: number[] }
 
 /** Growable vertex and index store. */
 export class Mesh {

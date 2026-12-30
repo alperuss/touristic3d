@@ -24,7 +24,7 @@ export class Trail {
   /** the app is now `level` steps deep and this is its address ('' = bare) */
   go(level: number, hash: string) { this.want = level; this.url = hash; this.sync(); }
   private sync() {
-    if (this.busy) return; const s = this.stack, top = () => s[s.length - 1]; let n = 0; while (s.length > 1 && top() > this.want) { s.pop(); n++; }
+    if (window.parent !== window) return; /* inside another page its own address and back button come first */ if (this.busy) return; const s = this.stack, top = () => s[s.length - 1]; let n = 0; while (s.length > 1 && top() > this.want) { s.pop(); n++; }
     try {
       if (n) { this.busy = window.setTimeout(() => { this.busy = 0; this.sync(); }, 700); history.go(-n); return; } const at = location.pathname + location.search + this.url, state = { t3: this.want };
       if (top() < this.want) { if (!s.includes(this.want)) s.push(this.want); history.pushState(state, '', at); } else history.replaceState(state, '', at);

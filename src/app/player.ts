@@ -1,6 +1,7 @@
 /** Plays a Timeline: moves the traveller, the vehicle and the station halls, and describes the moment for camera, sound and UI. */
 import * as THREE from 'three';
-import { MODE_VEHICLE, mirrored, type JourneyFrame, type Mode, type RouteOption, type StopPose, type TransitData, type TransitStop, type Vec3 } from '../contracts';
+import { MODE_VEHICLE, mirrored, type JourneyFrame, type Mode, type RouteOption, type StopPose, type TransitData, type TransitStop, type Vec3, type VehicleKind } from '../contracts';
+import type { VehicleOptions } from '../actors/vehicles/base';
 import type { Polyline3 } from '../core/math';
 import { clamp, damp, lerp } from '../core/math';
 import type { StyleProfile } from '../core/style';
@@ -12,6 +13,11 @@ import { makeStation, makeTunnel, makeTraveller, makeVehicle, stationAnchors, ty
 
 export interface PlayerDeps { scene: THREE.Scene; transit: TransitData; style: StyleProfile; driveLeft: boolean; ground(x: number, z: number): number; target?: Vec3; sight?: { tall?: number; size?: number } /* metres of what stands at target */; /** the station entrance at x, z */ stairs?(stop: StopPose, x: number, z: number): StreetStairs | null; onEvent(e: JourneyEvent): void; onEnd(): void }
 const UP = new THREE.Vector3(0, 1, 0);
+
+/** how the vehicle of a leg looks; the route preview builds it ahead with the same answer */
+export function vehicleOf(l: { mode?: string; line?: string }, leg: number, d: { transit: TransitData; style: StyleProfile; driveLeft: boolean }): [VehicleKind, Mode, VehicleOptions] {
+  const line = d.transit.lines.find((x) => x.id === l.line), kind = MODE_VEHICLE[l.mode as Mode]; return [kind, l.mode as Mode, { style: d.style, color: line?.color ?? '#f2b91d', textColor: line?.textColor ?? '#14202e', mirror: mirrored(kind, d.driveLeft), seed: 1 + leg * 7 }];
+}
 
 export class JourneyPlayer {
   readonly timeline: Timeline; readonly group = new THREE.Group(); t = 0; playing = false; speed = 1; pace = 1; frame: JourneyFrame; ended = false;
@@ -30,8 +36,8 @@ export class JourneyPlayer {
   }
   private line(leg: number) { const l = this.timeline.legs[leg]; return this.d.transit.lines.find((x) => x.id === l.line); }
   private async vehicleFor(leg: number): Promise<VehicleModel | null> {
-    const l = this.timeline.legs[leg], line = this.line(leg), kind = MODE_VEHICLE[l.mode as Mode], color = line?.color ?? '#f2b91d', key = `${kind}|${color}`; const hit = this.vehicles.get(key); if (hit) return hit;
-    const v = await makeVehicle(kind, l.mode as Mode, { style: this.d.style, color, textColor: line?.textColor ?? '#14202e', mirror: mirrored(kind, this.d.driveLeft), seed: 1 + leg * 7 }); const again = this.vehicles.get(key); if (again || this.dead) { v.dispose(); return again ?? null; } v.group.visible = false; this.vehicles.set(key, v); this.group.add(v.group); return v;
+    const [kind, mode, look] = vehicleOf(this.timeline.legs[leg], leg, this.d), key = `${kind}|${look.color}`; const hit = this.vehicles.get(key); if (hit) return hit;
+    const v = await makeVehicle(kind, mode, look); const again = this.vehicles.get(key); if (again || this.dead) { v.dispose(); return again ?? null; } v.group.visible = false; this.vehicles.set(key, v); this.group.add(v.group); return v;
   }
   play() { if (this.t >= this.timeline.duration - 0.01) this.seek(0); this.playing = true; } pause() { this.playing = false; }
   private settle = true;

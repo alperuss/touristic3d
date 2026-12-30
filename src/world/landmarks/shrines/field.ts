@@ -5,21 +5,22 @@
 import * as THREE from 'three';
 import type { Quality, ShrineDef } from '../../../contracts';
 import type { StyleProfile } from '../../../core/style';
+import { stack } from '../../coarse';
+import { forget, levels } from '../../detail';
 import { part } from '../../chunks';
 import { build } from '../client';
-import type { Built } from '../run';
+import { SHRINE_CELLS, SHRINE_FAR, type Built } from '../run';
 import { toGeometry } from './kit';
 import { shrineMaterial } from './mat';
 
 /** near models: radius in, radius out, how many at once; the size of the building adds to the radius */
 const NEAR: Record<Quality, [inn: number, out: number, max: number]> = { low: [70, 100, 2], medium: [120, 160, 4], high: [190, 240, 7], ultra: [280, 340, 12] };
-/** far models of one quarter of a block: small enough to leave the view and the shadow */
+/** far models of one quarter of a block: small enough to leave the view and the shadow. `full` = the index lists of all levels as they were built */
 interface Part { mesh: THREE.Mesh; full: Uint16Array | Uint32Array }
 /** beyond this only the famous ones (landmark models) remain */
 const SEE: Record<Quality, number> = { low: 1100, medium: 1900, high: 4500, ultra: 9000 };
-interface Item { def: ShrineDef; block: Block; part: Part | null; from: number; count: number; near: THREE.Mesh | null; size: number; dud: boolean }
+interface Item { def: ShrineDef; block: Block; part: Part | null; /** start and count in the index of `part` for every level */ at: number[]; near: THREE.Mesh | null; size: number; dud: boolean }
 interface Block { key: number; items: Item[]; parts: Part[] | null; cx: number; cy: number; cz: number }
-const QUARTER = 640;
 
 export class ShrineField {
   readonly object = new THREE.Group();
@@ -30,7 +31,7 @@ export class ShrineField {
   add(blockKey: number, defs: ShrineDef[]) {
     this.remove(blockKey); if (!defs.length) return; let x = 0, y = 0, z = 0; for (const d of defs) { x += d.x; y += d.y; z += d.z; }
     const n = defs.length, b: Block = { key: blockKey, items: [], parts: null, cx: x / n, cy: y / n, cz: z / n };
-    b.items = defs.map((def) => ({ def, block: b, part: null, from: 0, count: 0, near: null, size: Math.hypot(def.sx, def.sz) / 2, dud: false })); this.blocks.set(blockKey, b); this.queue.push(b);
+    b.items = defs.map((def) => ({ def, block: b, part: null, at: [], near: null, size: Math.hypot(def.sx, def.sz) / 2, dud: false })); this.blocks.set(blockKey, b); this.queue.push(b);
   }
   remove(blockKey: number) {
     const b = this.blocks.get(blockKey); if (!b) return; this.blocks.delete(blockKey); this.queue = this.queue.filter((q) => q !== b);
@@ -47,25 +48,28 @@ export class ShrineField {
   }
   /** nothing left to build around the last focus */
   get idle() { return !this.busy && !this.queue.length && [...this.wanted].every((i) => i.near || i.dud); }
-  get counts() { let shrines = 0, tris = 0; for (const b of this.blocks.values()) { shrines += b.items.length; for (const p of b.parts ?? []) tris += p.full.length / 3; } for (const i of this.near) tris += (i.near?.geometry.index?.count ?? 0) / 3; return { shrines, near: this.near.size, queued: this.queue.length, tris: Math.round(tris) }; }
+  get counts() { let shrines = 0, tris = 0; for (const b of this.blocks.values()) { shrines += b.items.length; for (const i of b.items) tris += (i.at[1] ?? 0) / 3; } for (const i of this.near) tris += (i.near?.geometry.index?.count ?? 0) / 3; return { shrines, near: this.near.size, queued: this.queue.length, tris: Math.round(tris) }; }
   dispose() { for (const k of [...this.blocks.keys()]) this.remove(k); this.object.removeFromParent(); }
 
   private async job(defs: ShrineDef[], lod: 0 | 1, o: [number, number, number]): Promise<Built> { this.busy = true; const r = await build({ t: 'shrines', defs, style: this.style, country: this.country, lod, o }); this.busy = false; return r; }
   private mesh(g: THREE.BufferGeometry, name: string, x: number, y: number, z: number) { const m = new THREE.Mesh(g, shrineMaterial()); m.castShadow = m.receiveShadow = true; m.position.set(x, y, z); m.name = name; m.matrixAutoUpdate = false; m.updateMatrix(); this.object.add(m); return m; }
   private async base(b: Block) {
     const r = await this.job(b.items.map((i) => i.def), 1, [b.cx, b.cy, b.cz]); if (this.blocks.get(b.key) !== b || !r.d) return;
-    const g = toGeometry(r.d), all = r.d.idx, sets = new Map<number, { i: Item; from: number }[]>();
-    b.items.forEach((i, k) => { i.count = r.ranges[k * 2 + 1]; const q = Math.floor(i.def.x / QUARTER) * 8191 + Math.floor(i.def.z / QUARTER), l = sets.get(q), e = { i, from: r.ranges[k * 2] }; if (l) l.push(e); else sets.set(q, [e]); });
-    b.parts = [...sets.values()].map((l) => { const full = new (all.constructor as Uint32ArrayConstructor)(l.reduce((s, e) => s + e.i.count, 0)); let n = 0; for (const e of l) { full.set(all.subarray(e.from, e.from + e.i.count), n); e.i.from = n; n += e.i.count; } const p: Part = { mesh: this.mesh(part(g, full.slice()), 'shrines:far', b.cx, b.cy, b.cz), full }; for (const e of l) e.i.part = p; return p; });
+    const g = toGeometry(r.d), all = [{ index: r.d.idx, ranges: r.ranges }, ...(r.far ?? [])], sets = new Map<number, number[]>(), nv = r.d.pos.length / 3;
+    b.items.forEach((i, k) => { const q = (i.def.x > b.cx ? 1 : 0) + (i.def.z > b.cz ? 2 : 0), l = sets.get(q); if (l) l.push(k); else sets.set(q, [k]); });
+    b.parts = [...sets.values()].map((l) => {
+      let base = 0; for (const k of l) b.items[k].at = []; const lists = all.map((a) => { const o = new Uint32Array(l.reduce((s, k) => s + a.ranges[k * 2 + 1], 0)); let n = 0; for (const k of l) { const c = a.ranges[k * 2 + 1]; o.set(a.index.subarray(a.ranges[k * 2], a.ranges[k * 2] + c), n); b.items[k].at.push(base + n, c); n += c; } base += n; return o; });
+      const { index, cuts } = stack(lists, nv), geo = part(g, index.slice()); geo.setDrawRange(0, cuts[1]); const p: Part = { mesh: this.mesh(forget(geo, true), 'shrines:far', b.cx, b.cy, b.cz), full: index }; levels(p.mesh, cuts, SHRINE_FAR, SHRINE_CELLS); for (const k of l) b.items[k].part = p; return p;
+    });
   }
   private async raise(i: Item) {
     const d = i.def, r = await this.job([d], 0, [d.x, d.y, d.z]); if (!r.d) { i.dud = true; return; } if (this.blocks.get(i.block.key) !== i.block || !this.wanted.has(i) || i.near) return;
-    i.near = this.mesh(toGeometry(r.d), `shrine:${d.kind}`, d.x, d.y, d.z); this.near.add(i); this.show(i, false);
+    i.near = this.mesh(forget(toGeometry(r.d)), `shrine:${d.kind}`, d.x, d.y, d.z); this.near.add(i); this.show(i, false);
   }
   private drop(i: Item, back: boolean) { if (!i.near) return; this.object.remove(i.near); i.near.geometry.dispose(); i.near = null; this.near.delete(i); if (back) this.show(i, true); }
   /** degenerate triangles hide the far copy without splitting the draw call */
   private show(i: Item, on: boolean) {
-    if (!i.part || !i.count) return; const { mesh, full } = i.part, ix = mesh.geometry.index!, a = ix.array as Uint16Array | Uint32Array, e = i.from + i.count;
-    if (on) a.set(full.subarray(i.from, e), i.from); else a.fill(0, i.from, e); ix.addUpdateRange(i.from, i.count); ix.needsUpdate = true;
+    if (!i.part) return; const { mesh, full } = i.part, ix = mesh.geometry.index!, a = ix.array as Uint16Array | Uint32Array;
+    for (let k = 0; k < i.at.length; k += 2) { const from = i.at[k], n = i.at[k + 1]; if (!n) continue; if (on) a.set(full.subarray(from, from + n), from); else a.fill(0, from, from + n); ix.addUpdateRange(from, n); } ix.needsUpdate = true;
   }
 }

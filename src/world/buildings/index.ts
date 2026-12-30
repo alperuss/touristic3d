@@ -12,6 +12,7 @@ import { palette } from './facade';
 import { KitField, type KitCell } from './kit';
 import { looks, setLook, setMsaa, shell } from './materials';
 import { makeAtlas } from './signs';
+import { forget } from '../detail';
 
 /** reach in metres of the relief around the camera: large parts, small parts */
 const REACH: Record<Quality, [number, number]> = { low: [70, 25], medium: [120, 45], high: [170, 70], ultra: [205, 100] /* stays inside the radius of lod 0 */ };
@@ -50,7 +51,7 @@ export class BuildingsLayer implements TileLayer {
   assemble(o: CellOut, cell: Pick<CellData, 'cx' | 'cz' | 'w' | 'd'>): THREE.Object3D | null {
     if (!o.shell.idx.length) return null; const s = o.shell, geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(s.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(s.nor, 4, true)); geo.setAttribute('aUv', new THREE.BufferAttribute(s.uv, 2)); geo.setIndex(new THREE.BufferAttribute(s.idx, 1));
-    const ib = new THREE.InterleavedBuffer(s.dat, 8); geo.setAttribute('aA', new THREE.InterleavedBufferAttribute(ib, 4, 0)); geo.setAttribute('aB', new THREE.InterleavedBufferAttribute(ib, 4, 4)); geo.computeBoundingSphere();
+    const ib = new THREE.InterleavedBuffer(s.dat, 8); geo.setAttribute('aA', new THREE.InterleavedBufferAttribute(ib, 4, 0)); geo.setAttribute('aB', new THREE.InterleavedBufferAttribute(ib, 4, 4)); geo.computeBoundingSphere(); forget(geo);
     const m = new THREE.Mesh(geo, shell); m.name = 'buildings'; m.castShadow = true; m.receiveShadow = true; m.position.set(cell.cx, 0, cell.cz); m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.stats = o.stats;
     if (o.kit || o.cyl) { const k: KitCell = { x: cell.cx, z: cell.cz, box: o.kit, cyl: o.cyl, minY: o.minY }; this.near.set(m, k); this.field.add(k); }
     return m;

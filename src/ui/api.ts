@@ -130,6 +130,7 @@ export interface UiInit {
   lang?: Lang;                                         // default: last choice, then navigator.languages, then English
   hour: number;
   dataDate: { overture: string; osm: string };         // ISO dates or release names, shown in "about and licences"
+  packed?: { lon: number; lat: number }[];             // the only cities this build holds (a preview); without it the whole world is there
   attribution?: string[];                              // extra credit lines collected at run time (regional footprints, terrain)
 }
 /** The UI restores language, quality, labels and sound from the last visit and reports them through the actions during this call. */

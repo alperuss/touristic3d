@@ -1,6 +1,6 @@
 /** The application: glues the world, the router, the journey player and the interface together. */
 import * as THREE from 'three';
-import { type AreaDef, type BlockData, type CameraMode, type City, type Lang, type Place, type Quality, type RouteOption, type TransitData, type Vec3 } from '../contracts';
+import { BLOCK_Z, type AreaDef, type BlockData, type CameraMode, type City, type Lang, type Place, type Quality, type RouteOption, type TransitData, type Vec3 } from '../contracts';
 import { CityAudio } from '../audio/audio';
 import { CameraRig, type RigSubject } from '../camera/rig';
 import { clamp } from '../core/math';
@@ -8,28 +8,30 @@ import { driveLeft } from '../core/region';
 import { styleFor, type StyleProfile } from '../core/style';
 import { demTile } from '../geo/dem';
 import { describe } from '../geo/describe';
-import { Frame, makeArea, tileX, tileY } from '../geo/frame';
+import { Frame, keyTile, makeArea, tileX, tileY } from '../geo/frame';
 import { Nets } from '../geo/nets';
 import { PlacesWorld } from '../geo/places';
 import { ShapeBuilder } from '../geo/shapes';
+import type { PackIndex } from '../geo/pack';
 import { latestRelease } from '../geo/tiles';
 import { TransitWorld } from '../geo/transit';
 import { makeSource, type SourceDef } from '../geo/worker';
 import type { RouteEnd } from '../routing/router';
 import type { AppActions, AppMode, CreateUi, Endpoint, LonLat, Playback, UiHandle } from '../ui/api';
+import { POPULAR } from '../ui/cities';
 import type { FrameInfo } from '../world/layer';
 import { Scenery, buildLayers } from '../world/scenery';
 import { World } from '../world/world';
-import { lightHall, loadUnderground } from './actors';
+import { lightHall, loadUnderground, prepareTraveller, prepareVehicle } from './actors';
 import { streetStairs } from '../world/props/stops';
-import { HEROES } from '../world/landmarks/hero/table';
+import { frontOf, HEROES } from '../world/landmarks/hero/table';
 import { Planner } from './planner';
 import { Engine } from './engine';
 import { Plates, Puck, Ribbons, type Plate, type PlateRules } from './overlay';
-import { JourneyPlayer } from './player';
+import { JourneyPlayer, vehicleOf } from './player';
 
-export interface AppOptions { root: HTMLElement; canvas: HTMLCanvasElement; createUi: CreateUi; base: string /* folder with world/ */; source?: SourceDef; start?: { lon: number; lat: number; country?: string; name?: string } }
-interface AreaState { area: AreaDef; frame: Frame; style: StyleProfile; left: boolean; world: World; nets: Nets; plan: Planner; scenery: Scenery; transit: TransitData; sights: Place[]; city: City | null; reach: number }
+export interface AppOptions { root: HTMLElement; canvas: HTMLCanvasElement; createUi: CreateUi; base: string /* folder with world/ */; source?: SourceDef; pack?: PackIndex /* the only cities there are */; start?: { lon: number; lat: number; country?: string; name?: string } }
+interface AreaState { area: AreaDef; frame: Frame; style: StyleProfile; left: boolean; world: World; nets: Nets; plan: Planner; scenery: Scenery; transit: TransitData; sights: Place[]; city: City | null; reach: number; inside?: (x: number, z: number) => boolean /* a packed city ends before its lines do */ }
 const REACH = 14000; // metres around the centre that belong to an area
 
 export class App {
@@ -41,7 +43,8 @@ export class App {
     this.engine = new Engine(o.canvas, (dt) => this.frame(dt)); this.engine.scene.add(this.ribbons.object, this.plates.object, this.puck.object);
     this.rig = new CameraRig(this.engine.camera, o.canvas, { ground: (x, z) => this.st?.world.terrain.at(x, z) ?? 0, clear: (a, b) => (this.st ? Math.min(this.st.world.obstacles.clear01(a.x, a.y, a.z, b.x, b.y, b.z), this.st.scenery.clear(a, b)) : 1), folk: (a, b) => this.st?.scenery.folk(a, b) ?? false, leafy: (p) => this.st?.world.obstacles.crown(p.x, p.y, p.z) ?? false }); this.rig.onTap = (x, y) => this.tap(x, y); this.rig.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.engine.onQuality = (q) => { if (this.st) { this.st.world.quality = q; this.st.scenery.setQuality(q); } this.ui?.setQuality(q); };
-    this.ui = o.createUi({ root: o.root, actions: this.actions(), hour: this.hour, dataDate: this.dates }); this.lang = this.ui.lang; this.engine.env.setHour(this.hour);
+    this.engine.onRestored = () => { this.st?.world.renew(); this.st?.scenery.renew(); };
+    this.ui = o.createUi({ root: o.root, actions: this.actions(), hour: this.hour, dataDate: this.dates, packed: o.pack?.cities }); this.lang = this.ui.lang; this.engine.env.setHour(this.hour);
     window.addEventListener('keydown', (e) => { if (!(e.target as HTMLElement).closest?.('input,textarea,select')) this.keys.add(e.code); }); window.addEventListener('keyup', (e) => this.keys.delete(e.code)); window.addEventListener('blur', () => this.keys.clear()); this.engine.start();
     const first = () => { if (o.start) void this.goTo(o.start, o.start.country).catch((e) => { console.error(e); this.ui.problem(navigator.onLine === false ? 'offline' : 'load', first); }); }; first();
   }
@@ -53,15 +56,15 @@ export class App {
   booted = false; stage = '';
   private async goTo(t: City | LonLat, country?: string): Promise<void> {
     const id = ++this.token; this.booted = false; const { lon, lat } = t, name = ('names' in t && t.names?.[this.lang]) || t.name || '', say = (f: number, s: 'data' | 'world' | 'transit' | 'finish') => { this.stage = `${s} ${Math.round(f * 100)}`; this.engine.calm(); if (id === this.token) this.ui.loading(f, s, name || undefined); }; say(0.02, 'data');
-    const [def, city, y0] = await Promise.all([this.src(), 'pop' in t ? Promise.resolve(t) : this.places.nearestCity(lon, lat).catch(() => null), Promise.race([this.baseline(this.source ?? { kind: 'live', release: '' /* heights need none */ }, lon, lat), new Promise<number>((r) => setTimeout(r, 10000, 0)) /* only a comfort for the numbers, not worth a longer wait */])]), cc = country || ('country' in t && t.country) || city?.country || ''; if (id !== this.token) return;
+    const [def, city, y0] = await Promise.all([this.src(), 'pop' in t ? Promise.resolve(t) : this.o.pack ? (POPULAR.find((c) => Math.hypot(c.lat - lat, c.lon - lon) < 0.1) ?? null) : this.places.nearestCity(lon, lat).catch(() => null), Promise.race([this.baseline(this.source ?? { kind: 'live', release: '' /* heights need none */ }, lon, lat), new Promise<number>((r) => setTimeout(r, 10000, 0)) /* only a comfort for the numbers, not worth a longer wait */])]), cc = country || ('country' in t && t.country) || city?.country || ''; if (id !== this.token) return;
     const area = makeArea(lon, lat, y0, cc, name || city?.name || ''), frame = new Frame(area), style = styleFor(cc, lat, lon), left = driveLeft(cc);
     this.leave(); this.engine.relocate(lat, lon); const nets = new Nets(frame), scenery = new Scenery({ style, left, quality: this.engine.quality, area, frame, source: def, nets }), layers = buildLayers(style, left, area, this.engine.quality);
-    const world = new World(area, def, layers, { add: (b: BlockData) => scenery.addBlock(b), remove: (k) => scenery.removeBlock(k), nets: (n) => nets.add(n) }, this.engine.quality);
+    const world = new World(area, def, layers, { add: (b: BlockData) => scenery.addBlock(b), remove: (k) => scenery.removeBlock(k), nets: (n) => nets.add(n) }, this.engine.quality); const pk = this.o.pack; if (pk) world.only = (k) => { const [bx, by] = keyTile(BLOCK_Z, k); return `buildings/14/${bx}/${by}` in pk.tiles; };
     const st: AreaState = { area, frame, style, left, world, nets, plan: null as never, scenery, transit: { stops: [], lines: [] }, sights: [], city, reach: REACH }; this.engine.scene.add(world.group, scenery.object); this.st = st; scenery.attach(world);
     const box = { x0: -REACH, z0: -REACH, x1: REACH, z1: REACH }, first = world.blocksAround(0, 0, 420); say(0.06, 'data'); this.rig.flyTo(0, 0, 760, { yaw: 0.35, pitch: 0.6, instant: true }); this.rig.setMode('free'); const horizon = scenery.horizon(); // comes from another server: beside the first blocks, not after them
     const data = Promise.all([this.transitW.load(area, frame, box).catch((e: unknown) => { console.warn('transit', e); return { stops: [], lines: [] } as TransitData; }), this.places.near(lon, lat, REACH / 1000).catch(() => [] as Place[])]);
     await Promise.race([new Promise<void>((r) => setTimeout(r, 150000)) /* a line that only drips: go with what is there, or say so */, world.needBlocks(first, (n, all) => say(0.08 + (0.62 * n) / Math.max(1, all), n ? 'world' : 'data'))]); if (id !== this.token) return; if (!first.some((k) => world.has(k))) throw new Error('no map data');
-    say(0.74, 'transit'); const [transit, sights] = await data; if (id !== this.token) return; st.transit = transit; for (const p of sights) { p.x = frame.x(p.lon); p.z = frame.z(p.lat); } for (const h of HEROES) { const p = sights.find((q) => q.id === h.wikidata || q.wikidata === h.wikidata); if (p) { p.lon = h.lon; p.lat = h.lat; p.x = frame.x(h.lon); p.z = frame.z(h.lat); p.height = h.height; p.fame = Math.max(p.fame, 92); } } st.sights = sights; const shapes = new ShapeBuilder(nets, world.terrain, area); shapes.blocked = (x, y, z) => { const o = world.obstacles.at(x, z); return !!o && y < o.top && y + 2.2 > o.base; }; st.plan = new Planner({ frame, nets, transit, shapes, needNets: (p, f) => world.needNets(p, f) }); st.plan.refine();
+    void prepareTraveller(); /* behind the loading screen nobody sees the pause */ say(0.74, 'transit'); const [transit, sights] = await data; if (id !== this.token) return; st.transit = transit; const only = pk?.cities.find((c) => Math.hypot(c.lat - lat, c.lon - lon) < 0.1)?.box; if (only) { const inside = (q: { lon: number; lat: number }) => q.lon > only[0] && q.lat > only[1] && q.lon < only[2] && q.lat < only[3]; sights.splice(0, sights.length, ...sights.filter(inside)); st.inside = (x, z) => inside({ lon: frame.lon(x), lat: frame.lat(z) }); } for (const p of sights) { p.x = frame.x(p.lon); p.z = frame.z(p.lat); } for (const h of HEROES) { const p = sights.find((q) => q.id === h.wikidata || q.wikidata === h.wikidata); if (p) { p.lon = h.lon; p.lat = h.lat; p.x = frame.x(h.lon); p.z = frame.z(h.lat); p.height = h.height; p.fame = Math.max(p.fame, 92); } } st.sights = sights; const shapes = new ShapeBuilder(nets, world.terrain, area); shapes.blocked = (x, y, z) => { const o = world.obstacles.at(x, z); return !!o && y < o.top && y + 2.2 > o.base; }; st.plan = new Planner({ frame, nets, transit, shapes, needNets: (p, f) => world.needNets(p, f) }); st.plan.refine();
     scenery.setTransit(transit); scenery.setSights(sights); say(0.84, 'finish'); this.mode = 'explore'; const t0 = performance.now(); while (id === this.token && performance.now() - t0 < 7000) { await new Promise((r) => setTimeout(r, 120)); const m = world.missingAt(0, 0, 430) + this.engine.compiling; /* the middle of the picture; what lies around fills in while the camera moves */ say(0.84 + 0.15 * clamp(1 - m / 120, 0, 1), 'finish'); if (!m && performance.now() - t0 > 500) break; } await horizon; if (id !== this.token) return;
     this.ui.area({ city, country: cc, lon, lat, sights, hasTransit: transit.lines.length > 0 }); this.rig.flyTo(0, 0, 620, { yaw: -0.25, pitch: 0.52 }); this.refreshPlates(); this.booted = true;
   }
@@ -86,7 +89,7 @@ export class App {
   private title(p: Place) { return p.names?.[this.lang] ?? (/[\u0370-\u1dff\u2e80-\uffff]/.test(p.name) && !['ja', 'zh', 'ru', 'ar'].includes(this.lang) ? p.names?.en : undefined) ?? p.name; }
   /** in the language of now, not of the search */
   private endTitle(e: RouteEnd) { const p = e.place && this.st?.sights.find((q) => q.id === e.place); return (p ? this.title(p) : e.name) || '•'; }
-  private end(e: Endpoint, p: { x: number; z: number }): RouteEnd { const s = this.st!, y = s.world.terrain.at(p.x, p.z); return e.kind === 'place' ? { x: p.x, y, z: p.z, name: this.title(e.place), place: e.place.id } : { x: p.x, y, z: p.z, name: e.kind === 'stop' ? e.name : e.label ?? '' }; }
+  private end(e: Endpoint, at: { x: number; z: number }): RouteEnd { const s = this.st!, p = (e.kind === 'place' && frontOf(e.place.wikidata ?? e.place.id, s.frame)) || at, y = s.world.terrain.at(p.x, p.z); return e.kind === 'place' ? { x: p.x, y, z: p.z, name: this.title(e.place), place: e.place.id } : { x: p.x, y, z: p.z, name: e.kind === 'stop' ? e.name : e.label ?? '' }; }
   private async locate(): Promise<Endpoint | null> {
     const pos = await new Promise<GeolocationPosition | null>((r) => { if (!navigator.geolocation) return r(null); navigator.geolocation.getCurrentPosition(r, () => r(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }); }); if (!pos) return null; const { longitude: lon, latitude: lat } = pos.coords;
     if (!this.st || Math.hypot(this.st.frame.x(lon), this.st.frame.z(lat)) > this.st.reach * 0.8) await this.goTo({ lon, lat }); const f = this.st!.frame; return { kind: 'point', x: f.x(lon), z: f.z(lat), from: 'gps', label: this.streetAt(f.x(lon), f.z(lat)) };
@@ -95,7 +98,7 @@ export class App {
   private findPlaces(q: string): Endpoint[] {
     const s = this.st; if (!s) return []; const k = norm(q), out: { e: Endpoint; w: number }[] = [], score = (t: string) => { const n = norm(t), i = n.indexOf(k); return i < 0 ? 0 : i === 0 ? 3 : /[\s\-'’(]/.test(n[i - 1]) ? 2 : k.length > 2 ? 0.7 : 0; };
     for (const p of s.sights) { const w = Math.max(score(p.name), ...Object.values(p.names ?? {}).map((n) => score(n!))); if (w) out.push({ e: { kind: 'place', place: p }, w: w + p.fame / 30 }); }
-    const seen = new Set<string>(); s.transit.stops.forEach((q2, i) => { const w = score(q2.name); if (!w || seen.has(q2.name + q2.mode)) return; seen.add(q2.name + q2.mode); out.push({ e: { kind: 'stop', stop: i, name: q2.name, mode: q2.mode, lines: q2.lines }, w: w + (q2.mode === 'bus' ? 0 : 0.8) + Math.min(q2.lines.length, 8) * 0.05 - Math.hypot(q2.x, q2.z) / 20000 }); });
+    const seen = new Set<string>(); s.transit.stops.forEach((q2, i) => { const w = score(q2.name); if (!w || (s.inside && !s.inside(q2.x, q2.z)) || seen.has(q2.name + q2.mode)) return; seen.add(q2.name + q2.mode); out.push({ e: { kind: 'stop', stop: i, name: q2.name, mode: q2.mode, lines: q2.lines }, w: w + (q2.mode === 'bus' ? 0 : 0.8) + Math.min(q2.lines.length, 8) * 0.05 - Math.hypot(q2.x, q2.z) / 20000 }); });
     for (const n of s.nets.streets(k, 12)) out.push({ e: { kind: 'point', x: n.x, z: n.z, label: n.name, from: 'street' }, w: score(n.name) - 0.2 }); return out.sort((a, b) => b.w - a.w).slice(0, 14).map((o) => o.e);
   }
 
@@ -112,8 +115,13 @@ export class App {
     const e = this.ends.to, q = out[out.length - 1]?.pts, m = q?.length ?? 0; if (r.gap && e && m >= 3) { const a = [q[m - 3], q[m - 1]], N = Math.max(2, Math.ceil(r.gap / 12)), pts: number[] = []; for (let k = 0; k <= N; k++) { const x = a[0] + ((e.x - a[0]) * k) / N, z = a[1] + ((e.z - a[1]) * k) / N; pts.push(x, s.world.terrain.at(x, z), z); } out.push({ pts, color: '#8a8f98', dotted: true, width: 3.5 }); } // no street goes on to the sight itself: the last metres as a thin link
     return out;
   }
+  /** once the map stands still, the vehicles of the shown route are built one by one */
+  private readyFor(r: RouteOption, s: AreaState) {
+    clearTimeout(this.soon); const legs = r.legs.map((l, i) => [l, i] as const).filter(([l]) => l.kind === 'ride').slice(0, 3), next = () => { const e = legs.shift(); if (!e || this.route !== r || this.st !== s || this.player) return; void prepareVehicle(...vehicleOf(e[0], e[1], { transit: s.transit, style: s.style, driveLeft: s.left })).then(() => { this.soon = window.setTimeout(next, 500); }); }; this.soon = window.setTimeout(next, 1500);
+  }
+  private soon = 0;
   private preview(r: RouteOption | null) {
-    this.route = r; if (!this.st || !r) { this.ribbons.clear(); this.refreshPlates(); return; } const lines = this.legLines(r); this.ribbons.set(lines, 2.5); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const l of lines) for (let i = 0; i < l.pts.length; i += 3) { x0 = Math.min(x0, l.pts[i]); x1 = Math.max(x1, l.pts[i]); z0 = Math.min(z0, l.pts[i + 2]); z1 = Math.max(z1, l.pts[i + 2]); }
+    this.route = r; if (!this.st || !r) { this.ribbons.clear(); this.refreshPlates(); return; } this.readyFor(r, this.st); const lines = this.legLines(r); this.ribbons.set(lines, 2.5); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const l of lines) for (let i = 0; i < l.pts.length; i += 3) { x0 = Math.min(x0, l.pts[i]); x1 = Math.max(x1, l.pts[i]); z0 = Math.min(z0, l.pts[i + 2]); z1 = Math.max(z1, l.pts[i + 2]); }
     if (x1 > x0) { this.rig.setMode('free'); const v = this.engine.view, H = this.engine.size.h, edge = (f: number, px: number) => (f * H) / Math.max(f * H - px, f * H * 0.55); /* both ends with their plates inside the part that no panel covers */ this.rig.flyTo((x0 + x1) / 2, (z0 + z1) / 2, clamp(Math.max(((x1 - x0) / v.w) * edge(v.w, 130), ((z1 - z0) / v.h) * edge(v.h, 60)) * 1.3 + 160, 260, 13000), { yaw: 0, pitch: 0.95 }); } this.refreshPlates();
   }
 
@@ -145,8 +153,8 @@ export class App {
   private sightAt(g: THREE.Vector3): Place | undefined { let b: Place | undefined, bd = 1e9; for (const p of this.st!.sights) { const d = Math.hypot(p.x - g.x, p.z - g.z) - Math.min((p.size ?? 30) / 2, 90); if (d < 14 && d - p.fame * 0.1 < bd) { bd = d - p.fame * 0.1; b = p; } } return b; }
   private refreshPlates() {
     const s = this.st; if (!s) return; if (this.player) return this.journeyPlates(this.player); const out: Plate[] = [], T = s.world.terrain, y = (x: number, z: number, h: number) => T.at(x, z) + h, c = this.rig.at, onRoute = this.route && this.mode !== 'explore';
-    for (const p of s.sights.filter((q) => q.cat !== 'station') /* the stops have plates of their own */.sort((a, b) => b.fame - Math.hypot(b.x - c.x, b.z - c.z) / 60 - a.fame + Math.hypot(a.x - c.x, a.z - c.z) / 60).slice(0, 90)) out.push({ id: p.id, text: this.title(p), x: p.x, z: p.z, y: y(p.x, p.z, (p.height ?? 14) + 5), prio: p.fame, kind: 'sight', far: 500 + p.fame * 55 });
-    if (onRoute) { const { from, to } = this.ends; if (from) out.push({ id: 'from', text: this.endTitle(from), x: from.x, z: from.z, y: y(from.x, from.z, 4), prio: 900, kind: 'from' }); if (to) { const p = s.sights.find((q) => q.id === to.place); out.push({ id: 'to', text: this.endTitle(to), x: to.x, z: to.z, y: y(to.x, to.z, (p?.height ?? 6) + 6), prio: 950, kind: 'to' }); }
+    for (const p of s.sights.filter((q) => q.cat !== 'station' && q.fame > 9) /* the stops have plates of their own, brands (theme parks, company museums) get none */.sort((a, b) => b.fame - Math.hypot(b.x - c.x, b.z - c.z) / 60 - a.fame + Math.hypot(a.x - c.x, a.z - c.z) / 60).slice(0, 90)) out.push({ id: p.id, text: this.title(p), x: p.x, z: p.z, y: y(p.x, p.z, (p.height ?? 14) + 5), prio: p.fame, kind: 'sight', far: 500 + p.fame * 55 });
+    if (onRoute) { const { from, to } = this.ends; if (from) out.push({ id: 'from', text: this.endTitle(from), x: from.x, z: from.z, y: y(from.x, from.z, 4), prio: 900, kind: 'from' }); if (to) { const p = s.sights.find((q) => q.id === to.place), o = p ?? to; out.push({ id: 'to', text: this.endTitle(to), x: o.x, z: o.z, y: y(o.x, o.z, (p?.height ?? 6) + 6), prio: 950, kind: 'to' }); }
       for (const l of this.route!.legs) if (l.kind === 'ride' && l.line) { const line = s.transit.lines.find((x) => x.id === l.line)!; for (const i of [l.from.stop!, l.to.stop!]) { const q = s.transit.stops[i]; out.push({ id: `s${i}`, text: q.name || '•', x: q.x, z: q.z, y: Math.max(q.y, T.at(q.x, q.z)) + 4.2, prio: 800, kind: 'stop', color: line.color }); } } }
     else for (const [i, q] of s.transit.stops.entries()) { const d = Math.hypot(q.x - c.x, q.z - c.z); if (q.name && d < (q.mode === 'bus' ? 350 : 1100)) out.push({ id: `s${i}`, text: q.name, x: q.x, z: q.z, y: Math.max(q.y, T.at(q.x, q.z)) + 4.2, prio: q.mode === 'bus' ? 5 : 18, kind: 'stop', color: s.transit.lines.find((l) => l.id === q.lines[0])?.color, far: q.mode === 'bus' ? 330 : 1300 }); }
     this.plates.set(out);
@@ -155,7 +163,7 @@ export class App {
   /** On the way: the destination, the next stop and a few famous neighbours. */
   private journeyPlates(p: JourneyPlayer) {
     const s = this.st!, out: Plate[] = [], T = s.world.terrain, f = p.frame, map = this.rig.mode === 'bird', { from, to } = this.ends, c = this.subject?.head ?? this.rig.at, leg = p.timeline.legs[f.leg], next = p.timeline.legs[f.leg + 1], near = (x: number, z: number) => Math.hypot(x - c.x, z - c.z);
-    if (to) { const q = s.sights.find((k) => k.id === to.place); out.push({ id: 'to', text: this.endTitle(to), x: to.x, z: to.z, y: T.at(to.x, to.z) + (q?.height ?? 6) + 6, foot: q && (q.height ?? 0) > 20 ? T.at(q.x, q.z) + 12 : undefined, prio: 950, kind: 'to' }); } if (map && from) out.push({ id: 'from', text: this.endTitle(from), x: from.x, z: from.z, y: T.at(from.x, from.z) + 4, prio: 900, kind: 'from' });
+    if (to) { const q = s.sights.find((k) => k.id === to.place), o = q ?? to; out.push({ id: 'to', text: this.endTitle(to), x: o.x, z: o.z, y: T.at(o.x, o.z) + (q?.height ?? 6) + 6, foot: q && (q.height ?? 0) > 20 ? T.at(q.x, q.z) + 12 : undefined, prio: 950, kind: 'to' }); } if (map && from) out.push({ id: 'from', text: this.endTitle(from), x: from.x, z: from.z, y: T.at(from.x, from.z) + 4, prio: 900, kind: 'from' });
     const stop = f.avatar.inVehicle ? f.nextStop : leg?.kind === 'walk' && next?.kind === 'ride' ? next.from.stop : undefined, ride = f.avatar.inVehicle ? leg : next; if (stop !== undefined && !(s.transit.stops[stop].underground && f.avatar.inVehicle)) { const q = s.transit.stops[stop]; if (q.name) out.push({ id: `s${stop}`, text: q.name, x: q.x, z: q.z, y: Math.max(q.y, T.at(q.x, q.z)) + 4.6, prio: 800, kind: 'stop', color: s.transit.lines.find((l) => l.id === ride?.line)?.color }); }
     for (const q of s.sights.filter((k) => k.fame >= (map ? 30 : 42) && k.id !== to?.place && k.cat !== 'station' && near(k.x, k.z) < (map ? 1500 : 150 + k.fame * 14)).sort((a, b) => b.fame - near(b.x, b.z) / 40 - a.fame + near(a.x, a.z) / 40).slice(0, 12)) out.push({ id: q.id, text: this.title(q), x: q.x, z: q.z, y: T.at(q.x, q.z) + (q.height ?? 14) + 5, prio: q.fame - near(q.x, q.z) / 40, kind: 'sight' });
     this.plates.set(out);

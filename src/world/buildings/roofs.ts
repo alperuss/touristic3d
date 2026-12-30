@@ -61,7 +61,7 @@ export class RoofPlan {
       if (kind === 'skel') { this.sk = skeleton(this.rings.map((r) => r.p)); if (!this.sk) { kind = 'flat'; for (const k of [1.4, 0.8, 0.45]) if (this.bandRings(rise * k, o.overhang)) { kind = 'band'; break; } } else { const k = rise / this.sk.tmax; if (k > 2.4 && R !== Roof.Mansard && R !== Roof.Pyramidal) rise = this.sk.tmax * 2.4; } }
     }
     if (kind === 'flat') rise = 0; this.kind = kind; this.eave = o.top - rise; this.rise = rise; this.deck = kind === 'flat' ? o.top - (o.canopy ? 0 : o.parapet) : NaN;
-    if (kind === 'skillion') { const h = o.axis + Math.PI / 2; this.dirX = Math.sin(h); this.dirZ = -Math.cos(h); if (o.seed & 1) { this.dirX *= -1; this.dirZ *= -1; } this.s0 = Infinity; this.s1 = -Infinity; for (let i = 0; i < n; i++) { const s = p[i * 2] * this.dirX + p[i * 2 + 1] * this.dirZ; this.s0 = Math.min(this.s0, s); this.s1 = Math.max(this.s1, s); } }
+    if (kind === 'skillion') { const h = o.axis + Math.PI / 2; this.dirX = Math.sin(h); this.dirZ = -Math.cos(h); this.s0 = Infinity; this.s1 = -Infinity; for (let i = 0; i < n; i++) { const s = p[i * 2] * this.dirX + p[i * 2 + 1] * this.dirZ; this.s0 = Math.min(this.s0, s); this.s1 = Math.max(this.s1, s); } }
   }
   readonly rise: number; inner: number[][] | null = null /* flat part of a truncated roof */; private bandD = 0;
   /** inset rings of a truncated roof; party walls keep their line */

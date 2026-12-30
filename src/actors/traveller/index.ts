@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Anim } from '../../contracts';
 import { angleDelta, clamp, damp, lerp, rng, smooth, smoothstep } from '../../core/math';
+import { shadowTwin } from '../../world/detail';
 import * as M from './anims';
 import { acquireModel, releaseModel, type StyleId } from './model';
 import { A, AN, armAt, P, Rig } from './rig';
@@ -37,7 +38,7 @@ export function createTraveller(opts: TravellerOptions = {}): Traveller {
   const skeleton = new THREE.Skeleton(bones, model.bones.map((b) => new THREE.Matrix4().makeTranslation(-b.pos[0], -b.pos[1], -b.pos[2])));
   const share = () => { const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(model.geometry.attributes)) g.setAttribute(n, a); g.setIndex(model.geometry.index); g.boundingSphere = model.geometry.boundingSphere; g.boundingBox = model.geometry.boundingBox; return g; };
   const make = (mat: THREE.Material) => { const m = new THREE.SkinnedMesh(share(), mat); m.bind(skeleton, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.7); m.castShadow = m.receiveShadow = true; root.add(m); return m; };
-  const mesh = make(model.material); mesh.name = 'traveller-body';
+  const mesh = make(model.material); mesh.name = 'traveller-body'; shadowTwin(mesh, 0.05, mesh.geometry.attributes.skinIndex as THREE.BufferAttribute);
   let ghost: THREE.SkinnedMesh | null = null; // in first person the body is invisible but still throws its shadow
 
   const rig = new Rig(body, model.bones), now = new Float32Array(P.Count), from = new Float32Array(P.Count), next = new Float32Array(P.Count), mixA = new Float32Array(P.Count);
