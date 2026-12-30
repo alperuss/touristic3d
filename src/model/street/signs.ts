@@ -45,12 +45,14 @@ export function drawSign(c: Ctx, s: SignInfo) {
 }
 
 const COLS = 2, ROWS = 5, W = SLOT[0] * COLS, H = SLOT[1] * ROWS;
+/** something printed: signs of the stops, prints in the stations */
+export const printed = (map: THREE.Texture) => extend(new THREE.MeshBasicMaterial({ map }), { key: 'stop-sign', color: 'diffuseColor.rgb *= mix( 0.97, 0.8, gEnv.y );' });
 /** the picture with places for ten stops; the least recently used one is painted over when a new stop comes near */
 export class SignBoard {
   readonly mesh: THREE.Mesh; private cv = document.createElement('canvas'); private c: Ctx; private tex: THREE.CanvasTexture; private g = new THREE.BufferGeometry(); private slot = new Map<string, { at: number; used: number }>(); private free = Array.from({ length: COLS * ROWS }, (_, i) => COLS * ROWS - 1 - i); private clock = 0; private p: number[] = []; private uv: number[] = []; private i: number[] = [];
   constructor() {
     this.cv.width = W; this.cv.height = H; this.c = this.cv.getContext('2d')!; const t = (this.tex = new THREE.CanvasTexture(this.cv)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    const m = extend(new THREE.MeshBasicMaterial({ map: t }), { key: 'stop-sign', cutaway: true, color: 'diffuseColor.rgb *= mix( 0.97, 0.8, gEnv.y );' }); m.name = 'stop-sign'; this.mesh = new THREE.Mesh(this.g, m); this.mesh.name = 'stop-signs'; this.mesh.frustumCulled = false; this.mesh.visible = false;
+    const m = printed(t); m.name = 'stop-sign'; this.mesh = new THREE.Mesh(this.g, m); this.mesh.name = 'stop-signs'; this.mesh.frustumCulled = false; this.mesh.visible = false;
   }
   begin() { this.clock++; this.p.length = this.uv.length = this.i.length = 0; }
   /** writes the signs of a stop standing at x, y, z with heading h; false when all places are taken */

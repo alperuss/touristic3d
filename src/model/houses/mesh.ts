@@ -4,7 +4,7 @@ const grow = <T extends Arr>(a: T, n: number): T => { if (n <= a.length) return 
 /** units per metre of the edge distances; `FAR` = no line; heights above the ground floor are stored with this offset, they may be negative */
 export const EU = 64, FAR = 1000, V0 = 100;
 
-export interface MeshData { /** x,y,z,0 in units of `scale` metres, y over `y0` */ pos: Int16Array<ArrayBuffer>; nor: Int8Array<ArrayBuffer>; col: Uint8Array<ArrayBuffer>; edge: Uint16Array<ArrayBuffer>; fac: Uint8Array<ArrayBuffer>; idx: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>; scale: number; y0: number; /** half extents in units */ box: number[] }
+export interface MeshData { /** x,y,z,0 in units of `scale` metres, y over `y0` */ pos: Int16Array<ArrayBuffer>; nor: Int8Array<ArrayBuffer>; col: Uint8Array<ArrayBuffer>; edge: Uint16Array<ArrayBuffer>; fac: Uint8Array<ArrayBuffer>; idx: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>; scale: number; y0: number; /** half extents in units */ box: number[]; /** number of indices of the big houses, which come first (far cells) */ cut: number }
 
 export class Shell {
   private p = new Float32Array(3 * 16384); private n = new Int8Array(4 * 16384); private c = new Uint8Array(4 * 16384); private e = new Uint16Array(4 * 16384); private f = new Uint32Array(2 * 16384); private i = new Uint32Array(3 * 16384); nv = 0; ni = 0;
@@ -34,6 +34,6 @@ const T = (i: number, a: number, c: number) => this.v(P[i * 2], Y, P[i * 2 + 1],
   done(): MeshData | null {
     const n = this.nv; if (!this.ni) return null; const p = this.p; let y0 = Infinity, y1 = -Infinity, r = 0; for (let i = 0; i < n * 3; i += 3) { const x = Math.abs(p[i]), y = p[i + 1], z = Math.abs(p[i + 2]); if (x > r) r = x; if (z > r) r = z; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     const mid = (y0 + y1) / 2, scale = Math.max(r, y1 - mid, 1) / 32760, pos = new Int16Array(n * 4), k = 1 / scale, box = [0, 0, 0]; for (let i = 0, j = 0; i < n * 3; i += 3, j += 4) { const X = Math.round(p[i] * k), Y = Math.round((p[i + 1] - mid) * k), Z = Math.round(p[i + 2] * k); pos[j] = X; pos[j + 1] = Y; pos[j + 2] = Z; if (Math.abs(X) > box[0]) box[0] = Math.abs(X); if (Math.abs(Y) > box[1]) box[1] = Math.abs(Y); if (Math.abs(Z) > box[2]) box[2] = Math.abs(Z); }
-    return { pos, nor: this.n.slice(0, n * 4), col: this.c.slice(0, n * 4), edge: this.e.slice(0, n * 4), fac: new Uint8Array(this.f.slice(0, n * 2).buffer), idx: n < 65536 ? new Uint16Array(this.i.subarray(0, this.ni)) : this.i.slice(0, this.ni), scale, y0: mid, box };
+    return { pos, nor: this.n.slice(0, n * 4), col: this.c.slice(0, n * 4), edge: this.e.slice(0, n * 4), fac: new Uint8Array(this.f.slice(0, n * 2).buffer), idx: n < 65536 ? new Uint16Array(this.i.subarray(0, this.ni)) : this.i.slice(0, this.ni), scale, y0: mid, box, cut: this.ni };
   }
 }

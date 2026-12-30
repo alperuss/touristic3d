@@ -3,8 +3,8 @@
 /* until the scene plays, and wherever it cannot */
 .t3 .still { position: absolute; inset: 0; background: #eaf0f4 url('/start.jpg') 50% 50% / cover no-repeat; transition: opacity .9s; } .t3[dir='rtl'] .still { transform: scaleX(-1); }
 .t3 .land.live .still { opacity: 0; }
-.t3 .fade { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(243 247 250 / .96) 0, rgb(243 247 250 / .86) 27%, rgb(243 247 250 / 0) 54%), linear-gradient(0deg, rgb(243 247 250 / .97) 0, rgb(243 247 250 / .8) 84px, rgb(243 247 250 / 0) 190px), linear-gradient(180deg, rgb(243 247 250 / .8) 0, rgb(243 247 250 / 0) 120px); }
-.t3[dir='rtl'] .fade { background: linear-gradient(270deg, rgb(243 247 250 / .96) 0, rgb(243 247 250 / .86) 27%, rgb(243 247 250 / 0) 54%), linear-gradient(0deg, rgb(243 247 250 / .97) 0, rgb(243 247 250 / .8) 84px, rgb(243 247 250 / 0) 190px), linear-gradient(180deg, rgb(243 247 250 / .8) 0, rgb(243 247 250 / 0) 120px); }
+.t3 .fade { --to: 90deg; --w: 40vw; /* the words, see Landing.words */ position: absolute; inset: 0; background: linear-gradient(var(--to), rgb(243 247 250 / .96) 0, rgb(243 247 250 / .88) calc(var(--w) * .6), rgb(243 247 250 / .8) calc(var(--w) * .92), rgb(243 247 250 / 0) calc(var(--w) * 1.12 + 40px)), linear-gradient(0deg, rgb(243 247 250 / .97) 0, rgb(243 247 250 / .8) 84px, rgb(243 247 250 / 0) 190px), linear-gradient(180deg, rgb(243 247 250 / .8) 0, rgb(243 247 250 / 0) 120px); }
+.t3[dir='rtl'] .fade { --to: 270deg; }
 
 .t3 .land-top { position: relative; display: flex; align-items: center; gap: 12px; padding: calc(22px + var(--st)) calc(var(--pad) + var(--sr)) 0 calc(var(--pad) + var(--sl)); z-index: 2; }
 .t3 .brand { display: inline-flex; align-items: center; gap: 10px; }
@@ -14,9 +14,9 @@
 .t3 .land-body { position: relative; z-index: 1; margin-block: auto; width: min(620px, 100%); max-width: calc(46% + 60px); box-sizing: content-box; padding: clamp(10px, 3cqh, 34px) calc(var(--pad) + var(--sr)) clamp(10px, 3cqh, 30px) calc(var(--pad) + var(--sl)); }
 .t3 .land h1 { font: 600 clamp(36px, min(4.5vw, 8.6cqh), 66px)/1.05 var(--display); letter-spacing: -.025em; text-wrap: balance; }
 .t3 .land h1.small { font-size: clamp(30px, 3.2vw, 46px); }
-.t3:is(:lang(ja), :lang(zh), :lang(ar)) .land h1 { font-size: clamp(32px, 3.9vw, 56px); line-height: 1.22; } .t3:is(:lang(ja), :lang(zh)) .land h1 { text-wrap: wrap; }
+.t3:is(:lang(ja), :lang(zh), :lang(ar)) .land h1 { font-size: clamp(32px, 3.9vw, 56px); line-height: 1.22; } .t3:lang(zh) .land h1 { text-wrap: wrap; }
 .t3 .land .lead { margin-top: 16px; max-width: 44ch; font-size: 17.5px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; } .t3 .land .way { color: var(--ink); font-weight: 600; }
-.t3 .combo { position: relative; display: flex; gap: 10px; margin-top: clamp(16px, 3cqh, 28px); } .t3 .combo .btn { flex: none; min-height: 56px; border-radius: 28px; }
+.t3 .combo { position: relative; display: flex; gap: 10px; margin-top: clamp(16px, 3cqh, 28px); } .t3 .combo .btn { flex: none; min-height: 56px; border-radius: 28px; background: rgb(255 255 255 / .82); }
 .t3 .field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 8px 0 20px; border-radius: 28px; background: #fff; box-shadow: 0 0 0 1.5px rgb(11 27 77 / .16), 0 10px 30px rgb(11 27 77 / .12); } .t3[dir='rtl'] .field { padding: 0 20px 0 8px; } .t3 .field > .ic { color: var(--royal-2); }
 .t3 .field input { flex: 1; width: 100%; height: 100%; border: 0; background: none; font-size: 17px; font-weight: 500; }
 .t3 .field input::placeholder { color: #5d6a8a; opacity: 1; }
@@ -47,7 +47,7 @@
 
 @media (max-width: 719px) {
   .t3 .land { --pad: 18px; } .t3 .still { background-image: url('/start-s.jpg'); background-position: 50% 0; background-size: 100% auto; }
-  .t3 .fade, .t3[dir='rtl'] .fade { background: linear-gradient(0deg, rgb(247 249 252 / .98) 0, rgb(247 249 252 / .96) 45%, rgb(247 249 252 / .82) 54%, rgb(247 249 252 / 0) 70%), linear-gradient(180deg, rgb(243 247 250 / .85) 0, rgb(243 247 250 / 0) 90px); }
+  .t3 .fade { background: linear-gradient(0deg, rgb(247 249 252 / .98) 0, rgb(247 249 252 / .96) 45%, rgb(247 249 252 / .82) 54%, rgb(247 249 252 / 0) 70%), linear-gradient(180deg, rgb(243 247 250 / .85) 0, rgb(243 247 250 / 0) 90px); }
   .t3 .land-top { padding-top: calc(12px + var(--st)); } .t3 .mark { width: 30px; height: 30px; } .t3 .word { font-size: 19px; } .t3 .land-top .pickbox { padding: 0 12px; min-height: 40px; font-size: 14px; } .t3 .land-top .pickbox select { max-width: 104px; }
   .t3 .land-body { width: auto; max-width: none; margin-block: auto 0; padding-block: 8px 16px; } .t3 .land h1 { font-size: clamp(31px, 9.4vw, 42px); } .t3 .land h1.small { font-size: clamp(26px, 7.6vw, 34px); } .t3:is(:lang(ja), :lang(zh), :lang(ar)) .land h1 { font-size: clamp(27px, 8vw, 36px); }
   .t3 .land .lead { margin-top: 9px; font-size: 15.5px; line-height: 1.42; }
@@ -59,6 +59,12 @@
   .t3 .land.typing .land-body { margin-block: 0 auto; } .t3 .land.typing :is(h1, .lead, .trips, .land-row) { display: none; } .t3 .land.typing .tags { flex-wrap: wrap; } .t3 .land.typing .land-steps { visibility: hidden; } .t3 .land.typing .fade { background: var(--paper); } .t3 .land.typing .combo .opts { max-height: 60cqh; }
 }
 @media (max-width: 719px) and (max-height: 720px) { .t3 .land .land-body:has(.combo) .lead { display: none; } }
-@media (max-width: 719px) and (max-height: 600px) { .t3 .pops.trips { display: none; } }
+@media (max-width: 719px) and (max-height: 560px) { .t3 .pops:not(.trips) { display: none; } }
+/* low windows: every part gets flatter, and of the two rows the examples stay */
 @media (min-width: 720px) and (max-height: 800px) { .t3 .land-body .tags { max-height: 40px; padding: 1px; overflow: hidden; } }
-@media (min-width: 720px) and (max-height: 560px) { .t3 .pops { display: none; } .t3 .land .lead { font-size: 15px; margin-top: 8px; } .t3 .land-top { padding-top: 14px; } }
+@media (min-width: 720px) and (max-height: 700px) {
+  .t3 .land-top { padding-top: calc(14px + var(--st)); } .t3 .land h1 { font-size: 36px; } .t3 .land .lead { margin-top: 10px; font-size: 16px; line-height: 1.42; } .t3 .combo { margin-top: 14px; } .t3 .pops { margin-top: 13px; } .t3 .tags { margin-top: 7px; }
+  .t3 .demo-l { gap: 0; margin-top: 3px; } .t3 .demo { min-height: 34px; padding-block: 2px; font-size: 14.5px; } .t3 .demo-p { width: 26px; height: 26px; } .t3 .land-body { padding-block: 8px 12px; } .t3 .land-steps { padding-bottom: calc(var(--credit) + 10px + var(--sb)); }
+}
+@media (min-width: 720px) and (max-height: 580px) { .t3 .pops:not(.trips) { display: none; } }
+@media (min-width: 720px) and (max-height: 470px) { .t3 .land h1 { font-size: 30px; } .t3 .combo .btn { min-height: 48px; } .t3 .field { height: 48px; } .t3 .demo-l { flex-direction: row; gap: 8px; width: max-content; max-width: calc(100vw - var(--pad) * 2); overflow-x: auto; scrollbar-width: none; } .t3 .demo { flex: none; background: rgb(255 255 255 / .86); padding-inline: 5px 14px; } .t3 .demo-t small { display: none; } }

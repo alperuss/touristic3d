@@ -24,6 +24,16 @@ export function grove(t: ArrayLike<number>, cx: number, cz: number, w: number, d
     const v = r(), to = v < 0.5 ? 0x9bb36a : 0x3f7a5e, f = Math.abs(v - 0.5) * 0.5, l = 0.93 + r() * 0.12; for (const [e, col] of [[0, k.dark], [4, k.light]] as const) { const b = blend(col, to, k.shape === Shape.Round && k.light === 0xf3d3d5 ? 0 : f); g.c[n * 8 + e] = Math.min(255, ((b >> 16) & 255) * l); g.c[n * 8 + e + 1] = Math.min(255, ((b >> 8) & 255) * l); g.c[n * 8 + e + 2] = Math.min(255, (b & 255) * l); g.c[n * 8 + e + 3] = 255; }
   } return g;
 }
+/**
+ * A tree between the camera and the traveller (gFocus) or his vehicle sinks away as a whole and grows again behind it; its shadow stays.
+ * uCrown: radius of the crown, its lower and its upper end in the space of the model.
+ */
+const ASIDE = /* glsl */`
+  if ( gFocus.w > 0.01 ) { vec3 o = instanceMatrix[ 3 ].xyz, a = cameraPosition, ab = gFocus.xyz - a; float sy = instanceMatrix[ 1 ].y, ride = step( 1.0, gFocus.w ), u = clamp( dot( o.xz - a.xz, ab.xz ) / max( dot( ab.xz, ab.xz ), 0.01 ), 0.0, 1.0 ), d = distance( o.xz, a.xz + ab.xz * u ), y = a.y + ab.y * u - o.y;
+    float R = uCrown.x * length( instanceMatrix[ 0 ].xyz ) + gFocus.w * u * 0.8, crown = ( 1.0 - smoothstep( R, R + 1.0 + ride * 2.0, d ) ) * smoothstep( -1.4, -0.3, y - uCrown.y * sy ) * ( 1.0 - smoothstep( 0.0, 1.5, y - uCrown.z * sy ) ), trunk = ( 1.0 - smoothstep( 0.5, 1.0, d ) ) * ( 1.0 - smoothstep( 0.0, 1.5, y - uCrown.z * sy ) ) * ( 1.0 - ride * smoothstep( 0.2, 0.5, u ) );
+    transformed *= 1.0 - max( crown, trunk ); }`;
+/** radius, lower and upper end of the crown of a model */
+export function crownOf(g: THREE.BufferGeometry): THREE.Vector3 { const p = g.getAttribute('position'); let r = 0, top = 0, low = 1e9; for (let i = 0; i < p.count; i++) { r = Math.max(r, Math.hypot(p.getX(i), p.getZ(i))); top = Math.max(top, p.getY(i)); } for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i), p.getZ(i)) > r * 0.45) low = Math.min(low, p.getY(i)); return new THREE.Vector3(r, low, top); }
 /** share of the trees that stay at a distance of d metres */
 export const share = (d: number) => (d < 130 ? 1 : (130 / d) ** 0.85);
 
@@ -38,13 +48,13 @@ class Set1 { // one shape at one level
 
 export class TreesLayer implements TileLayer {
   readonly name = 'trees'; readonly lods = [{ radius: 1500 }]; readonly object = new THREE.Group();
-  private groves = new Map<THREE.Object3D, Grove>(); private sets: (Set1 | null)[] = []; private mat: THREE.Material | null = null; private at = new THREE.Vector3(1e9, 0, 0); private dir = new THREE.Vector3(); private sig = -1; private k = 1; private v = new THREE.Vector3();
+  private groves = new Map<THREE.Object3D, Grove>(); private sets: (Set1 | null)[] = []; private at = new THREE.Vector3(1e9, 0, 0); private dir = new THREE.Vector3(); private sig = -1; private k = 1; private v = new THREE.Vector3();
   constructor() { this.object.name = 'trees'; }
   async build(cell: CellData): Promise<THREE.Object3D | null> { if (cell.trees.length < 6) return null; const o = new THREE.Object3D(), g = grove(cell.trees, cell.cx, cell.cz, cell.w, cell.d); o.name = 'trees'; g.owner = o; this.groves.set(o, g); return o; }
   release(o: THREE.Object3D) { this.groves.delete(o); this.sig = -1; }
   private set(s: number, far: boolean): Set1 {
-    const i = s * 2 + (far ? 1 : 0); this.mat ??= Object.assign(solid({ instanced: true, cutaway: true, key: 'tree', glow: 'totalEmissiveRadiance += diffuseColor.rgb * 0.13 * ( 1.0 - gEnv.y );' /* leaves let light through */, pars: 'uniform vec4 gEnv;', vertex: '{ float w = transformed.y * transformed.y * 0.00055 * gEnv.w; transformed.xz += w * vec2( sin( gEnv.x * 1.3 + instanceMatrix[ 3 ].x * 0.21 ), cos( gEnv.x * 1.1 + instanceMatrix[ 3 ].z * 0.23 ) ); }' }), { name: 'tree' });
-    let q = this.sets[i]; if (!q) { q = this.sets[i] = new Set1(treeModel(s, far).build(), this.mat, far ? 3600 : 420, `trees:${s}:${far ? 'far' : 'near'}`); q.mesh.castShadow = !far; this.object.add(q.mesh); } return q;
+    const i = s * 2 + (far ? 1 : 0); if (this.sets[i]) return this.sets[i]!; const geo = treeModel(s, far).build(), mat = Object.assign(solid({ instanced: true, key: 'tree', glow: 'totalEmissiveRadiance += diffuseColor.rgb * 0.13 * ( 1.0 - gEnv.y );' /* leaves let light through */, pars: 'uniform vec4 gEnv; uniform vec4 gFocus; uniform vec3 uCrown;', uniforms: { uCrown: { value: crownOf(geo) } }, vertex: '{ float w = transformed.y * transformed.y * 0.00055 * gEnv.w; transformed.xz += w * vec2( sin( gEnv.x * 1.3 + instanceMatrix[ 3 ].x * 0.21 ), cos( gEnv.x * 1.1 + instanceMatrix[ 3 ].z * 0.23 ) ); }' + ASIDE }), { name: 'tree' });
+    const q = (this.sets[i] = new Set1(geo, mat, far ? 3600 : 420, `trees:${s}:${far ? 'far' : 'near'}`)); q.mesh.castShadow = !far; this.object.add(q.mesh); return q;
   }
   update(f: FrameInfo) {
     let sig = clearings.version * 31 + f.quality.length, host: THREE.Object3D | null = null; for (const o of this.groves.keys()) { const g = o.parent; if (g?.visible) { sig = (sig * 33 + o.id) | 0; host ??= g.parent; } }

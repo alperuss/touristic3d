@@ -19,7 +19,7 @@ export { entranceHeading, streetStairs, type StopsContext } from './plan';
 const NEAR = 62, FAR = 300, SIGNS = 120, BAND = 0.12, KEEP = 70 /* models kept */, SCALE = { low: 0.55, medium: 0.8, high: 1, ultra: 1.35 } as const;
 let sheet: THREE.Material | null = null;
 /** clear acrylic, seen from both sides */
-const sheetMaterial = () => { if (sheet) return sheet; const m = solid({ transparent: true, opacity: 0.3, side: THREE.DoubleSide, cutaway: true }); m.depthWrite = false; m.forceSinglePass = true; m.name = 'sheet'; return (sheet = m); };
+const sheetMaterial = () => { if (sheet) return sheet; const m = solid({ transparent: true, opacity: 0.3, side: THREE.DoubleSide }); m.depthWrite = false; m.forceSinglePass = true; m.name = 'sheet'; return (sheet = m); };
 
 export class Stops implements WorldPart {
   readonly object = new THREE.Group(); readonly look: PropStyle; private planner: StopPlanner; private solids = new Merged(streetMaterial(), 'stops'); private sheets = new Merged(sheetMaterial(), 'stop-sheets', { cast: false, receive: false }); private signs: SignBoard | null = null;

@@ -3,7 +3,7 @@ export const ja: Dict = {
   close: '閉じる', back: '戻る', cancel: 'キャンセル', retry: 'もう一度試す', settings: '設定', about: 'このアプリとライセンス', skip: '検索へ移動',
   north: '北', south: '南', east: '東', west: '西',
 
-  tagline: '出発前に、道を見よう', demoTitle: 'または旅の例を見る',
+  tagline: '出かける前に、道を見よう', demoTitle: 'または旅の例を見る',
 
   landTitle: '出かける前に、道を見よう',
   landSub: '街と行き先を選ぶと、道のりのすべてを3D模型で再生できます。歩道、停留所、乗り物、最後の曲がり角まで。',
@@ -15,8 +15,8 @@ export const ja: Dict = {
   buildNote: '街はオープンな地図データから、お使いの端末の中で組み立てられます。大都市は少し時間がかかります。',
   // --- steps of a trip, and a graphics card that stopped
   sWalk: '歩く', sToStop: '停留所へ', sWait: '待つ', sBoard: '乗る', sRide: '移動', sChange: '乗り換え', sArrive: '到着',
-  problemGpuTitle: '画面が止まりました', problemGpu: 'グラフィックカードが一時停止しました。負荷が高いと起こることがあります。失われたものはありません。軽い設定でもう一度始めると、なめらかに動くはずです。', retryLight: '軽い設定で再開', problemWebglTitle: 'ここでは3Dを表示できません',
-  problemTitle: 'たどり着けませんでした', problemOffline: 'インターネットに接続されていないようです。地図データはその場で読み込むため、接続が必要です。',
+  tripSoon: '旅の準備をしています。少しお待ちください…', gpuPause: 'まもなく表示が戻ります…', problemGpuTitle: '画面が止まりました', problemGpu: 'グラフィックカードが一時停止しました。負荷が高いと起こることがあります。失われたものはありません。軽い設定でもう一度始めると、なめらかに動くはずです。', retryLight: '軽い設定で再開', problemWebglTitle: 'ここでは3Dを表示できません',
+  problemTitle: '読み込めませんでした', problemOffline: 'インターネットに接続されていないようです。地図データはその場で読み込むため、接続が必要です。',
   problemWebgl: 'このブラウザーは3Dグラフィックス（WebGL 2）に対応していません。Chrome、Edge、Firefox、Safariの最新版を試すか、ブラウザーの設定でハードウェアアクセラレーションを有効にしてください。',
   problemLoad: 'この地域を読み込めませんでした。少し待ってからもう一度お試しください。', otherCity: '別の都市を選ぶ',
 
@@ -39,15 +39,15 @@ export const ja: Dict = {
   fastest: '最速', fastestPublic: '公共交通で最速', orderTaxi: '楽な行き方から順に、タクシーは最後', orderEasy: '楽な行き方から順に', lessWalking: '歩きが少ない', fewestTransfers: '乗り換えが少ない', scenic: '景色がよい', walkOnly: '徒歩', rail: '鉄道', busTag: 'バス', ferryTag: '船', taxiTag: 'タクシー', lastByCable: '最後はロープウェイ、{d}',
   onFoot: '徒歩{d}', uphill: '上り{n}', transfersN: { other: '乗り換え{n}回' }, direct: '直通',
   playTrip: '旅を再生する', details: '詳細', wait: '待ち時間 {t}', approx: '目安', circa: '約', towards: '{h}方面', walkTo: '{n}まで歩く', getOn: '{n}で乗車', getOff: '{n}で下車', stopsN: { other: '{n}駅' },
-  via: '{s}経由', estimate: '所要時間と運行間隔は目安です。リアルタイムの時刻表ではありません。', start: '出発', destination: '到着',
+  via: '{s}経由', estimate: '所要時間と運行間隔は目安です。リアルタイムの時刻表ではありません。', start: '出発地', destination: '目的地',
   mWalk: '徒歩', mBus: 'バス', mTrolleybus: 'トロリーバス', mTram: '路面電車', mMetro: '地下鉄', mRail: '電車', mFunicular: 'ケーブルカー', mMonorail: 'モノレール', mFerry: 'フェリー', mTaxi: 'タクシー',
 
   goStart: '出発', goStraight: '直進', goLeft: '左に曲がる', goRight: '右に曲がる', goSlightLeft: '左方向へ', goSlightRight: '右方向へ', goCross: '道路を渡る',
   goStairsUp: '階段を上る', goStairsDown: '階段を下りる', goBridge: '橋を渡る', goUnderpass: '地下道を通る', goArrive: '到着です', goStop: '停留所へ',
   inD: '{d}先', onStreet: '{s}', waitFor: 'ここで待つ', arrivesIn: 'あと{t}で到着', arrivesAbout: 'あと約{t}で到着', boardNow: '乗車', alightNow: 'ここで下車', rideUntil: '{n}で下車', nextIsYours: '次で下車',
-  gate: '改札にカードをタッチ', descend: 'ホームへ下りる', ascend: '地上へ出る', taxiWait: 'タクシーが向かっています', nextStop: '次は', yourStop: '下車駅', stopsLeft: { other: '駅先' },
+  gate: '改札にカードをタッチ', descend: 'ホームへ下りる', ascend: '地上へ出る', taxiWait: 'タクシーが向かっています', nextStop: '次は', yourStop: '降りる場所', stopsLeft: { other: '駅先' },
 
-  play: '再生', pause: '一時停止', prevLeg: '前の区間', nextLeg: '次の区間', speed: '速度', timeline: '旅のタイムライン', camera: 'カメラ', camTps: '追いかける', camFps: '自分の目線', camBird: '上空から', camCinema: '映画風', camFree: '自由',
+  play: '再生', pause: '一時停止', prevLeg: '前の区間', nextLeg: '次の区間', speed: '速度', timeline: '旅のタイムライン', camera: 'カメラ', camTps: '後ろから', camFps: '自分の目線', camBird: '上空から', camCinema: '映画風', camFree: '自由',
   dayTime: '時刻', soundOn: '音声オン', soundOff: '音声オフ', exit: '旅を終える', recenter: '旅行者に戻る', ofTotal: '{a} / {b}', legN: '区間 {n} / {m}', tip: '知っておくと便利',
 
   tipPayRide: '停留所はすぐそこです。ICカードか小銭を用意しましょう。', tipPayRail: '改札の前で切符の購入かチャージを済ませましょう。',
@@ -70,12 +70,12 @@ export const ja: Dict = {
   abEst: '所要時間、待ち時間、運行間隔は目安で、リアルタイムではありません。大切な移動の前には交通事業者にご確認ください。',
   abAff: 'Touristic3Dは独立したアプリで、交通事業者、都市、観光施設とは関係ありません。名称と路線番号は道案内のためにだけ使っています。',
   abPrivacyT: 'プライバシー', abPrivacy: '現在地は「現在地を使う」をタップしたときだけお尋ねします。正確な位置は端末の外に出ません。',
-  abNoTrack: 'Cookie、アカウント、広告、アクセス解析はありません。設定と読み込み済みの地図は、このブラウザの中にだけ保存されます。',
+  abNoTrack: 'Cookie、アカウント、広告、アクセス解析はありません。設定と読み込み済みの地図は、このブラウザーの中にだけ保存されます。',
   abHosts: 'ページ、地図、説明文は、下記のサービスから直接届きます。どのウェブサイトでも同じですが、各サービスにはIPアドレスと読み込んだ内容が伝わるため、見ているおおよその地域も分かります。',
   srcSite: 'このウェブサイト', srcTiles: '見ている地域の地図と標高',
-  abMap: '地図', abHeights: '標高', abSights: '見どころと説明', abSoftware: 'ソフトウェア', abFonts: '書体', abLicence: 'ライセンス', abDates: 'データの日付：{d}', abExtra: 'この地域のその他の出典',
+  abMap: '地図', abHeights: '標高', abSights: '見どころと説明', abSoftware: 'ソフトウェア', abFonts: 'フォント', abLicence: 'ライセンス', abDates: 'データの日付：{d}', abExtra: 'この地域のその他の出典',
   srcOsm: '道路、建物、土地利用、路線と停留所', srcOverture: '統合された世界地図：建物、道路、水域、場所', srcFootprints: 'Overture Mapsに含まれる追加の建物輪郭', srcCover: '地図にない範囲の森林・草地・農地・砂漠', srcTerrain: '多くの公的測量をまとめた標高データ',
-  srcWikidata: '見どころの名称と知名度', srcWikipedia: '説明文。見どころを開いたときに読み込みます', srcFonts: 'このアプリの文字', srcLib: 'オープンソースライブラリ',
+  srcWikidata: '見どころの名称と知名度', srcWikipedia: '説明文。見どころを開いたときに読み込みます', srcFonts: 'このアプリのフォント', srcLib: 'オープンソースライブラリ',
   srcWorld: 'ここに挙げた出典から作った、都市・見どころ・路線の独自データ集', srcPlaces: 'Overture Mapsに含まれる店舗、カフェ、見どころ', srcBase: 'Overture Mapsに含まれる追加の道路、陸地、水域',
 
   hintDrag: 'ドラッグして見回せます', hintFree: 'ドラッグで回転、2本指かホイールで移動', hintLocation: '現在地を取得できません。地図から出発地を選んでください。', hintFar: '2つの地点が離れすぎています。同じ街の中の出発地を選んでください。',

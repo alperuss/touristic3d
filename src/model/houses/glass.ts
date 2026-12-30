@@ -51,10 +51,12 @@ const COLOR = /* glsl */`
       float band = rows > 1.5 && vL > 0.0 ? max( hBox( vE.z, px.y, 0.0, 0.34 ), hBox( vW.y, px.y, gh - 0.06, gh + 0.12 ) ) : 0.0; diffuseColor.rgb = mix( diffuseColor.rgb, min( diffuseColor.rgb * 1.16 + 0.03, 0.92 ), max( sill * ( 1.0 - pane ), band ) * old ); }
     pane *= 1.0 - bar; diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.80, 0.80, 0.76 ), bar );
     float r = hRnd( vec3( id * vec2( 7.0, 13.0 ) + vK.z, vK.z ) ), shade = pane * near * ( vW.y < gh && kind > 0.5 ? 0.0 : smoothstep( top - 0.16 / fh, top - 0.09 / fh, vW.y < gh ? vW.y / fh : fract( up ) ) );
-    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${lin(C.glass)} ) * mix( 0.9 + 0.2 * r, 1.0, far ) * ( 1.0 - 0.3 * shade ), pane ); if ( vM.x > 0.9 ) diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.52, 0.60, 0.64 ), pane * 0.5 ); // whole walls of glass: paler, or they take the blue of the trip
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${lin(C.glass)} ) * mix( 0.9 + 0.2 * r, 1.0, far ) * ( 1.0 - 0.3 * shade ), pane ); if ( vM.x > 0.9 ) diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.61, 0.645, 0.65 ), pane * 0.72 ); // whole walls of glass: paler, or they take the blue of the trip
     diffuseColor.rgb = mix( diffuseColor.rgb, mix( vBand, vec3( ${lin(C.dark)} ), 0.72 ), door );
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.026, 0.035, 0.058 ), min( ring + near * max( 0.0, dx * hBox( vW.y, px.y, 0.0, min( 2.35, gh - 0.35 ) + px.y ) - door ) * float( kind < 1.5 ), 1.0 ) * 0.24 * uLines );
-    hPane = pane; hWarm = mix( step( r, warm ) * ( 0.75 + 0.4 * fract( r * 91.7 ) ), warm * 0.95, far );
+    hPane = pane; hWarm = step( r, warm ) * ( 0.75 + 0.4 * fract( r * 91.7 ) );
+    if ( far > 0.0 ) { float e = exp2( ceil( log2( max( px.x, px.y ) * 1.3 ) ) ); /* panes too small to see: their mean would be a grey wall, so a few points of light stand for them */
+      hWarm = mix( hWarm, step( 0.98 - 0.3 * warm, hRnd( vec3( floor( vW / e ), vK.z ) + vK.z * 7.0 ) ) * min( 0.75 / max( pane, 0.12 ), 4.5 ) * step( 0.02, pane ), far ); }
   } else if ( vM.w > 1.5 ) { // blind wall: a fine line per storey
     float up = ( vW.y - vN.z ) / vN.w, w = px.y / vN.w; if ( up > -0.5 && up < vM.w - 1.4 ) diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.026, 0.035, 0.058 ), 0.13 * uLines * ( 1.0 - smoothstep( 0.6, 1.4, abs( fract( up + 0.5 ) - 0.5 ) / w ) ) * ( 1.0 - smoothstep( 0.02, 0.1, w ) ) ); }
   }`;

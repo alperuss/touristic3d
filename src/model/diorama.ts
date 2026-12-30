@@ -149,7 +149,7 @@ export class Diorama {
     this.words(words); this.place(0);
   }
   words(w: Words) { const s = way(A + 5.4, 5.2); this.plates.set([this.sign = { id: 'stop', text: w.stop, chip: w.line, x: s.x, y: 3.7, z: s.z, prio: 5, kind: 'stop', color: '#1746cc' }, { id: 'goal', text: w.goal, x: RX + 40, y: 29.2, z: -55, foot: 20, prio: 9, kind: 'to' }]); }
-  private sign: Plate | null = null;
+  private sign: Plate | null = null; /** what the words of the page cover: the scene stands beside them, and no name lies over them */ cover = { top: 0, right: 0, bottom: 0, left: 0 }; private aside: number | null = null;
   /** which of the five steps plays, and how far */
   get step(): number { let i = 0; while (i < 4 && this.time >= STEPS[i + 1]) i++; return i; }
   get part(): number { const i = this.step, end = i === 4 ? 34.2 /* then the camera flies back */ : STEPS[i + 1]; return clamp((this.time - STEPS[i]) / (end - STEPS[i]), 0, 1); }
@@ -162,8 +162,8 @@ export class Diorama {
     this.env.setHour(10.7); G.gEnv[2] = 0.0021; G.gFocus[3] = 0;
     const c = this.camera, narrow = w < 720; c.aspect = w / h; c.fov = narrow ? 44 : clamp(34 * Math.sqrt(1.6 / c.aspect), 30, 40); shot(t, 1, c.position); shot(t, 2, this.look); if (narrow) c.position.lerp(this.look, -0.3); c.lookAt(this.look);
     // the words take the left part of a wide page, the lower half of a narrow one
-    const sx = narrow ? 0 : clamp((w - 700) / 900, 0.1, 1) * 0.2 * w * (this.rtl ? 1 : -1), sy = narrow ? h * 0.24 : -h * 0.02; c.setViewOffset(w, h, sx, sy, w, h); c.updateProjectionMatrix(); c.updateMatrixWorld();
-    if (this.sign) this.sign.far = t > 14.8 && t < 34.5 ? 1 : 1e9; /* fades once he has left; it would shine through the words */ this.env.shadowRadius = 46; this.env.update(t, this.look); this.way.update(w, h); this.way.ghost(false); this.plates.update(this.still ? 1 : dt, c, w, h, false, { top: 76 });
+    const v = this.cover, side = narrow ? 0 : v.left || v.right ? (0.36 - 0.18 * (smoothstep(20, 25, t) - smoothstep(34, 36, t)) /* the goal stands far to the right already */) * (v.right - v.left) : clamp((w - 700) / 900, 0.1, 1) * 0.2 * w * (this.rtl ? 1 : -1), sx = (this.aside = this.aside === null || narrow || this.still ? side : this.aside + (side - this.aside) * Math.min(1, dt * 3)), sy = narrow ? h * 0.24 : -h * 0.02; c.setViewOffset(w, h, sx, sy, w, h); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    if (this.sign) this.sign.far = t < 1.8 || (t > 14.8 && t < 34.5) ? 1 : 1e9; /* comes when he has passed behind it, fades once he has left; it would shine through the words */ this.env.shadowRadius = 46; this.env.update(t, this.look); this.way.update(w, h); this.way.ghost(false); this.plates.cover = v; this.plates.update(this.still ? 1 : dt, c, w, h, false, { top: 76 });
   }
   /** share of the last walk */
   private last(t: number) { return t < 29.2 ? ((t - 25) / 4.2) * LOOK : t < 31 ? LOOK : Math.min(1, LOOK + ((t - 31) / 3.3) * (1 - LOOK)); }

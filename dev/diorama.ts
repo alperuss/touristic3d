@@ -1,9 +1,9 @@
-/** The little scene of the start page alone. ?t=SECONDS freezes it, several values (t=2,9,12) draw a contact sheet; &rtl=1, &plain=1 without the labels (for public/start.jpg), &build=1 prints the time to build. */
+/** The little scene of the start page alone. ?t=SECONDS freezes it, several values (t=2,9,12) draw a contact sheet; &rtl=1, &plain=1 without the labels (for public/start.jpg, 1600 x 1000 with &words=700, and start-s.jpg, the upper 480 of 390 x 844 at dpr 2), &words=PIXELS that the page covers at the left, &build=1 prints the time to build. */
 import * as THREE from 'three';
 import { Diorama } from '../src/model/diorama';
 
 const q = new URLSearchParams(location.search), r = new THREE.WebGLRenderer({ antialias: true, reversedDepthBuffer: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false; document.body.append(r.domElement);
-const words = { stop: 'Durak', goal: 'Varış', line: 'T1' }; let t0 = performance.now(), d = await Diorama.make(words); const first = performance.now() - t0; d.rtl = q.has('rtl');
+const words = { stop: 'Durak', goal: 'Varış', line: 'T1' }; let t0 = performance.now(), d = await Diorama.make(words); const first = performance.now() - t0; d.rtl = q.has('rtl'); if (q.has('words')) d.cover = { top: 0, right: 0, bottom: 0, left: Number(q.get('words')) };
 if (q.has('build')) { const l: number[] = []; for (let i = 0; i < 6; i++) { t0 = performance.now(); d.dispose(); d = new Diorama(); let worst = 0, all = 0; for (const g = d.build(words); ;) { t0 = performance.now(); const e = g.next().done, m = performance.now() - t0; worst = Math.max(worst, m); all += m; if (e) break; } l.push(all, worst); } console.log(l); (window as never as { ms: number[] }).ms = l; }
 if (q.has('plain')) (d as unknown as { plates: { enabled: boolean } }).plates.enabled = false;
 const T = q.get('t')?.split(',').map(Number), w = innerWidth, h = innerHeight; await document.fonts.ready;

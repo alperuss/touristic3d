@@ -5,7 +5,7 @@ import { BFlag, GRID, type AreaDef, type BlockData } from '../src/contracts';
 import { styleFor } from '../src/core/style';
 import { buildBuildings, cellRects } from '../src/geo/buildings';
 import type { BlockContext } from '../src/geo/context';
-import { buildDem, demTile } from '../src/geo/dem';
+import { buildDem, demTile, lifted } from '../src/geo/dem';
 import { Frame, keyTile, makeArea } from '../src/geo/frame';
 import type { Feat, TileSource } from '../src/geo/tiles';
 import { BlockPool } from '../src/world/blocks';
@@ -86,6 +86,12 @@ describe('a block that leaves and comes back while it is being made', () => {
   });
 });
 
+describe('elevation tiles of the north', () => {
+  it('stand on the ellipsoid in Iceland and Finland, on the sea everywhere else', () => {
+    expect(lifted(64.15, -21.94)).toBeCloseTo(65, 0); expect(lifted(65.68, -18.09)).toBeCloseTo(62.8, 0); expect(lifted(60.17, 24.95)).toBeGreaterThan(14); expect(lifted(60.17, 24.95)).toBeLessThan(20);
+    for (const [lat, lon] of [[59.91, 10.75], [60.39, 5.32], [69.65, 18.96], [61.22, -149.9], [60.155, -1.145], [41, 29], [52.37, 4.89], [-54.8, -68.3]]) expect(lifted(lat, lon)).toBe(0);
+  });
+});
 describe('the pool of block workers', () => {
   class Fake { static all: Fake[] = []; sent: { type: string; id: number; key: number }[] = []; dead = false; onmessage: ((e: { data: unknown }) => void) | null = null; onerror: ((e: { message: string }) => void) | null = null; constructor() { Fake.all.push(this); } postMessage(m: never) { this.sent.push(m); } terminate() { this.dead = true; } answer() { for (const m of this.sent.splice(0)) if (m.type !== 'init') this.onmessage?.({ data: { id: m.id, ok: true, data: m.key } }); } }
   const pool = () => { Fake.all = []; vi.stubGlobal('Worker', Fake); vi.useFakeTimers(); vi.spyOn(console, 'warn').mockImplementation(() => {}); return new BlockPool(makeArea(10, 50), { kind: 'live', release: '' }, 1); };

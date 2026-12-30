@@ -3,7 +3,7 @@
  * pale haze. Houses are clay and cream, roads slate, land sage green; what belongs to the visitor's own trip is royal blue, the way there cyan.
  *
  * ONE material draws nearly everything (`solid`), so a city needs a handful of shaders and opens quickly. A vertex carries
- *   position, normal, color = sRGB + part number in alpha (`Part`), aE = distance in metres to up to four edges that get a pencil line (99 = none)
+ *   position, normal, color = sRGB + part number in alpha (`Part`), aE = distance in metres to up to four edges that get a pencil line (99 = none; below zero = beyond the line)
  * and, where something moves, aBone. `Kit` builds such geometry from boxes, prisms, cylinders ...; one Kit = one draw call.
  */
 import * as THREE from 'three';
@@ -36,7 +36,7 @@ export interface SolidOptions {
   /** drawn many times: per-instance `iTint` (and `iTint2`), sRGB bytes 0..1, see `Pool` */ instanced?: boolean;
   /** extra vertex code for moving parts; the same code goes to the shadow (`shadowOf`). May change `transformed`; `normal` may change `objectNormal`. aBone is declared with `bones` */
   key?: string; bones?: boolean; pars?: string; vertex?: string; normal?: string; uniforms?: Record<string, THREE.IUniform>;
-  /** the camera may stand behind it: dithered hole towards the traveller (houses, trees, shelters) */ cutaway?: boolean;
+  /** the camera may stand behind it: a small opening shows the traveller (houses, shelters) */ cutaway?: boolean;
   side?: THREE.Side; transparent?: boolean; opacity?: number;
   /** extra fragment code: declarations, changes of diffuseColor under the pencil lines (window panes of the houses), light of its own */ fragmentPars?: string; color?: string; glow?: string;
 }
@@ -68,20 +68,20 @@ export function solid(o: SolidOptions = {}): Solid {
   return m;
 }
 const SOLID_COLOR = /* glsl */`
-  { vec4 w = fwidth( vE ), q = vE / max( w, vec4( 1e-5 ) ); float d = min( min( q.x, q.y ), min( q.z, q.w ) ), far = length( vFogW - cameraPosition );
+  { vec4 w = fwidth( vE ), q = abs( vE ) / max( w, vec4( 1e-5 ) ) /* a line inside a face has a side below zero */; float d = min( min( q.x, q.y ), min( q.z, q.w ) ), far = length( vFogW - cameraPosition );
     float k = ( 1.0 - smoothstep( 0.5, 1.5, d ) ) * uLines * ( 1.0 - smoothstep( 90.0, 420.0, far ) );
     float lum = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ); diffuseColor.rgb = lum < 0.16 ? mix( diffuseColor.rgb, vec3( 0.35, 0.48, 1.0 ), k * 0.4 ) : mix( diffuseColor.rgb, vec3( 0.026, 0.035, 0.058 ), k * 0.26 ); }`;
 const SOLID_GLOW = /* glsl */`
   { float n = gEnv.y; if ( vPart == 4.0 ) totalEmissiveRadiance += diffuseColor.rgb * 0.75;
     else if ( vPart == 3.0 ) totalEmissiveRadiance += diffuseColor.rgb * n * 1.6;
     else if ( vPart == 6.0 ) totalEmissiveRadiance += diffuseColor.rgb * uBrake * 1.3;
-    else if ( vPart == 7.0 ) totalEmissiveRadiance += diffuseColor.rgb * mix( vec3( 0.12 ), vec3( 0.6, 0.48, 0.33 ), n );
+    else if ( vPart == 7.0 ) totalEmissiveRadiance += mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ) /* blue glass, but warm light behind it */, n * 0.8 ) * mix( vec3( 0.12 ), vec3( 0.6, 0.48, 0.33 ), n );
     else if ( vPart == 2.0 ) totalEmissiveRadiance += mix( diffuseColor.rgb * 0.22 * ( 1.0 - n ), vec3( 1.0, 0.72, 0.36 ) * 0.85, n * step( vRnd, uLit ) );
     else if ( vColor.a > 1.0 ) totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.7, 0.4 ) * ( vColor.a - 1.0 ) * n * 1.5; }`;
 
 /** depth material for the shadow of a mesh whose vertices move (`bones`, `vertex`): mesh.customDepthMaterial = shadowOf(options) */
 export function shadowOf(o: SolidOptions): THREE.MeshDepthMaterial {
-  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.BackSide /* what the shadow pass makes of it anyway: the warm-up (app/warmup.ts) shall compile that program and no other */ });
   m.onBeforeCompile = (s) => { Object.assign(s.uniforms, o.uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GLSL_GLOBALS}\n${o.bones ? 'attribute float aBone;' : ''}\n${o.pars ?? ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvec3 objectNormal = vec3( 0.0, 1.0, 0.0 );\n${o.normal ?? ''}\n${o.vertex ?? ''}`); Object.assign(s.uniforms, { gEnv: { value: G.gEnv } }); };
   m.customProgramCacheKey = () => `solid shadow ${o.key ?? ''}`; return m;
 }

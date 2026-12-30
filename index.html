@@ -41,6 +41,9 @@
   w.T3D_UP = function () { var box = d.getElementById('first'); done = true; if (box) box.parentNode.removeChild(box); };
   try { new RegExp('(?<=a)b', 'u'); w.T3D_OLD = !('noModule' in d.createElement('script')) || !w.DecompressionStream || !w.AbortSignal || !AbortSignal.timeout || !w.ResizeObserver || !Array.prototype.at; } catch (e) { w.T3D_OLD = true; }
   if (w.T3D_OLD) { say(T.old); return; }
+  // the texts of the visitor's language come together with the app, not after it
+  var files = { /* texts */ }, text = [lang].concat(navigator.languages || navigator.language, 'en').map(function (x) { return files[String(x).slice(0, 2).toLowerCase()]; }).filter(Boolean)[0], l = d.createElement('link');
+  if (text) { l.rel = 'modulepreload'; l.href = text; d.head.appendChild(l); }
   w.addEventListener('error', function (e) {
     var t = e.target; if (done) return; if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) { say(T.old); return; } if (t.tagName === 'LINK' && t.rel !== 'stylesheet') return;
     if (Date.now() - again < 60000) { say(T.net, true); return; } // an update of the site takes away the files that a remembered page still names: ask for the new page, once

@@ -1,6 +1,8 @@
 /**
  * Bridges and viaducts from their centreline as a model maker cuts them: clean decks with a railing, piers that stay out of the streets
  * below, and for long spans stone arches, a truss, an arch, stay cables or a suspension bridge. The walkable surface is exactly `pts`.
+ * A city like Tokyo or Hong Kong has twenty kilometres of them per block: the body is a slab with four sides and long straight pieces, one
+ * drawing for every distance and for the shadow; railings, kerbs and lane lines are drawn only around the camera.
  */
 import { Mat, type BridgeDef } from '../../contracts';
 import { HUMPED } from '../../world/landmarks/hero/table';
@@ -29,69 +31,65 @@ export function superOf(b: Pick<BridgeDef, 'kind' | 'overWater' | 'span' | 'widt
 }
 function superStyle(k: Deck, S: BlockSurface, old: boolean): Super { let clear = 0, wide = 0; for (const q of k.st) if (S.wet(q.x, q.z)) { clear = Math.max(clear, q.y - S.waterY(q.x, q.z)); wide += 6; } return superOf({ ...k.d, width: k.R * 2, overWater: k.d.overWater && wide > 0 }, k.d.main ? k.d.main[1] - k.d.main[0] + 100 : k.L, old, clear, !k.d.main && (k.cutA || k.cutB)); }
 
-/** @param F takes the railings, which nobody sees from afar, @param R the same bridges once more as they are drawn from afar */
-export function buildBridges(b: BridgeInput, S: BlockSurface, K: Pen, F: Sheets, look: LandLook, R?: Pen): void {
-  const D = new Decks(b); for (const d of D.list) if (!HUMPED.some((h) => h.name === d.d.name) /* the landmark model has its own stairs */) try { if (crossing(d, D, K, look)) continue; bridge(d, D, S, b.roads, K, F, look); if (R) bridge(d, D, S, b.roads, R, null, look); } catch { /* one odd outline must not cost the others */ }
+/** @param K the bodies, @param F railings, kerbs and paint, which nobody sees from afar */
+export function buildBridges(b: BridgeInput, S: BlockSurface, K: Pen, F: Sheets, look: LandLook): void {
+  const D = new Decks(b); for (const d of D.list) if (!HUMPED.some((h) => h.name === d.d.name) /* the landmark model has its own stairs */) try { if (!crossing(d, D, F, look)) bridge(d, D, S, b.roads, K, F, look); } catch { /* one odd outline must not cost the others */ }
 }
 export type { LandMesh };
 /** A mapped footbridge that lies across a road deck at its height is the crossing on that bridge: stripes, no second deck. */
-function crossing(me: Deck, D: Decks, K: Pen, look: LandLook): boolean {
+function crossing(me: Deck, D: Decks, F: Sheets, look: LandLook): boolean {
   if (me.d.kind !== 'foot') return false; const at = along(me.st), on = (s: number) => { const q = at(s), h = D.hit(q.x, q.z, null, me, q.y, 0.6); return h && h.deck.d.kind === 'road' && Math.abs(h.tx * q.tx + h.tz * q.tz) < 0.7 && Math.abs(h.o) < h.deck.W + 0.5 ? { ...q, y: h.y + 0.02, out: Math.abs(h.o) > h.deck.W - h.deck.d.sidewalk - 0.2 } : null; };
   const n = Math.max(3, Math.round(me.L)), hits = Array.from({ length: n }, (_, i) => on(((i + 0.5) / n) * me.L)); if (hits.filter((h) => h).length < n * 0.7) return false;
-  K.ink(look.mark); for (const q of hits) if (q && !q.out) { const e = (d: number): Station => ({ ...q, x: q.x + q.tx * d, z: q.z + q.tz * d }); K.face([P(e(-0.25), -me.W, 0), P(e(0.25), -me.W, 0), P(e(0.25), me.W, 0), P(e(-0.25), me.W, 0)], 0); } return true;
+  for (const q of hits) if (q && !q.out) { const K = F.at(q.x, q.z).ink(look.mark); const e = (d: number): Station => ({ ...q, x: q.x + q.tx * d, z: q.z + q.tz * d }); K.face([P(e(-0.25), -me.W, 0), P(e(0.25), -me.W, 0), P(e(0.25), me.W, 0), P(e(-0.25), me.W, 0)], 0); } return true;
 }
 
 const along = (st: Station[]) => (s: number): Station => { let i = 1; while (i < st.length - 1 && st[i].s < s) i++; const a = st[i - 1], e = st[i], f = Math.min(1, Math.max(0, (s - a.s) / (e.s - a.s || 1))), l = Math.hypot(e.x - a.x, e.z - a.z) || 1, tx = (e.x - a.x) / l, tz = (e.z - a.z) / l; return { s, x: a.x + (e.x - a.x) * f, y: a.y + (e.y - a.y) * f, z: a.z + (e.z - a.z) * f, tx, tz, lx: tz, lz: -tx }; };
 const P = (q: Station, o: number, y: number): V3 => [q.x + q.lx * o, q.y + y, q.z + q.lz * o];
 
-function bridge(me: Deck, D: Decks, S: BlockSurface, roads: BridgeInput['roads'], K: Pen, F: Sheets | null /* seen from afar */, look: LandLook) {
+function bridge(me: Deck, D: Decks, S: BlockSurface, roads: BridgeInput['roads'], K: Pen, F: Sheets, look: LandLook) {
   const b = me.d, all = me.st, L = me.L, boss = me.lead, W = me.W, walk = b.kind === 'road' ? Math.min(b.sidewalk, W * 0.6) : 0, sup = superStyle(boss, S, look.old), T = Math.min(2.6, Math.max(sup === 'suspension' || sup === 'stayed' ? Math.min(2.4, 0.8 + (b.span || 0) / 400) : 0.4, b.thickness || 0.8)), at = along(all), stone = sup === 'arch-stone';
   const steel = b.paint !== undefined ? mix(b.paint, look.deck, 0.3) : look.steel, body = stone ? look.stone : look.deck, ground = (x: number, z: number) => (S.inside(x, z) ? (S.wet(x, z) ? S.waterY(x, z) - 3 : S.lat.y(x, z) - 0.4) : NaN);
   // a straight deck needs no stations between its ends, except where water, land or a neighbour begins
   const mark = all.map((q) => (S.wet(q.x, q.z) ? 1 : 0) + (D.joined(me, q, 1) ? 2 : 0) + (D.joined(me, q, -1) ? 4 : 0)), low = (q: Station) => !S.inside(q.x, q.z) || q.y - S.lat.y(q.x, q.z) < 3;
-  const st = thin(all, F ? 0.1 : 0.4, F ? 0.03 : 0.15, (i) => (me.members.length ? 18 : low(all[i]) ? 14 : 60), (i) => mark[i] !== mark[i - 1] || (i + 1 < all.length && mark[i] !== mark[i + 1])).map((i) => all[i]);
+  const st = thin(all, 0.12, 0.05, (i) => (me.members.length ? 36 : low(all[i]) ? 18 : 90), (i) => mark[i] !== mark[i - 1] || (i + 1 < all.length && mark[i] !== mark[i + 1])).map((i) => all[i]);
   const free = st.map((q) => { const g = S.inside(q.x, q.z) ? (S.wet(q.x, q.z) ? S.waterY(q.x, q.z) : S.lat.y(q.x, q.z)) : q.y - 6; return q.y - g; }), wet = st.map((q) => S.wet(q.x, q.z));
   /** strip along the bridge from (offset a, height ya) to (offset e, height ye); it looks up when e lies left of a, left when it falls, right when it rises. lines: 1 = along a, 4 = along e */
-  const run = (a: number, ya: number, e: number, ye: number, lines = 0, seg?: (i: number) => boolean) => { for (let i = 0; i + 1 < st.length; i++) if (!seg || seg(i)) K.face([P(st[i], a, ya), P(st[i + 1], a, ya), P(st[i + 1], e, ye), P(st[i], e, ye)], lines); };
+  const run = (a: number, ya: number, e: number, ye: number, lines = 0, seg?: (i: number) => boolean, to?: number /* a colour: near the camera only */) => { for (let i = 0; i + 1 < st.length; i++) if (!seg || seg(i)) (to === undefined ? K : F.at(st[i].x, st[i].z).ink(to)).face([P(st[i], a, ya), P(st[i + 1], a, ya), P(st[i + 1], e, ye), P(st[i], e, ye)], lines); };
 
   // a short piece in the middle of a cobbled street is cobbled too
   const ends = [[all[0], -3], [all[all.length - 1], 3]].map(([q, e]) => { const v = q as Station; return S.mat(v.x + v.tx * (e as number), v.z + v.tz * (e as number)); }), surface = L < 40 && ends.includes(Mat.Cobble) && ends.every((m) => m === Mat.Cobble || !isLow(m)) ? Mat.Cobble : Mat.Asphalt;
   // --- deck ------------------------------------------------------------------------------
-  const carW = W - (walk > 0.5 ? walk : 0), top = walk > 0.5 ? LIFT : 0, edgeH = stone ? 0.3 : Math.min(sup === 'suspension' ? 1.1 : 0.6, T), O = W + 0.18;
-  K.ink(b.kind === 'rail' ? look.bed : b.kind === 'foot' ? look.col[2] : look.col[surface]); run(-carW, 0, carW, 0);
-  if (top) { if (F) { K.ink(look.kerb); run(carW, 0, carW, LIFT); run(-carW, LIFT, -carW, 0); } K.ink(look.col[2]); run(carW, LIFT, W, LIFT, 1); run(-W, LIFT, -carW, LIFT, 4); }
-  if (b.kind === 'road' && F) lanes(K, st, at, L, carW, walk <= 0.5, look);
+  const carW = W - (walk > 0.5 ? walk : 0), top = walk > 0.5 ? LIFT : 0, edgeH = stone ? 0.3 : Math.min(sup === 'suspension' ? 1.1 : 0.6, T), bb = -Math.max(T, edgeH + 0.25), O = W + 0.1;
+  const shuts = [-1, 1].map((s) => st.map((q) => !D.joined(me, q, s))), wall = (s: number) => (i: number) => shuts[s > 0 ? 1 : 0][i] && shuts[s > 0 ? 1 : 0][i + 1], parapet = !stone && walk <= 0.5 && (b.kind === 'road' || (b.kind === 'rail' && sup === 'none' && L > 30)); // the viaducts of the railways have walls as well
+  K.ink(b.kind === 'rail' ? look.bed : b.kind === 'foot' ? look.col[2] : look.col[surface]); const edge = top ? 0 : O - W; run(-carW - edge, 0, carW + edge, 0, top || parapet ? 0 : 5);
+  if (top) { run(carW, 0, carW, LIFT, 0, undefined, look.kerb); run(-carW, LIFT, -carW, 0, 0, undefined, look.kerb); K.ink(look.col[2]); run(carW, LIFT, O, LIFT, 5); run(-O, LIFT, -carW, LIFT, 5); }
+  if (b.kind === 'road') lanes(F, at, L, carW, walk <= 0.5, look);
   // the promenade of a quay often runs across the end of a bridge: the carriageway goes on over it
   if (b.kind === 'road') for (const [q, d] of [[st[0], -1], [st[st.length - 1], 1]] as const) {
     const pos = (e: number): Station => ({ ...q, x: q.x + q.tx * d * e, z: q.z + q.tz * d * e }), mat = (e: number) => { const v = pos(e); return S.mat(v.x, v.z); }; let e = 0.4; while (e < 7 && isPaved(mat(e)) && mat(e) !== NONE) e += 0.4; if (e < 0.7 || e >= 7 || !isLow(mat(e))) continue;
     const h = (k: number, up: number): Station => { const v = pos(k); return { ...v, y: S.lat.y(v.x, v.z) + up }; }, L4 = [{ ...pos(-0.5), y: q.y + 0.012 }, h(0, LIFT + 0.014), h(e, LIFT + 0.014), h(e + 0.7, 0.014)]; K.ink(look.col[1]); for (let i = 0; i < 3; i++) { const [a, c] = d > 0 ? [L4[i], L4[i + 1]] : [L4[i + 1], L4[i]]; K.face([P(a, -carW, 0), P(c, -carW, 0), P(c, carW, 0), P(a, carW, 0)], 0); }
   }
-  const parapet = !stone && b.kind === 'road' && walk <= 0.5, shuts = [-1, 1].map((s) => st.map((q) => !D.joined(me, q, s))), wall = (s: number) => (i: number) => shuts[s > 0 ? 1 : 0][i] && shuts[s > 0 ? 1 : 0][i + 1];
-  if (!stone) {
-    const bare = (s: number) => (parapet ? (i: number) => !wall(s)(i) : undefined); // a parapet is its own edge
-    K.ink(body); run(W - 0.02, top + 0.1, O, top + 0.1, 5, bare(1)); run(-O, top + 0.1, -W + 0.02, top + 0.1, 5, bare(-1)); if (!parapet && F) { run(W - 0.02, top, W - 0.02, top + 0.1); run(-W + 0.02, top + 0.1, -W + 0.02, top); } const foot = F ? -edgeH : -Math.max(T, edgeH + 0.25); run(O, top + 0.1, O, foot, 5, bare(1)); run(-O, foot, -O, top + 0.1, 5, bare(-1));
-    const in1 = b.kind === 'road' && W > 5 ? W * 0.62 : W * 0.8, in2 = in1 * 0.86, bb = -Math.max(T, edgeH + 0.25); K.ink(look.pier); if (!F) run(O, bb, -O, bb); else { run(O, -edgeH, in1, -edgeH - 0.1); run(-in1, -edgeH - 0.1, -O, -edgeH); run(in1, -edgeH - 0.1, in2, bb, 4); run(-in2, bb, -in1, -edgeH - 0.1, 1); run(in2, bb, -in2, bb); }
-  }
+  // a wall without thickness on the edge of a road deck: the side of the slab goes up into it. None where another deck joins
+  if (stone) { const o = W + 0.3; K.ink(look.stone); run(o, top, o, -1.2, 0, (i) => !wall(1)(i)); run(-o, -1.2, -o, top, 0, (i) => !wall(-1)(i)); } // no parapet where another deck joins, but no slit either
+  if (!stone) { const H = parapet ? 0.85 : top; K.ink(body); const shut = [wall(-1), wall(1)]; run(O, H, O, bb, 5, shut[1]); run(-O, bb, -O, H, 5, shut[0]); run(O, top, O, bb, 0, (i) => !shut[1](i)); run(-O, bb, -O, top, 0, (i) => !shut[0](i)); /* what joins it may be a mere path */ if (parapet) { run(O - 0.01, 0, O - 0.01, H, 4, wall(1)); run(-O + 0.01, H, -O + 0.01, 0, 1, wall(-1)); } K.ink(look.pier); run(O, bb, -O, bb); /* its own underside always: a track may go on where its neighbours end */ }
   // --- railings ----------------------------------------------------------------------------
   for (const s of [-1, 1]) {
-    const seg = wall(s); if (!shuts[s > 0 ? 1 : 0].some((v) => v)) continue;
-    if (stone || parapet) { // a low wall
-      const H = stone ? 0.95 + top : 0.85, a = stone ? W - 0.02 : W - 0.1, c = stone ? W + 0.3 : O, lo = stone ? -0.3 : F ? -edgeH : -Math.max(T, edgeH + 0.25); K.ink(stone ? mix(look.stone, look.kerb, 0.5) : body);
-      if (s > 0) { if (F) run(a, 0, a, H, 4, seg); run(a, H, c, H, 5, seg); run(c, H, c, lo, 5, seg); } else { if (F) run(-a, H, -a, 0, 1, seg); run(-c, H, -a, H, 5, seg); run(-c, lo, -c, H, 5, seg); } continue;
-    }
-    if (!F) continue; const tone = b.kind === 'rail' || b.kind === 'road' ? look.handrail : mix(steel, look.handrail, 0.5), f = (q: Station) => F.at(q.x, q.z).ink(tone), o = s * (W + 0.08), y0 = top + 0.08, h = 1.08, rail = (y: number, w: number) => { for (let i = 0; i + 1 < st.length; i++) if (seg(i)) f(st[i]).beam(P(st[i], o, y), P(st[i + 1], o, y), w, w, [0, 1, 0], false, false); }; rail(y0 + h, 0.08); rail(y0 + h * 0.52, 0.045);
-    const n = Math.max(1, Math.round(L / (L > 300 ? 5 : L > 80 ? 4 : 2.5))); let i = 0; for (let k = 0; k <= n; k++) { const d = (L * k) / n; while (i < st.length - 2 && st[i + 1].s < d) i++; if (seg(i)) { const q = at(d); f(q).beam(P(q, o, y0 - 0.02), P(q, o, y0 + h), 0.06, 0.06, [q.tx, 0, q.tz], false, false); } }
+    const seg = wall(s); if (parapet || !shuts[s > 0 ? 1 : 0].some((v) => v)) continue;
+    if (stone) { const H = 0.95 + top, a = W - 0.02, c = W + 0.3; K.ink(mix(look.stone, look.kerb, 0.5)); if (s > 0) { run(a, 0, a, H, 0, seg); run(a, H, c, H, 5, seg); run(c, H, c, -0.3, 4, seg); } else { run(-a, H, -a, 0, 0, seg); run(-c, H, -a, H, 5, seg); run(-c, -0.3, -c, H, 1, seg); } continue; }
+    // two rails and thin posts
+    const tone = b.kind === 'rail' || b.kind === 'road' ? look.handrail : mix(steel, look.handrail, 0.5), f = (q: Station) => F.at(q.x, q.z).ink(tone), o = s * (W + 0.02), h = top + 1.12; for (let i = 0; i + 1 < st.length; i++) if (seg(i)) { const N = f(st[i]); N.ridge(P(st[i], o, h), P(st[i + 1], o, h), 0.09, 0.07); N.ridge(P(st[i], o, h - 0.5), P(st[i + 1], o, h - 0.5), 0.06, 0.045); }
+    const n = Math.max(1, Math.round(L / (L > 80 ? 6 : 4))); let i = 0; for (let k = 0; k <= n; k++) { const d = (L * k) / n; while (i < st.length - 2 && st[i + 1].s < d) i++; if (seg(i)) { const q = at(d); f(q).stick(P(q, o, top), h - top, 0.045); } }
   }
   // --- supports -----------------------------------------------------------------------------
   if (boss !== me) return; // the leader carries the whole family
-  if (me.members.length) { // slab that closes the slits between carriageways
+  if (me.members.length) { // one slab under all carriageways: their underside, and it closes the slits between them
     const y = st.map((q) => { let v = q.y; for (const m of me.members) { const h = D.hit(q.x, q.z, m); if (h && Math.abs(h.y - q.y) < 3) v = Math.min(v, h.y); } return v - q.y - 0.12; }), ex = st.map((q) => D.extent(me, q, 3)); K.ink(look.pier);
-    for (let i = 0; i + 1 < st.length; i++) { const p = st[i], q = st[i + 1], a = ex[i], e = ex[i + 1]; if (a.R < W + 0.3 || e.R < W + 0.3) continue; const pl = a.c - a.R + 0.25, ph = a.c + a.R - 0.25, ql = e.c - e.R + 0.25, qh = e.c + e.R - 0.25; K.face([P(p, pl, y[i]), P(q, ql, y[i + 1]), P(q, qh, y[i + 1]), P(p, ph, y[i])], 0); K.face([P(p, ph, y[i] - 0.4), P(q, qh, y[i + 1] - 0.4), P(q, ql, y[i + 1] - 0.4), P(p, pl, y[i] - 0.4)], 0); }
+    for (let i = 0; i + 1 < st.length; i++) { const p = st[i], q = st[i + 1], a = ex[i], e = ex[i + 1], pl = a.c - a.R, ph = a.c + a.R, ql = e.c - e.R, qh = e.c + e.R, d = bb + 0.12; if (a.R > W + 0.3 && e.R > W + 0.3) K.face([P(p, pl + 0.25, y[i]), P(q, ql + 0.25, y[i + 1]), P(q, qh - 0.25, y[i + 1]), P(p, ph - 0.25, y[i])], 0); K.face([P(p, ph, y[i] + d), P(q, qh, y[i + 1] + d), P(q, ql, y[i + 1] + d), P(p, pl, y[i] + d)], 0); }
   }
   if (stone) {
     // the walls rise to whatever deck lies at the outer edge on each side
     const rim = (s: number) => (q: Station) => { const h = D.hit(q.x + q.lx * (me.c + s * (me.R - 0.4)), q.z + q.lz * (me.c + s * (me.R - 0.4)), null, undefined, q.y, 6); return h && Math.abs(h.o) < h.deck.W + 0.5 ? h.y : q.y; }, lowest = (q: Station) => { let y = q.y; for (const m of me.members) { const h = D.hit(q.x, q.z, m); if (h && Math.abs(h.y - q.y) < 6) y = Math.min(y, h.y); } return y; };
-    const piers = arches(st, at, wet, S, K, me.c, me.R, T, L, [rim(1), rim(-1)], lowest, look, !F); if (SAINTS.test(b.name ?? '')) for (const [i, q] of piers.entries()) for (const e of [-1, 1]) saint(K, q, me.c + e * (me.R + 0.15), i * 2 + (e > 0 ? 1 : 0), look); return;
+    const piers = arches(st, at, wet, S, K, me.c, me.R, T, L, [rim(1), rim(-1)], lowest, look); if (SAINTS.test(b.name ?? '')) for (const [i, q] of piers.entries()) for (const e of [-1, 1]) saint(K, q, me.c + e * (me.R + 0.15), i * 2 + (e > 0 ? 1 : 0), look); return;
   }
   // where the main span goes: the middle of the longest stretch over water, else of the bridge
   let c0 = L / 2; if (b.overWater) { let i = 0, best = 0; while (i < st.length) { if (!wet[i]) { i++; continue; } let j = i; while (j + 1 < st.length && wet[j + 1]) j++; const l = st[j].s - st[i].s; if (l > best) { best = l; c0 = (st[i].s + st[j].s) / 2; } i = j + 1; } }
@@ -104,9 +102,9 @@ function bridge(me: Deck, D: Decks, S: BlockSurface, roads: BridgeInput['roads']
   for (const site of sites) {
     let s = site.s; const ok = (d: number) => { const q = at(d), f = D.extent(me, q); return S.inside(q.x, q.z, -1) && legsOf(f.R, f.c).every((o) => clear(q.x + q.lx * o, q.z + q.lz * o, 1.1)); };
     if (!site.main && !ok(s)) { let f = -1; for (let d = 1.5; d < side * 0.45 && f < 0; d += 1.5) for (const e of [1, -1]) if (s + e * d > 2 && s + e * d < L - 2 && ok(s + e * d)) { f = s + e * d; break; } if (f < 0) continue; s = f; }
-    const q = at(s), g = ground(q.x, q.z), { c, R } = D.extent(me, q); if (!Number.isFinite(g) || q.y - T - g < 1.4 || (site.main && (sup === 'suspension' || sup === 'stayed')) /* the pylon stands here */) continue; const under = q.y - Math.max(T, edgeH + 0.25); K.ink(look.pier);
-    if (S.wet(q.x, q.z)) { const X = q.x + q.lx * c, Z = q.z + q.lz * c, w = site.main ? 1.2 : 0.8; K.post(X, g, under, Z, q.lx, q.lz, R * 0.74, w, 1.06, 0.9); K.post(X, g, S.waterY(q.x, q.z) + 0.6, Z, q.lx, q.lz, R * 0.74 + 1.2, w + 0.9); }
-    else { const cap = R > 2.2; for (const o of legsOf(R, c)) { const x = q.x + q.lx * o, z = q.z + q.lz * o, y = ground(x, z), r = b.kind === 'foot' ? 0.26 : R > 7 ? 0.6 : 0.45; K.post(x, Number.isFinite(y) ? y : g, under - (cap ? 0.65 : 0), z, q.lx, q.lz, r, r); } if (cap && F) K.beam(P(q, c - R * 0.8, under - q.y - 0.35), P(q, c + R * 0.8, under - q.y - 0.35), 1.2, 0.72); }
+    const q = at(s), g = ground(q.x, q.z), { c, R } = D.extent(me, q); if (!Number.isFinite(g) || q.y - T - g < 1.4 || (site.main && (sup === 'suspension' || sup === 'stayed')) /* the pylon stands here */) continue; const under = q.y + bb; K.ink(look.pier);
+    if (S.wet(q.x, q.z)) { const X = q.x + q.lx * c, Z = q.z + q.lz * c, w = site.main ? 1.2 : 0.8; K.post(X, g, under + 0.05, Z, q.lx, q.lz, R * 0.74, w, 1.06, 0.9, 0.92, false); K.post(X, g, S.waterY(q.x, q.z) + 0.6, Z, q.lx, q.lz, R * 0.74 + 1.2, w + 0.9); }
+    else for (const o of legsOf(R, c)) { const x = q.x + q.lx * o, z = q.z + q.lz * o, y = ground(x, z), r = b.kind === 'foot' ? 0.26 : R > 7 ? 0.65 : 0.5; K.post(x, Number.isFinite(y) ? y : g, under + 0.05, z, q.lx, q.lz, r, r, 1, 1, 0.92, false); }
   }
   // closed sides where the deck comes close to the land
   K.ink(look.wall); for (let i = 0; i + 1 < st.length; i++) { const p = st[i], q = st[i + 1]; if (wet[i] || wet[i + 1] || Math.max(free[i], free[i + 1]) > 2.6 || Math.min(free[i], free[i + 1]) < 0.12) continue; for (const s of [-1, 1]) { const o = s * (W + 0.1), g = (v: Station) => S.lat.y(v.x + v.lx * o, v.z + v.lz * o) - 0.3 - v.y; if (s > 0) K.face([P(p, o, -0.1), P(q, o, -0.1), P(q, o, g(q)), P(p, o, g(p))], 0); else K.face([P(p, o, g(p)), P(q, o, g(q)), P(q, o, -0.1), P(p, o, -0.1)], 0); } }
@@ -116,23 +114,23 @@ function bridge(me: Deck, D: Decks, S: BlockSurface, roads: BridgeInput['roads']
   if (sup === 'truss') truss(X, b.kind === 'foot'); else if (sup === 'tied-arch') tiedArch(X, high); else if (sup === 'stayed') stayed({ ...X, m0: me.cutA && !b.main ? 0 : m0, m1: me.cutB && !b.main ? L : m1 }, hash(boss.d.name ?? boss.d.id) % 2 > 0, !!b.main, b.tower?.top); else if (sup === 'suspension') suspension(X, b.paint, b.tower);
 }
 /** lane lines on the carriageway; the data does not say which way each lane runs, so they stay neutral dashes */
-function lanes(K: Pen, st: Station[], at: (s: number) => Station, L: number, carW: number, edge: boolean, look: LandLook) {
-  const n = Math.round((2 * carW) / 3.3), [on, off] = look.dash; K.ink(look.mark); if (carW < 2.6) return; const put = (o: number, a: number, e: number) => { const p = at(a), q = at(e); K.face([P(p, o - 0.075, 0.018), P(q, o - 0.075, 0.018), P(q, o + 0.075, 0.018), P(p, o + 0.075, 0.018)], 0); };
-  for (let k = 1; k < n; k++) for (let s = 1; s + on < L; s += on + off) put(-carW + (k * 2 * carW) / n, s, s + on); if (edge) for (let i = 0; i + 1 < st.length; i++) for (const s of [-1, 1]) put(s * (carW - 0.5), st[i].s, st[i + 1].s);
+function lanes(F: Sheets, at: (s: number) => Station, L: number, carW: number, edge: boolean, look: LandLook) {
+  const n = Math.round((2 * carW) / 3.3), [on, off] = look.dash; if (carW < 2.6) return; const put = (o: number, a: number, e: number) => { const p = at(a), q = at(e); F.at(p.x, p.z).ink(look.mark).face([P(p, o - 0.075, 0.018), P(q, o - 0.075, 0.018), P(q, o + 0.075, 0.018), P(p, o + 0.075, 0.018)], 0); };
+  for (let k = 1; k < n; k++) for (let s = 1; s + on < L; s += on + off) put(-carW + (k * 2 * carW) / n, s, s + on); if (edge) { const m = Math.max(1, Math.round(L / 14)); for (let i = 0; i < m; i++) for (const s of [-1, 1]) put(s * (carW - 0.5), (L * i) / m, (L * (i + 1)) / m); }
 }
 
 type At = (s: number) => Station;
 interface Frame { K: Pen; at: At; P(q: Station, o: number, y: number): V3; R: number; m0: number; m1: number; L: number; T: number; own(s: number): boolean; ground(x: number, z: number): number; steel: number; look: LandLook }
 
 /** masonry: smooth walls with round openings, a vault below, pointed cutwaters at the piers */
-function arches(st: Station[], at: At, wet: boolean[], S: BlockSurface, K: Pen, cen: number, W: number, T: number, L: number, rim: ((q: Station) => number)[], under: (q: Station) => number, look: LandLook, far = false): Station[] {
+function arches(st: Station[], at: At, wet: boolean[], S: BlockSurface, K: Pen, cen: number, W: number, T: number, L: number, rim: ((q: Station) => number)[], under: (q: Station) => number, look: LandLook): Station[] {
   let i0 = 0, i1 = st.length - 1; if (wet.some((w) => w)) { while (!wet[i0]) i0++; while (!wet[i1]) i1--; i0 = Math.max(0, i0 - 1); i1 = Math.min(st.length - 1, i1 + 1); } let s0 = st[i0].s, s1 = st[i1].s; if (s1 - s0 < 3) { s0 = 0; s1 = L; }
   const n = Math.max(1, Math.round((s1 - s0) / Math.max(12, Math.min(30, (s1 - s0) / 3)))), l = (s1 - s0) / n, pier = n > 1 ? Math.min(2, l * 0.13) : 0.5, mid = at((s0 + s1) / 2), wy = S.wet(mid.x, mid.z) ? S.waterY(mid.x, mid.z) : S.lat.y(mid.x, mid.z), O = W + 0.3, Q = (q: Station, o: number, y: number): V3 => [q.x + q.lx * (cen + o), y, q.z + q.lz * (cen + o)];
   const low = (q: Station) => (S.wet(q.x, q.z) ? wy - 1.5 : (S.inside(q.x, q.z) ? S.lat.y(q.x, q.z) : q.y - 2) - 0.5), wall = (a: Station, ya: number, e: Station, ye: number, arch = false) => { const lines = arch ? 5 : 4; K.face([Q(e, O, ye), Q(a, O, ya), Q(a, O, rim[0](a) - 0.05), Q(e, O, rim[0](e) - 0.05)], lines); K.face([Q(a, -O, ya), Q(e, -O, ye), Q(e, -O, rim[1](e) - 0.05), Q(a, -O, rim[1](a) - 0.05)], lines); }; K.ink(look.stone);
-  for (const [a, e] of [[0, s0], [s1, L]]) { const k = Math.max(1, Math.ceil((e - a) / (far ? 25 : 6))); if (e - a < 0.05) continue; for (let i = 0; i < k; i++) { const p = at(a + ((e - a) * i) / k), q = at(a + ((e - a) * (i + 1)) / k); wall(p, low(p), q, low(q)); } }
+  for (const [a, e] of [[0, s0], [s1, L]]) { const k = Math.max(1, Math.ceil((e - a) / 16)); if (e - a < 0.05) continue; for (let i = 0; i < k; i++) { const p = at(a + ((e - a) * i) / k), q = at(a + ((e - a) * (i + 1)) / k); wall(p, low(p), q, low(q)); } }
   const dim = mix(look.stone, look.handrail, 0.22);
   for (let k = 0; k < n; k++) {
-    const a = s0 + l * k, e = a + l, u0 = a + pier / 2, u1 = e - pier / 2, crown = Math.min(under(at(u0)), under(at((u0 + u1) / 2)), under(at(u1))) - Math.max(0.4, Math.min(T, 0.7)), spring = Math.max(wy - 0.3, crown - (u1 - u0) * 0.5), yc = (t: number) => spring + (crown - spring) * Math.sqrt(Math.max(0, 1 - Math.abs(t * 2 - 1) ** 2.2)), M = far ? 5 : u1 - u0 < 12 ? 8 : 12; K.ink(look.stone);
+    const a = s0 + l * k, e = a + l, u0 = a + pier / 2, u1 = e - pier / 2, crown = Math.min(under(at(u0)), under(at((u0 + u1) / 2)), under(at(u1))) - Math.max(0.4, Math.min(T, 0.7)), spring = Math.max(wy - 0.3, crown - (u1 - u0) * 0.5), yc = (t: number) => spring + (crown - spring) * Math.sqrt(Math.max(0, 1 - Math.abs(t * 2 - 1) ** 2.2)), M = u1 - u0 < 9 ? 6 : 8; K.ink(look.stone);
     wall(at(a), wy - 1.5, at(u0), wy - 1.5); wall(at(u1), wy - 1.5, at(e), wy - 1.5); let pq = at(u0), py = spring; const h = spring - wy + 1.5; K.ink(dim); if (h > 0.05) for (const [q, d] of [[at(u0), 1], [at(u1), -1]] as const) K.face(d > 0 ? [Q(q, -O, wy - 1.5), Q(q, O, wy - 1.5), Q(q, O, spring), Q(q, -O, spring)] : [Q(q, O, wy - 1.5), Q(q, -O, wy - 1.5), Q(q, -O, spring), Q(q, O, spring)], 0);
     for (let i = 1; i <= M; i++) { const t = (1 - Math.cos((i / M) * Math.PI)) / 2, q = at(u0 + (u1 - u0) * t), y = yc(t); K.ink(look.stone); wall(pq, py, q, y, true); K.ink(dim); K.face([Q(pq, O, py), Q(q, O, y), Q(q, -O, y), Q(pq, -O, py)], 0); pq = q; py = y; }
     if (k) { const q = at(a), w = pier / 2 + 0.15, y0 = wy - 1.5, y1 = spring + 0.6; K.ink(look.stone); for (const s of [1, -1]) { const B = [[-w, O * s], [0, (O + pier * 0.95) * s], [w, O * s]].map(([t, o]) => (y: number): V3 => [q.x + q.lx * (cen + o) + q.tx * t, y, q.z + q.lz * (cen + o) + q.tz * t]); for (let j = 0; j < 2; j++) { const [p, r] = s < 0 ? [B[j], B[j + 1]] : [B[j + 1], B[j]]; K.face([p(y0), r(y0), r(y1), p(y1)], 14); } const c = B.map((f) => f(y1)); K.face(s < 0 ? c : [c[2], c[1], c[0]], 7); } }

@@ -6,13 +6,14 @@ Usage: python build_places.py RAW_DIR OUT_DIR [cities|sights|all|again]     ("ag
 
 cities.bin        gzip'd zpk, towns in country order, behind them the islands, regions and ancient sites of areas.py (meta.areas = how many), coordinates as delta varints; read by src/geo/places.ts.
                   Names are cleaned and extra search words (NYC, Saigon, Kapadokya) added by townnames.py. "cities" alone takes a minute (RAW_DIR/seen.npz: the sights of the last full run); tools/check-search.mts tests the result.
+                  The names of the sights are tidied at the end (tidy.py; turkish.py: Turkish names); tools/check-sights.mts prints the first sights of the towns tourists go to, for reading.
 places/index.json {"tiles": [[z, x, y, n], ...]}: quadtree leaves; places/top.bin: the best known places on Earth
 places/z-x-y.bin  gzip'd zpk with the sights, stations, airports and piers of one leaf
 
 Sources: Overture Maps (OpenStreetMap part ODbL, places part CDLA-Permissive-2.0 / Apache-2.0), OSM tags (ODbL), Wikidata (CC0).
 """
 import gc, gzip, json, math, os, pickle, re, struct, sys, unicodedata
-import areas, mustsee, sights, townnames
+import areas, mustsee, sights, tidy, townnames
 import numpy as np
 import pandas as pd
 import pyarrow as pa, pyarrow.compute as pc, pyarrow.parquet as pq
@@ -157,6 +158,8 @@ def town_table(raw, sights=None):
         for i in np.flatnonzero((loc | hood) & wd & (pop < 3000) & (L >= 1)): j, d = g.at(lon[i], lat[i], 1.5); famous[i] = np.sort(np.maximum(0, f[j] - 15))[-8:].sum() if len(j) else 0
     city, town = (cls == "city").to_numpy(), (cls == "town").to_numpy()
     keep = loc & ((pop >= 3000) | city | town & ((L >= 1) | wd) | wd & (L >= 8) | wd & ((famous >= 60) | (famous >= 30) & (L >= 2)) | wd & (pop >= 1500) & (L >= 3)) | hood & wd & ((L >= 6) & (famous >= 60) | (famous >= 120))
+    seen = townnames.visited(pc.struct_field(t["names"], "primary"), lon, lat, loc | hood); visit = {int(i): v for i, v in seen if i is not None}
+    for i in visit: keep[i] = True
     # city districts that are known abroad: Kadikoy, Shibuya, Manhattan
     r = t.filter(pa.array(keep)).select(["names", "subtype", "class", "population", "wikidata", "country", "region", "capital_of_divisions", "hierarchies", "cartography"]).to_pylist()
     ix = np.flatnonzero(keep); regions = {}
@@ -166,6 +169,7 @@ def town_table(raw, sights=None):
         if k and c >= regions.get(k, (-1,))[0]: regions[k] = (c, clean(x["names"]["primary"], pairs(x["names"]["common"])))
     out = []
     for i, x in zip(ix, r):
+        if (v := visit.get(int(i))): x["subtype"] = "locality"
         com = pairs(x["names"]["common"]); name, names = clean(x["names"]["primary"], com); name, names, people = townnames.tidy(x["country"] or "", x["wikidata"], name, names); old = townnames.turkish(x["country"] or "", name, names, latin); cap = [c["subtype"] for c in x["capital_of_divisions"] or []]; p = people or int(pop[i]) * (pop[i] > 1); office = bool(townnames.OFFICE.search(x["names"]["primary"])) or townnames.register(x["country"], name, names)
         if x["subtype"] != "locality": p = 1   # a quarter of the town in `region`; places.ts never takes it for the town a visitor is in
         w = 6.1 * math.log10(max(p, {"city": 40000, "town": 4000}.get(x["class"], 700)) / 500) + 7 * math.log2(1 + min(L[i], 260)) + ((8 if p > 150000 else 4) if "country" in cap else 2 if "region" in cap else 0) + min(10, famous[i] / 25) - 10 * office
@@ -173,7 +177,9 @@ def town_table(raw, sights=None):
         up = [h["name"] for h in (x["hierarchies"] or [[]])[0][:None if x["subtype"] != "locality" else -1] if h["subtype"] == "locality"]
         if x["subtype"] != "locality": reg = (up[-1], {}) if up else reg   # a district: its town is more useful than its province
         if sights is not None and w >= 10 and x["subtype"] == "locality": j, d = g.at(lon[i], lat[i], 3.5); w += min(16, np.sort(np.maximum(0, f[j] - 50))[-10:].sum() / 15) if len(j) else 0   # of two towns with one name visitors mean the one with sights
+        if v: w = max(w, 24); names = names if fold(name) == fold(v[1]) else {l: n for l, n in names.items() if l not in ("tr", "en")}; old = old or (v[2] or [None])[0]; name = v[1] if fold(name) != fold(v[1]) else name
         out.append(dict(name=name, names=names, com=com, rules=x["names"].get("rules"), office=office, alt=[old] if old else [], L=int(L[i]), pop=p, wd=x["wikidata"], cc=x["country"] or "", lon=round(lon[i], 4), lat=round(lat[i], 4), w=w, region=reg, up=up[-1:], cap="country" in cap, cls=x["class"], sub=x["subtype"]))
+    out += [dict(name=n, names={}, com={}, rules=None, office=False, alt=other, L=0, pop=500, wd=None, cc=cc, lon=lo, lat=la, w=24, region=None, up=[], cap=False, cls="village", sub="locality") for i, (cc, n, other, la, lo) in seen if i is None]
     # boroughs filed as towns: Manhattan and Kreuzberg belong to New York and Berlin
     town = {}
     for c in out:
@@ -368,6 +374,7 @@ def wikidata(raw, c):
         if re.search(r"central bank|\buniversity\b|shopping (mall|cent)", about) and not re.search(r"museum|library|church", about): p["f"] -= 12
         if n is None or uses[p["wd"]] > 6: p["f"] -= 0.3 * max(0, p["t"] - (35 if p["wd"] else 20)); continue   # an item used that often is a type, a brand or a person
         s = 13 * math.log2(1 + 0.35 * n); p["f"] += (0.8 if s > p["t"] else 0.7) * (s - p["t"]); k += 1; p["n_wp"] = n
+        if lab.get("tr"): p["tr"] = True      # it may be the local name: British Museum is called so in Turkish, too
         lab = {l: next((re.sub(r"\s*\([^)]*\)$", "", lab[x]).strip() for x in (("zh-hans", "zh-cn", "zh") if l == "zh" else (l, "mul") if l == "en" else (l,)) if lab.get(x)), None) for l in LANGS}
         tight = fold(p["name"]).replace(" ", ""); old = p["names"].get("en")
         for l, v in lab.items():
@@ -392,7 +399,7 @@ def famous(raw, c):
     c = wikidata(raw, c)
     for m, p in mustsee.match(c, km):
         if p is None: continue
-        p["f"] = max(p["f"], m[2]); p["cat"] = m[3]
+        p["f"] = max(p["f"], m[2]); p["cat"] = m[3]; p["hand"] = True
         for l, v in m[7].items():
             old = p["names"].get(l)
             if v == p["name"]: p["names"].pop(l, None)
@@ -433,7 +440,7 @@ def choose(c):
 
 def fame(p):
     """0..100. A brand gets 9: the search finds it, but no name plate (src/app/app.ts) and no list shows it."""
-    f = 9 if p.get("ad") else p["f"]; return int(round(max(1, min(100, f if f < 80 else 80 + (f - 80) * 0.55))))
+    f = 9 if p.get("ad") and not p.get("hand") else p["f"]; return int(round(max(1, min(100, f if f < 80 else 80 + (f - 80) * 0.55))))
 
 
 def write_shard(path, c):
@@ -442,7 +449,7 @@ def write_shard(path, c):
         for v in p["alt"]:
             f = fold(v)
             if len(f) > 2 and not any(f in h for h in have): have.append(f); out.append(v)
-        return "\t".join(out[:3 if p["f"] >= 40 else 1 if p["f"] >= 15 else 0])
+        return "\t".join(([p["code"]] if "code" in p else []) + out[:3 if p["f"] >= 40 else 1 if p["f"] >= 15 else 0])
     c = sorted(c, key=lambda p: -p["f"]); cc = sorted({p["cc"] for p in c})
     return zpk(path, {"n": len(c), "countries": cc}, {
         **name_columns([(p["name"], p["names"]) for p in c]), "alt": lines([alt(p) for p in c]), "cat": np.array([sights.CATS.index(p["cat"]) for p in c], np.uint8), "fame": np.array([fame(p) for p in c], np.uint8),
@@ -463,7 +470,7 @@ def write_sights(c, out, leaf=5000, zmax=13):
         for p in ps: q[int(p["tx"] * k) - 2 * x + 2 * (int(p["ty"] * k) - 2 * y)].append(p)
         for i in range(4): split(q[i], z + 1, 2 * x + i % 2, 2 * y + i // 2)
     split(c, 0, 0, 0)
-    top = write_shard(f"{out}/top.bin", sorted((p for p in c if p["cat"] not in ("station", "pier") and not p.get("ad")), key=lambda p: -p["f"])[:4000])
+    top = write_shard(f"{out}/top.bin", sorted((p for p in c if p["cat"] not in ("station", "pier") and not p.get("ad")), key=lambda p: -p["f"] - 99 * p.get("fly", False))[:4000])      # "SAW", "JFK": the airports people fly to
     with open(f"{out}/index.json", "w") as f: json.dump({"n": len(c), "licence": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), (c) OpenStreetMap contributors, Overture Maps Foundation; names: Wikidata (CC0); all sources in LICENSE.txt", "tiles": tiles}, f, separators=(",", ":"))
     print(f"places: {len(c)} in {len(tiles)} shards, {total / 1e6:.2f} MB, largest {big / 1e3:.0f} kB, top.bin {top / 1e3:.0f} kB")
 
@@ -484,4 +491,4 @@ if __name__ == "__main__":
     elif os.path.exists(f"{raw}/seen.npz"): seen = dict(np.load(f"{raw}/seen.npz"))   # "cities" alone weighs villages with the sights of the last full run
     towns = town_table(raw, seen)
     if what != "sights": write_cities(towns, f"{out}/cities.bin")
-    if c: countries(c, towns); write_sights(c, f"{out}/places")
+    if c: countries(c, towns); tidy.airports(raw, c, km, Near); tidy.final(c, towns, raw, km, Near, scripts); write_sights(c, f"{out}/places")

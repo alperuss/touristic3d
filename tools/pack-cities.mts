@@ -28,10 +28,10 @@ const list = names.length ? CITIES.filter((c) => names.includes(c.id)) : CITIES;
 for (const c of list) {
   const [w, s, e, n] = c.box, x0 = X(w, 14), x1 = X(e, 14), y0 = Y(n, 14), y1 = Y(s, 14), want = new Map<string, Set<string>>(), put = (pack: string, t: string) => (want.get(pack) ?? want.set(pack, new Set()).get(pack)!).add(t);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const p = `${c.id}-${x >> 1}-${y >> 1}`; put(p, `buildings/14/${x}/${y}`); put(p, `transportation/14/${x}/${y}`); put(p, `transportation/13/${x >> 1}/${y >> 1}`); put(p, `base/13/${x >> 1}/${y >> 1}`);
+    const p = `${c.id}-${x >> 1}-${y >> 1}`; put(p, `buildings/14/${x}/${y}`); put(p, `transportation/14/${x}/${y}`); put(`${c.id}-rim`, `transportation/11/${x >> 3}/${y >> 3}`); put(p, `base/13/${x >> 1}/${y >> 1}`);
     for (const [i, j] of demTiles(x, y)) put(`${c.id}-dem`, `dem/${DEM_Z}/${i}/${j}`);
   }
-  for (let y = (y0 >> 1) - 1; y <= (y1 >> 1) + 1; y++) for (let x = (x0 >> 1) - 1; x <= (x1 >> 1) + 1; x++) { const p = `${c.id}-${x}-${y}`; if (!want.has(p)) put(`${c.id}-rim`, `base/13/${x}/${y}`); }
+  for (let y = (y0 >> 2) - 1; y <= (y1 >> 2) + 1; y++) for (let x = (x0 >> 2) - 1; x <= (x1 >> 2) + 1; x++) put(`${c.id}-rim`, `base/12/${x}/${y}`); // the shores around (src/geo/context.ts)
   const fx = X(c.lon, 11), fy = Y(c.lat, 11), R = 2; for (let y = fy - R; y <= fy + R + 1; y++) for (let x = fx - R; x <= fx + R + 1; x++) { put(`${c.id}-far`, `dem/11/${x}/${y}`); if (x <= fx + R && y <= fy + R) put(`${c.id}-far`, `base/11/${x}/${y}`); }
   let city = 0; const have = new Set<string>();
   for (const [name, tiles] of want) {

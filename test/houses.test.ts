@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BFlag, Edge, GRID, Roof } from '../src/contracts';
 import { styleFor } from '../src/core/style';
+import { footing } from '../src/geo/buildings';
 import { buildCell, type CellIn } from '../src/model/houses/build';
 import { Bit, Ground } from '../src/model/houses/facade';
 import type { MeshData } from '../src/model/houses/mesh';
@@ -35,6 +36,15 @@ describe('houses of the model', () => {
   });
   it('draws nothing for hidden buildings and no windows on blind walls', () => {
     expect(buildCell(cell({ flags: BFlag.Hidden }), opts(true)).mesh).toBeNull(); const m = buildCell(cell({ edge: [Edge.Street, 2, 0, 2] }), opts(true)).mesh!; let blind = 0, open = 0; for (let i = 0; i < m.idx.length; i += 6) if (wall(m, m.idx[i])) { if (m.fac[m.idx[i] * 8]) open++; else blind++; } expect([blind, open]).toEqual([2, 2]);
+  });
+  it('a palace with hundreds of corners keeps its walls', () => {
+    const v: number[] = []; for (let i = 0; i < 700; i++) { const a = (i / 700) * Math.PI * 2, r = i % 4 < 2 ? 120 : 114; v.push(Math.cos(a) * r, Math.sin(a) * r); } expect(walls(buildCell(cell({ roof: Roof.Flat, v, h: 20 }), opts(true)).mesh!)).toBeGreaterThan(600);
+  });
+  it('unusual shapes are plain masses: no windows, and glass where the map says glass', () => {
+    const plain = buildCell(cell({ roof: Roof.Pyramidal, flags: BFlag.Plain, h: 12 }), opts(true)).mesh!; for (let i = 0; i < plain.idx.length; i++) if (wall(plain, plain.idx[i])) expect(plain.fac[plain.idx[i] * 8]).toBe(0);
+  });
+  it('a long palace is measured from the ground most of it stands on, a house on a slope from its lowest corner', () => {
+    expect(footing([30, 31, 45, 46, 46, 46, 46, 46])).toBe(46); expect(footing([10, 10.5, 12, 12.4])).toBe(10); expect(footing([])).toBe(Infinity);
   });
   it('a shop street gets shop windows, the other sides do not', () => {
     const m = buildCell(cell({ edge: [Edge.Street | Edge.Shop | Edge.Main, 0, 0, 0], flags: BFlag.HasShops }), opts(false)).mesh!, g = new Set<number>(); let shops = 0; for (let i = 0; i < m.idx.length; i += 6) if (wall(m, m.idx[i])) { const k = (m.fac[m.idx[i] * 8 + 4] >> 3) & 3; g.add(k); if (k === Ground.Shop) shops++; } expect(shops).toBe(1); expect(g.has(Ground.Same)).toBe(true);

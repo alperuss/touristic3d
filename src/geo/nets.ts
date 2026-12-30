@@ -21,8 +21,10 @@ export const fold = (s: string) => s.toLocaleLowerCase('en').replace(/ı/g, 'i')
 
 /** metres of connected paths below which a piece counts as an island (museum courtyards, roof terraces): used only when nothing else is near */
 const MAINLAND = 2500;
+/** what of a block is wanted: for a ride its lanes or its tracks are enough, wherever nobody walks */
+export const Part = { Walk: 1, Drive: 2, Rail: 4, All: 7 } as const;
 export class Nets {
-  private names: string[] = ['']; private ids = new Map<string, number>([['', 0]]); private keys = new Set<number>();
+  private names: string[] = ['']; private ids = new Map<string, number>([['', 0]]); private got = new Map<number, number>() /* block -> parts */;
   readonly walk = new Graph(this.names, this.ids, (k) => PAVED[k] ?? 3); readonly drive = new Graph(this.names, this.ids, () => 0); readonly rail = new Graph(this.names, this.ids, (k) => k);
   readonly left: boolean; private masks = new Map<number, WaterMask & { r: Rect }>(); private folded: string[] = [];
   constructor(readonly frame: Frame) { this.left = driveLeft(frame.a.country); }
@@ -31,18 +33,18 @@ export class Nets {
   /** a street name in Latin letters, when it is written in another script and the spelling is known */
   latin(name: string): string | undefined { return this.roman.get(name); }
 
-  has(key: number) { return this.keys.has(key); }
-  /** merges one block; repeated keys are ignored */
-  add(b: NetBlock) {
-    if (this.keys.has(b.key)) return; this.keys.add(b.key); const [tx, ty] = keyTile(BLOCK_Z, b.key), r = this.frame.rect(BLOCK_Z, tx, ty), D = this.drive, R = this.rail;
-    this.walk.add(b.key, r, b.walk); D.add(b.key, r, b.drive, (e, i) => { D.oneway[e] = b.drive.oneway[i]; D.half[e] = b.drive.half[i]; D.lanes[e] = b.drive.lanes[i]; D.speed[e] = b.drive.speed[i]; D.bus[e] = b.drive.bus[i]; D.under[e] = b.drive.under?.[i] ?? 0; }); R.add(b.key, r, b.rail, (e, i) => { R.under[e] = b.rail.under[i]; }); const w = (b.rail as RailBlock).water; if (w) this.masks.set(b.key, { ...w, r });
+  has(key: number, part: number = Part.All) { return ((this.got.get(key) ?? 0) & part) === part; }
+  /** merges one block; parts that are there already are ignored */
+  add(b: NetBlock, part: number = Part.All) {
+    const old = this.got.get(b.key) ?? 0, fresh = part & ~old; if (!fresh) return; this.got.set(b.key, old | fresh); const [tx, ty] = keyTile(BLOCK_Z, b.key), r = this.frame.rect(BLOCK_Z, tx, ty), D = this.drive, R = this.rail;
+    if (fresh & Part.Walk) this.walk.add(b.key, r, b.walk); if (fresh & Part.Drive) D.add(b.key, r, b.drive, (e, i) => { D.oneway[e] = b.drive.oneway[i]; D.half[e] = b.drive.half[i]; D.lanes[e] = b.drive.lanes[i]; D.speed[e] = b.drive.speed[i]; D.bus[e] = b.drive.bus[i]; D.under[e] = b.drive.under?.[i] ?? 0; }); if (fresh & Part.Rail) R.add(b.key, r, b.rail, (e, i) => { R.under[e] = b.rail.under[i]; }); const w = (b.rail as RailBlock).water; if (w) this.masks.set(b.key, { ...w, r });
     for (const [n, t] of b.latin ?? []) if (!this.roman.has(n)) this.roman.set(n, t);
     for (const l of b.lifts ?? []) if (!this.lifts.some((o) => o.name === l.name && o.pts.length === l.pts.length && o.pts.every((v, i) => Math.abs(v - l.pts[i]) < 1))) this.lifts.push(l); // four blocks share a tile
-    this.walk.heal((x, z) => this.keys.has(this.frame.blockAt(x, z)), Walk.Link);
+    if (fresh & Part.Walk) this.walk.heal((x, z) => this.has(this.frame.blockAt(x, z), Part.Walk), Walk.Link);
   }
 
   /** 1 navigable water, 0 land, -1 block not loaded */
-  water(x: number, z: number): 1 | 0 | -1 { const k = this.frame.blockAt(x, z), m = this.masks.get(k); if (!m) return this.keys.has(k) ? 0 : -1; const i = Math.min(m.n - 1, Math.floor(((x - m.r.x0) / (m.r.x1 - m.r.x0)) * m.n)), j = Math.min(m.n - 1, Math.floor(((z - m.r.z0) / (m.r.z1 - m.r.z0)) * m.n)), q = j * m.n + i; return ((m.bits[q >> 3] >> (q & 7)) & 1) as 0 | 1; }
+  water(x: number, z: number): 1 | 0 | -1 { const k = this.frame.blockAt(x, z), m = this.masks.get(k); if (!m) return this.got.has(k) ? 0 : -1; const i = Math.min(m.n - 1, Math.floor(((x - m.r.x0) / (m.r.x1 - m.r.x0)) * m.n)), j = Math.min(m.n - 1, Math.floor(((z - m.r.z0) / (m.r.z1 - m.r.z0)) * m.n)), q = j * m.n + i; return ((m.bits[q >> 3] >> (q & 7)) & 1) as 0 | 1; }
   waterLevel(x: number, z: number): number { const m = this.masks.get(this.frame.blockAt(x, z)); if (!m) return 0; const i = Math.round(((x - m.r.x0) / (m.r.x1 - m.r.x0)) * 8), j = Math.round(((z - m.r.z0) / (m.r.z1 - m.r.z0)) * 8); return m.level[Math.min(8, Math.max(0, j)) * 9 + Math.min(8, Math.max(0, i))]; }
 
   /** nearest walkable point. `name` is the street; reading `.node` turns the point into a node of the graph. */
@@ -108,7 +110,7 @@ export class Nets {
     const g = this.drive, k = this.kerbs(x, z)[0]; if (!k) return []; const c = g.component(g.to[k.h]), best = new Map<number, { x: number; z: number; d: number }>();
     for (let n = 0; n < g.nodes; n++) {
       if (g.head[n] < 0 || g.component(n) !== c) continue; const X = g.pos[n * 3], Z = g.pos[n * 3 + 2]; if (g.degree(n) !== 1) continue;
-      for (const [dx, dz] of [[15, 0], [-15, 0], [0, 15], [0, -15]]) { const b = this.frame.blockAt(X + dx, Z + dz); if (this.keys.has(b)) continue; const e = g.head[n] >> 1, d = Math.hypot(X - x, Z - z) * 0.8 + Math.hypot(X - goal.x, Z - goal.z) + (g.ekind[e] <= RoadClass.Tertiary ? 0 : 1500), o = best.get(b); if (!o || d < o.d) best.set(b, { x: X + dx, z: Z + dz, d }); }
+      for (const [dx, dz] of [[15, 0], [-15, 0], [0, 15], [0, -15]]) { const b = this.frame.blockAt(X + dx, Z + dz); if (this.has(b, Part.Drive)) continue; const e = g.head[n] >> 1, d = Math.hypot(X - x, Z - z) * 0.8 + Math.hypot(X - goal.x, Z - goal.z) + (g.ekind[e] <= RoadClass.Tertiary ? 0 : 1500), o = best.get(b); if (!o || d < o.d) best.set(b, { x: X + dx, z: Z + dz, d }); }
     }
     return [...best.values()].sort((a, b) => a.d - b.d).slice(0, most);
   }

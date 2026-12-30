@@ -31,7 +31,7 @@ export type AppMode = 'landing' | 'explore' | 'routes' /* options listed, route 
 export type LoadStage = 'data' /* tiles download */ | 'world' /* workers build streets and houses */ | 'transit' /* lines, stops, walk graph */ | 'finish' /* models, shaders */ | 'ready';
 
 /** Canvas margins in CSS pixels that are covered by panels; frame the camera inside what is left. */
-export interface Insets { top: number; right: number; bottom: number; left: number }
+export interface Insets { top: number; right: number; bottom: number; left: number; /** cards and buttons that lie on what is left: x0, y0, x1, y1. No name goes under them */ boxes?: number[][] }
 
 /** A short text about a sight, loaded at run time in the current language (e.g. the first sentences of a Wikipedia article). */
 export interface Description { text: string; source: string /* "Wikipedia" */; url: string; licence: string /* "CC BY-SA 4.0" */; licenceUrl?: string }
@@ -67,7 +67,7 @@ export interface AppActions {
   cancelPick(): void;
 
   // --- routes
-  search(from: Endpoint, to: Endpoint): Promise<RouteOption[]>;
+  search(from: Endpoint, to: Endpoint, first?: (r: RouteOption[]) => void /* the same list with estimated walks, much sooner */): Promise<RouteOption[]>;
   preview(route: RouteOption | null): void;            // draw it on the 3D map and frame it from above
   start(route: RouteOption, atLeg?: number): void;
   exit(): void;                                        // leaves the journey, back to the route list
@@ -84,6 +84,8 @@ export interface AppActions {
   home?(on: boolean): void;
   /** Panels changed size. Optional; shift the projection centre (camera.setViewOffset) so the subject stays visible. */
   setInsets?(i: Insets): void;
+  /** The start page: what its words cover of the little scene. */
+  setWords?(i: Insets): void;
 }
 
 export interface Playback {
@@ -118,7 +120,7 @@ export interface UiHandle {
   /** more blocks are being fetched while the visitor moves around; a small line, never a blocking screen */
   /** the name of the town came after the city was opened (it is looked up in a long list) */
   town?(c: City): void;
-  streaming(active: boolean): void;
+  streaming(active: boolean, words?: TextKey /* somebody waits for it: say what for */): void;
   setMode(mode: AppMode): void;
   playback(p: Playback): void;                         // every frame during a journey; the UI throttles itself. p may be one reused object
   finished(route: RouteOption): void;
@@ -128,6 +130,7 @@ export interface UiHandle {
   unplayable(route: RouteOption): void;
   hint(key: TextKey, params?: Record<string, string | number>): void; // transient message
   problem(kind: Problem, retry?: () => void): void;    // blocking message on the start page
+  pause(on: boolean): void;                            // the graphics card is away and will probably be back in a moment
   /** the little scene behind the start page: which of its five steps plays (0 walk, 1 wait, 2 board, 3 ride, 4 arrive) and how far, 0..1. Every frame while it is in the picture */
   story(step: number, k: number): void;
   setHour(hour: number): void;

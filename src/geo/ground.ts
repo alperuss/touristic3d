@@ -27,7 +27,7 @@ const enum L {
 }
 const MAT: number[] = []; {
   const m: [L, Mat][] = [[L.Bay, Mat.Asphalt], [L.Tram, Mat.TramBed], [L.CarA, Mat.Asphalt], [L.CarC, Mat.Cobble], [L.CarD, Mat.Dirt], [L.Lawn, Mat.Grass], [L.Plaza, Mat.Plaza], [L.Side, Mat.Sidewalk], [L.MinorA, Mat.Asphalt], [L.MinorC, Mat.Cobble], [L.MinorD, Mat.Dirt], [L.PedC, Mat.Cobble], [L.PedP, Mat.Plaza], [L.PathP, Mat.Plaza], [L.PathS, Mat.Sidewalk], [L.Cycle, Mat.Asphalt], [L.Platform, Mat.Plaza], [L.Ballast, Mat.Ballast], [L.PathD, Mat.Dirt],
-    [L.Pitch, Mat.Pitch], [L.Play, Mat.Playground], [L.Park, Mat.Asphalt], [L.Sand, Mat.Sand], [L.GrassTop, Mat.Grass], [L.Wood, Mat.Wood], [L.Cemetery, Mat.Cemetery], [L.Grass, Mat.Grass], [L.Dirt, Mat.Dirt], [L.Farm, Mat.Farmland], [L.Rock, Mat.Rock], [L.Snow, Mat.Snow], [L.Yard, Mat.Ballast], [L.Quay, Mat.Quay],
+    [L.Pitch, Mat.Pitch], [L.Play, Mat.Playground], [L.Park, Mat.Cobble /* lighter than the road: a row of car parks would be a row of black holes */], [L.Sand, Mat.Sand], [L.GrassTop, Mat.Grass], [L.Wood, Mat.Wood], [L.Cemetery, Mat.Cemetery], [L.Grass, Mat.Grass], [L.Dirt, Mat.Dirt], [L.Farm, Mat.Farmland], [L.Rock, Mat.Rock], [L.Snow, Mat.Snow], [L.Yard, Mat.Ballast], [L.Quay, Mat.Quay],
     [L.CoverWood, Mat.Wood], [L.CoverGrass, Mat.Grass], [L.CoverFarm, Mat.Farmland], [L.CoverSand, Mat.Sand], [L.CoverDirt, Mat.Dirt], [L.CoverSnow, Mat.Snow]];
   for (const [l, v] of m) MAT[l] = v;
 }

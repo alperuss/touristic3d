@@ -12,6 +12,7 @@ import { HousesLayer } from '../model/houses';
 import type { Backdrop } from '../model/land/Backdrop';
 import { GroundLayer } from '../model/land/GroundLayer';
 import { Water } from '../model/land/Water';
+import { detail } from './detail';
 import type { FrameInfo, TileLayer, WorldPart } from './layer';
 import { updateLamps } from './life/lamps';
 import type { ShrineField } from '../model/landmarks/field';
@@ -47,7 +48,7 @@ const FOLK: Record<Quality, [count: number, radius: number]> = { low: [40, 70], 
 const DOMES = [[0x2f7d5b, 0xe0b64a], [0x2c5fa8, 0xf0ece0], [0xb5402f, 0x3f8f6a], [0x3f9aa8, 0xf0ece0], [0xd9a441, 0x2f7d5b], [0x7a9a3c, 0xb5402f], [0xc96a35, 0x2c5fa8]];
 const OPEN = new Set<HeroId>(['eiffel', 'arc', 'brandenburg', 'constantine', 'severus', 'carrousel', 'towerbridge', 'stpetersq', 'rialto', 'bridgetower']);
 export interface SceneryDeps { style: StyleProfile; left: boolean; quality: Quality; area: AreaDef; frame: Frame; source: SourceDef; nets: Nets }
-export interface SceneryState { door: { x: number; z: number; since: number } | null; boss: { x: number; z: number; h: number; len: number; v: number } | null; avatar: THREE.Vector3 | null; pace: number; height: number; /** stern of the ferry the traveller is on */ stern: THREE.Vector3 | null }
+export interface SceneryState { door: { x: number; z: number; since: number } | null; boss: { x: number; z: number; h: number; len: number; v: number } | null; avatar: THREE.Vector3 | null; /** where he looks */ facing?: number; pace: number; height: number; /** stern of the ferry the traveller is on */ stern: THREE.Vector3 | null }
 
 export class Scenery {
   readonly object = new THREE.Group(); readonly ready: Promise<void>;
@@ -96,6 +97,10 @@ export class Scenery {
 
   /** free part 0..1 of a camera ray between shelters */
   clear(a: THREE.Vector3, b: THREE.Vector3): number { return this.stops?.clear(a, b) ?? 1; }
+  /** the tallest place of worship with a model of its own within R metres: what people come to see on the ground of a temple */
+  monument(x: number, z: number, R: number): { x: number; z: number; tall: number; size: number } | null {
+    let o = null, best = 0; for (const b of this.blocks.values()) for (const s of this.ownShrines(b)) { const d = Math.hypot(s.x - x, s.z - z), tall = Math.max(s.h, ...s.towers.map((t) => t.h)); if (d > R || tall - d * 0.1 <= best) continue; best = tall - d * 0.1; o = { x: s.x, z: s.z, tall, size: Math.max(s.sx, s.sz) }; } return o;
+  }
   /** somebody stands between a and b */
   folk(a: THREE.Vector3, b: THREE.Vector3): boolean { return this.people?.hides(a, b) ?? false; }
   attach(world: World) { this.world = world; this.stops?.connect(this.around); }
@@ -158,10 +163,11 @@ export class Scenery {
   update(f: FrameInfo, o: SceneryState) {
     this.turns.shift()?.(); for (const p of this.parts) p.update?.(f); this.backdrop?.update(f); updateLamps(f.focus, f.camera, o.height, !f.underground); this.object.visible = !f.underground /* water and rails of the street would cut through the station below */; const day = !f.underground, live = { ...f, dt: f.dt * Math.max(1, o.pace) };
     if (this.stops && this.transit) { if (Math.hypot(f.focus.x - this.stopsAt.x, f.focus.z - this.stopsAt.z) > 60) { this.stopsAt.copy(f.focus); this.stops.setStops(this.transit.stops, this.transit.lines, f.focus); } if (this.replan > 0 && (this.replan -= f.dt) <= 0) this.stops.connect(this.around); /* walls and streets of new blocks */ this.stops.update(f); }
-    this.shrines?.update(f.focus); this.heroes?.update(f.focus); this.marine?.setGulls(o.stern); this.marine?.update(live);
-    const [, , R] = CARS[this.quality], wide = clamp(R + o.height * 0.9, R, 950), far = o.height > 1500; this.traffic.setEnabled(day && !far); this.traffic.setBoss(o.boss); this.traffic.setWalkers(this.walkers(o.avatar, f.dt));
+    for (const [o, r] of [[this.cars.object, 260], [this.marine?.object, 260], [this.crowd?.object, 110]] as const) o?.traverse((m) => { m.castShadow = (m.userData.casts ??= m.castShadow) && detail.r < r; }); /* small things seen from high up: their shadows are a pixel or two, and cost as much as they do */
+    this.shrines?.update(f.focus); this.heroes?.update(f.focus, f.camera.position.y - f.focus.y); this.marine?.setGulls(o.stern); this.marine?.update(live);
+    const [, , R] = CARS[this.quality], wide = clamp(R + o.height * 0.9, R, 950) * detail.reach, far = o.height > 1500; this.traffic.setEnabled(day && !far); this.traffic.setBoss(o.boss); this.traffic.setWalkers(this.walkers(o.avatar, f.dt));
     this.cars.nearDistance = this.quality === 'low' ? 30 : 60; this.traffic.update(f.dt * o.pace, f.time, f.focus, { night: f.night, radius: wide });
-    if (this.people) { const [, r] = FOLK[this.quality]; this.crowd?.update(f.camera.position); this.people.update(f.dt * Math.min(o.pace, 3), f.focus, { night: f.night, radius: clamp(r + o.height * 0.4, r, 260), avoid: o.avatar ?? undefined, door: o.door, hide: !day || o.height > 420, time: f.time }); }
+    if (this.people) { const [, r] = FOLK[this.quality]; this.crowd?.update(f.camera.position); this.people.update(f.dt * Math.min(o.pace, 3), f.focus, { night: f.night, radius: clamp(r + o.height * 0.4, r, 260), avoid: o.avatar ?? undefined, facing: o.facing, eye: f.mode === 'tps' || f.mode === 'cinema' ? f.camera.position : null, door: o.door, hide: !day || o.height > 420, time: f.time }); }
     if ((this.toneT -= f.dt) < 0 || f.focus.distanceTo(this.toneAt) > 40) { this.toneT = 1.5; this.toneAt.copy(f.focus); this.listen(f.focus); }
   }
   /** what the surroundings sound like */

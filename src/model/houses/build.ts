@@ -41,9 +41,11 @@ class Party {
   }
 }
 
-interface House { i: number; dense: boolean; part: boolean; type: BType; f: Front; plan: RoofPlan; rings: Ring[]; y0: number; base: number; bottom: number; floating: boolean; main: number; door: number; seed: number; r: () => number; area: number; fl: number; mansard: boolean }
+interface House { i: number; dense: boolean; part: boolean; type: BType; f: Front; plan: RoofPlan; rings: Ring[]; y0: number; base: number; bottom: number; floating: boolean; main: number; door: number; seed: number; r: () => number; area: number; /** cubic metres above the ground */ size: number; fl: number; mansard: boolean }
 
 const S = new Shell(), PARTY = new Party();
+/** cubic metres: a house of two floors stays below, a block of flats above. At least half of all triangles count as big: a quarter of small houses does not vanish */
+const BIG = 900, q0 = (bottom: number, y0: number) => (Number.isNaN(bottom) ? y0 : bottom);
 export function buildCell(c: CellIn, o: BuildOpts): CellOut {
   const t0 = performance.now(), b = c.b, s = S.reset(), near = o.near, gy = sampler(c), st = o.style, list: House[] = [], party = PARTY.reset(near ? 0.4 : 1.3), dense = b.v.length > 9000; // a packed quarter goes without the small things
   const bulk = new Map<number, number>(); for (let i = 0; i < b.n; i++) if (b.flags[i] & BFlag.Part) bulk.set(b.seed[i], Math.max(bulk.get(b.seed[i]) ?? 0, b.height[i])); // parts share the seed of their building
@@ -66,32 +68,34 @@ export function buildCell(c: CellIn, o: BuildOpts): CellOut {
     if (!part) y0 += fl & BFlag.HasShops ? 0.08 : 0.2; if (y0 > top - 1.8) y0 = b.groundMin[i]; if (floating) y0 = bottom;
     let rise = clamp(b.roofHeight[i], 0, (top - y0) * (part ? 1 : 0.75)), pitched = roof !== Roof.Flat && rise > 0.25, band = 0, floors = b.floors[i];
     // deep blocks around courtyards get a steep zinc attic all around instead of a plain flat top
-    if (!pitched && !part && st.mansard && area > 60 && top - y0 > 11 && top - y0 < 34 && floors >= 4 && LIVING.has(type) && r() < st.mansard * 1.15) { band = 0.95; rise = 2.7; floors--; pitched = true; }
+    if (!pitched && !part && !(fl & BFlag.Plain) && st.mansard && area > 60 && top - y0 > 11 && top - y0 < 34 && floors >= 4 && LIVING.has(type) && r() < st.mansard * 1.15) { band = 0.95; rise = 2.7; floors--; pitched = true; }
     const f = front({ type, flags: fl, H: top - (pitched ? rise : 0) - y0, floors, area, color: hexAt(b.color, i), roofColor: hexAt(b.roofColor, i), seed, style: st, pitched, maxEdge, bulk: Math.max(top - y0, part ? bulk.get(seed)! : 0), floating, spire: roof === Roof.Dome || roof === Roof.Onion || (part && b.roofHeight[i] > Math.sqrt(area) * 1.2) });
     if (!part && type === BType.Small && (fl & (BFlag.Historic | BFlag.Monument)) === BFlag.Historic) { f.blind = true; f.parapet = 0; f.roof = dim(f.wall, 1.03); } // foundations and free-standing old walls: solid masonry
-    const plan = new RoofPlan({ rings, roof, top, rise, axis: b.axis[i], near, trim: near && !part && !(dense && area < 70), part, canopy: type === BType.Roof, band, overhang: part ? 0.12 : type === BType.House ? 0.5 : 0.38, parapet: Math.min(f.parapet, (top - y0) * 0.2), roofRgb: f.roof, trimRgb: f.trim, wallRgb: f.wall, capRgb: mix(f.roof, 0xd9dcdc, 0.5), gableFront: GABLE_FRONT.has(o.country) && (!!(fl & BFlag.Historic) || (o.country !== 'DE' && area < 180)) });
-    const q: House = { i, dense, part, type, f, plan, rings, y0, base: floating ? bottom : b.groundMin[i] - 0.6, bottom, floating, main, door, seed, r, area, fl, mansard: band > 0 && plan.kind === 'band' }; list.push(q);
+    const plan = new RoofPlan({ rings, roof, top, rise, axis: b.axis[i], near, trim: near && !part && !(dense && area < 70), part, canopy: type === BType.Roof, band, overhang: part ? 0.12 : type === BType.House ? 0.5 : 0.38, parapet: Math.min(f.parapet, (top - y0) * 0.2), roofRgb: f.roof, trimRgb: f.trim, wallRgb: f.wall, capRgb: f.lid ? f.roof : mix(f.roof, 0xd9dcdc, 0.5), roofPart: f.lid, wallPart: f.skin, gableFront: GABLE_FRONT.has(o.country) && (!!(fl & BFlag.Historic) || (o.country !== 'DE' && area < 180)) });
+    const q: House = { i, dense, part, type, f, plan, rings, y0, base: floating ? bottom : b.groundMin[i] - 0.6, bottom, floating, main, door, seed, r, area, size: area * (top - q0(bottom, y0)), fl, mansard: band > 0 && plan.kind === 'band' }; list.push(q);
     if (type !== BType.Roof && plan.kind !== 'skillion') for (const g of rings) { const p = g.p, m = g.fl.length; for (let k = 0; k < m; k++) if (g.fl[k] & Edge.Party) { const j = (k + 1) % m; party.add(i, p[k * 2], p[k * 2 + 1], p[j * 2], p[j * 2 + 1], q.base, plan.eave); } }
   }
-  for (const q of list) { if (q.type === BType.Roof && !q.part) canopy(s, q, gy, near); else house(s, q, gy, near, party, st); }
-  return { mesh: s.done(), houses: list.length, ms: performance.now() - t0 };
+  let cut = -1; if (!near) list.sort((p, q) => q.size - p.size); // the big ones first: from very far they are enough (world/herd.ts)
+  for (const q of list) { if (q.size < BIG && cut < 0) cut = s.ni; if (q.type === BType.Roof && !q.part) canopy(s, q, gy, near); else house(s, q, gy, near, party, st); }
+  const mesh = s.done(); if (mesh) mesh.cut = near || cut < 0 ? s.ni : Math.max(cut, Math.floor(s.ni / 6) * 3); return { mesh, houses: list.length, ms: performance.now() - t0 };
 }
 
-const NX = new Float32Array(512), NZ = new Float32Array(512);
+/** corners of one ring: the Louvre has 720, a cave of a data error more */
+const MOST = 6000, NX = new Float32Array(MOST), NZ = new Float32Array(MOST);
 function house(s: Shell, q: House, gy: (x: number, z: number) => number, near: boolean, party: Party, st: StyleProfile) {
   const { f, plan, y0, base, floating } = q, H = plan.eave - y0, bit = ((q.seed & 3) * Bit.Seed) | (f.lit === 1 ? Bit.Lit : f.lit === 2 ? Bit.Dark : 0), count = new Map<number, number>();
   q.rings.forEach((g, ri) => {
-    const p = g.p, m = g.fl.length; if (m > 500) return;
+    const p = g.p, m = g.fl.length; if (m > MOST) return;
     for (let k = 0; k < m; k++) { const j = (k + 1) % m, dx = p[j * 2] - p[k * 2], dz = p[j * 2 + 1] - p[k * 2 + 1], L = Math.hypot(dx, dz) || 1; NX[k] = dz / L; NZ[k] = -dx / L; }
     for (let k = 0; k < m; k++) {
       const j = (k + 1) % m, ax = p[k * 2], az = p[k * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.02) continue; const ya = plan.wallTop(ax, az), yb = plan.wallTop(bx, bz), blind = (g.fl[k] & Edge.Party) !== 0, shop = (g.fl[k] & Edge.Shop) !== 0 && !floating, street = (g.fl[k] & (Edge.Street | Edge.Main)) !== 0;
       if (blind && !floating && party.covered(q.i, ax, az, bx, bz, base) > Math.max(ya, yb) - (near ? 0.25 : 0.7)) continue;
       let n = f.blind || blind ? 0 : bays(f, L), nf = f.nf, yw = y0; const ground = shop && n ? Ground.Shop : f.ground === Ground.Shop || (f.ground === Ground.Lobby && !street) ? Ground.Same : f.ground;
       if (n && !floating) { const low = Math.min(gy(ax, az), gy(bx, bz)), k0 = Math.floor((y0 - low) / f.fh + 0.12); if (k0 > 0) { nf += k0; yw -= k0 * f.fh; } } // the street falls away: more storeys on that side
-      if (n) count.set(ri * 1000 + k, n); const isMain = k === q.main && ri === 0 && n > 0 && !floating && (!q.part || (g.fl[k] & Edge.Main) !== 0) && f.win !== Win.Curtain && yw === y0, door = isMain ? clamp(Math.floor(q.door * n), 0, n - 1) : -1;
+      if (n) count.set(ri * MOST + k, n); const isMain = k === q.main && ri === 0 && n > 0 && !floating && (!q.part || (g.fl[k] & Edge.Main) !== 0) && f.win !== Win.Curtain && yw === y0, door = isMain ? clamp(Math.floor(q.door * n), 0, n - 1) : -1;
       // round towers and apses: soft across the corners, without lines
       const pk = (k + m - 1) % m, softA = NX[k] * NX[pk] + NZ[k] * NZ[pk] > 0.84, softB = NX[k] * NX[j] + NZ[k] * NZ[j] > 0.84, N = (soft: boolean, i: number): [number, number] => { if (!soft) return [NX[k], NZ[k]]; const x = NX[k] + NX[i], z = NZ[k] + NZ[i], l = Math.hypot(x, z); return [x / l, z / l]; }, [nax, naz] = N(softA, pk), [nbx, nbz] = N(softB, j);
-      words(s.w, f, n, nf, ground, door, bit | (softB ? Bit.NoLeft : 0) | (softA ? Bit.NoRight : 0)); s.ink(f.wall);
+      words(s.w, f, n, nf, ground, door, bit | (softB ? Bit.NoLeft : 0) | (softA ? Bit.NoRight : 0)); s.ink(f.wall, f.skin);
       const v = base - yw + V0, kf = floating ? 1 : 0.9; s.q(s.v(bx, base, bz, nbx, 0, nbz, 0, L, yb - base, v, kf), s.v(ax, base, az, nax, 0, naz, L, 0, ya - base, v, kf), s.v(ax, ya, az, nax, 0, naz, L, 0, 0, ya - yw + V0), s.v(bx, yb, bz, nbx, 0, nbz, 0, L, 0, yb - yw + V0));
       if (near && shop && n && L > 2.6 && q.r() < 0.3 + st.awnings * 0.5 && yw === y0) awning(s, bx, bz, ax, az, L, NX[k], NZ[k], y0 + f.gh - 0.3, BAND[f.band]);
     }
@@ -99,13 +103,13 @@ function house(s: Shell, q: House, gy: (x: number, z: number) => number, near: b
   if (floating && q.bottom - gyMin(q, gy) > 1.5 && near) { s.w.fill(0); s.ink(dim(f.wall, 0.9)); plan.soffit(s, q.bottom); }
   plan.emit(s, (ri, k, P) => { // gable wall: goes on where the wall ends, maybe with a window under the ridge
     const g = q.rings[ri], m = g.fl.length, j = (k + 1) % m, ax = g.p[k * 2], az = g.p[k * 2 + 1], bx = g.p[j * 2], bz = g.p[j * 2 + 1], L = Math.hypot(bx - ax, bz - az) || 1, nx = (bz - az) / L, nz = -(bx - ax) / L, n = P.length / 3, attic = !f.blind && !(g.fl[k] & Edge.Party) && !q.mansard && plan.rise > 2.5 && L > 4.5;
-    words(s.w, f, attic ? 1 : 0, 2, Ground.None, -1, bit); s.w[1] = Math.round(Math.min(plan.rise * 0.72, 3.2) * 50); s.w[2] = 0; s.w[5] = 50; s.ink(f.wall);
+    words(s.w, f, attic ? 1 : 0, 2, Ground.None, -1, bit); s.w[1] = Math.round(Math.min(plan.rise * 0.72, 3.2) * 50); s.w[2] = 0; s.w[5] = 50; s.ink(f.wall, f.skin);
     const id = s.nv; for (let i = 0; i < n; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], u = clamp(-((x - bx) * (bx - ax) + (z - bz) * (bz - az)) / L, 0, L); s.v(x, y, z, nx, 0, nz, u, L - u, FAR, y - plan.eave + V0); } for (let i = 1; i + 1 < n; i++) s.t(id, id + i, id + i + 1);
   }, (ri, k, c, nx, ny, nz) => { // steep attic: a row of dormer windows over the bays of the wall
-    const n = count.get(ri * 1000 + k) ?? 0, L = Math.hypot(c[3] - c[0], c[5] - c[2]), sl = Math.hypot(plan.rise, 0.95), t = Math.min(0.95, L * 0.3); words(s.w, f, n, 2, Ground.None, -1, bit | Bit.NoLeft | Bit.NoRight); s.w[1] = Math.round(Math.min(5, plan.rise) * 50); s.w[2] = 0; s.ink(f.roof);
+    const n = count.get(ri * MOST + k) ?? 0, L = Math.hypot(c[3] - c[0], c[5] - c[2]), sl = Math.hypot(plan.rise, 0.95), t = Math.min(0.95, L * 0.3); words(s.w, f, n, 2, Ground.None, -1, bit | Bit.NoLeft | Bit.NoRight); s.w[1] = Math.round(Math.min(5, plan.rise) * 50); s.w[2] = 0; s.ink(f.roof);
     s.q(s.v(c[0], c[1], c[2], nx, ny, nz, 0, L, sl, V0), s.v(c[3], c[4], c[5], nx, ny, nz, L, 0, sl, V0), s.v(c[6], c[7], c[8], nx, ny, nz, L - t, t, 0, V0 + plan.rise), s.v(c[9], c[10], c[11], nx, ny, nz, t, L - t, 0, V0 + plan.rise));
   });
-  s.w.fill(0); if (near && !q.part) extras(s, q, st);
+  s.w.fill(0); if (near && !q.part && !(q.fl & BFlag.Plain)) extras(s, q, st);
 }
 const gyMin = (q: House, gy: (x: number, z: number) => number) => gy(q.plan.cx, q.plan.cz);
 

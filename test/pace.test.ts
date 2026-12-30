@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { judge } from '../src/app/device';
-import { ceiling, guess, Pacer, pixelRatio } from '../src/app/pace';
+import { ceiling, Guard, guess, LIMIT, Pacer, pixelRatio } from '../src/app/pace';
 import { coarse, pieces, weld } from '../src/world/coarse';
 
 /** plays `s` seconds; `ms` = time of one picture for the state the pacer is in */
@@ -26,6 +26,15 @@ describe('picture quality by itself', () => {
   it('leaves a display that runs at 30 pictures a second alone', () => { const p = new Pacer('medium', 'high'), a = play(p, 60, () => 33.4); expect(p.level).toBe('medium'); const b = play(p, 200, () => 33.4, a.t); expect(p.level).toBe('medium'); expect(p.scale).toBe(1); expect(b.log.length).toBeLessThan(4); });
   it('single long pictures change nothing', () => { let i = 0; const p = new Pacer('medium', 'medium'), { log } = play(p, 120, () => (++i % 60 ? 18.5 : 300)); expect(log).toEqual([]); });
   it('says nothing while the city loads', () => { const p = new Pacer('medium'); p.calm(0, 20); expect(play(p, 19, () => 200).log).toEqual([]); });
+});
+
+describe('no picture above its budget', () => {
+  /** plays `s` seconds of a view that costs `full` triangles with everything, 40 % of them whatever is left out; shadows in every other picture */
+  const view = (g: Guard, s: number, full: number, from = 0) => { let t = from, worst = 0, last = 0, steps = 0, i = 0; while (t < from + s) { t += 1 / 60; const n = full * (0.4 + 0.6 * g.reach ** 2) * (i++ % 2 ? 1 : 0.7); if (g.step(n, 90, t, 1 / 60, LIMIT.medium)) steps++; if (t > from + 6) worst = Math.max(worst, n); last = n; } void last; return { t, worst, steps }; };
+  it('a light view stays as it is', () => { const g = new Guard(); expect(view(g, 60, 560e3).steps).toBe(0); expect(g.reach).toBe(1); });
+  it('a heavy one fits within seconds, and stays there without swinging', () => { const g = new Guard(), a = view(g, 60, 1.1e6); expect(a.worst).toBeLessThan(LIMIT.medium[0] * 1.2); expect(g.reach).toBeLessThan(0.9); const b = view(g, 600, 1.1e6, a.t); expect(b.steps).toBeLessThan(30); });
+  it('comes back when the view gets lighter, and stops at a floor when nothing helps', () => { const g = new Guard(), a = view(g, 20, 3e6); expect(g.reach).toBe(Guard.LEAST); view(g, 120, 300e3, a.t); expect(g.reach).toBe(1); });
+  it('counts draw calls as well', () => { const g = new Guard(); for (let t = 0; t < 1; t += 0.02) g.step(1e5, 300, t, 0.02, LIMIT.medium); expect(g.reach).toBeLessThan(1); });
 });
 
 describe('coarse twins', () => {

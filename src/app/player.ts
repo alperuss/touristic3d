@@ -5,7 +5,7 @@ import type { VehicleOptions } from '../model/vehicles/base';
 import type { Polyline3 } from '../core/math';
 import { clamp, damp, lerp } from '../core/math';
 import type { StyleProfile } from '../core/style';
-import type { RigSubject } from '../camera/rig';
+import { OUT, type RigSubject } from '../camera/rig';
 import { Timeline, type JourneyEvent, type StreetStairs } from '../journey/timeline';
 import { VEHICLES } from '../contracts';
 import { Passages } from '../model/street/passage';
@@ -56,10 +56,11 @@ export class JourneyPlayer {
     const f = (this.frame = T.sample(this.t)), a = f.avatar, rate = this.playing ? this.pace * this.speed : 0; this.vehicle(f, dt, rate); this.halls(f); const cur = this.cur;
     // --- traveller ---
     let x = a.x, y = a.y, z = a.z, h = a.heading; if (a.inVehicle && cur && a.local) { cur.toWorld(a.local, this.v); x = this.v.x; y = this.v.y; z = this.v.z; h = cur.headingAt(a.local[2]) + (a.localHeading ?? 0); }
+    const goal = this.subject.target, tall = Math.max(this.d.sight?.tall ?? 12, 8), off = goal ? Math.hypot(goal.x - x, goal.z - z) : 0; this.subject.steep = f.phase === 'arrive' && !!goal && (off < clamp(this.d.sight?.size ?? 40, 12, 420) * (innerWidth < innerHeight * 0.8 ? 1.1 /* a phone held upright sees a quarter as wide */ : 0.42) || Math.atan2(this.d.ground(goal.x, goal.z) + tall - y - 1.6, Math.max(off, 1)) > 0.85); const eyes = this.fps && !(this.subject.steep && f.phaseT > OUT); // the last picture shows him in front of the sight, whichever camera was on
     const low = f.underground || a.inVehicle || this.nearStation(f) ? null : this.passages.where(x, y, z, h, this.fps ? 0 : 2.9, this.low); this.subject.low = low && low.depth > 0.5 ? this.low : null; if (!low && !a.inVehicle && !f.underground && !this.nearStation(f)) { const g = this.d.ground(x, z); if (y < g && g - y < 1.2 && f.phase !== 'descend' && f.phase !== 'ascend') y = g; }
     if (f.phase === 'stairs' && !low) y += 0.09 * Math.min(1, f.phaseT * 9, (1 - f.phaseT) * 9); // on the treads, not on the slope below them
     if (this.who) {
-      const w = this.who; w.group.position.set(x, y, z); w.group.rotation.y = -h; w.group.visible = a.visible && !(this.fps && !(a.anim === 'tap' || a.anim === 'phone' || a.anim === 'photo')); w.setFirstPerson(this.fps); if (!a.inVehicle && a.speed > 0 && !f.underground) { const dx = Math.sin(h) * 0.4, dz = -Math.cos(h) * 0.4; w.slope = a.anim === 'walk' ? clamp(Math.atan((this.d.ground(x + dx, z + dz) - this.d.ground(x - dx, z - dz)) / 0.8), -0.3, 0.3) : 0; } else w.slope = 0; w.setAnim(a.anim, Math.min(a.speed * (rate || (a.speed ? 1 : 0)), 2.8)); /* fast forward: the legs stay human */ if (this.settle) { this.settle = false; w.update(0.5); w.update(0.5); } /* after a jump: into the new pose at once, also while stopped */ w.update(this.playing ? dt : 0); w.headWorld(this.head); if (this.fps) this.head.set(x, y + (a.anim === 'sit' ? 1.2 : 1.6), z);
+      const w = this.who; w.group.position.set(x, y, z); w.group.rotation.y = -h; w.group.visible = a.visible && !(eyes && !(a.anim === 'tap' || a.anim === 'phone')) /* taking the picture, his hands would cover the sight */; w.setFirstPerson(eyes); if (!a.inVehicle && a.speed > 0 && !f.underground) { const dx = Math.sin(h) * 0.4, dz = -Math.cos(h) * 0.4; w.slope = a.anim === 'walk' ? clamp(Math.atan((this.d.ground(x + dx, z + dz) - this.d.ground(x - dx, z - dz)) / 0.8), -0.3, 0.3) : 0; } else w.slope = 0; w.setAnim(a.anim, Math.min(a.speed * (rate || (a.speed ? 1 : 0)), 2.8)); /* fast forward: the legs stay human */ if (this.settle) { this.settle = false; w.update(0.5); w.update(0.5); } /* after a jump: into the new pose at once, also while stopped */ w.update(this.playing ? dt : 0); w.headWorld(this.head); if (this.fps) this.head.set(x, y + (a.anim === 'sit' ? 1.2 : 1.6), z);
       const look = f.phase === 'arrive' ? this.subject.target ?? null : f.phase === 'wait' && cur?.group.visible ? this.w.copy(cur.group.position).setY(y + 1.6) : null; w.lookAt(look);
     } else this.head.set(x, y + 1.6, z);
     this.yaw = h; const s = this.subject; s.frame = f; s.heading = h; s.pace = this.pace * this.speed; s.comes = this.origin(f); s.still = !this.playing; return s;

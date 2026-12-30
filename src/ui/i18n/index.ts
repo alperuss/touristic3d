@@ -1,11 +1,17 @@
 import { walkToTr } from './suffix';
 import type { Lang } from '../../contracts';
-import { en } from './en'; import { tr } from './tr'; import { de } from './de'; import { fr } from './fr'; import { es } from './es';
-import { it } from './it'; import { ru } from './ru'; import { ar } from './ar'; import { ja } from './ja'; import { zh } from './zh';
 import type { Dict, Plural, PluralKey, TextKey } from './types';
 export type { Dict, Plural, PluralKey, TextKey } from './types';
 
-export const DICTS: Record<Lang, Dict> = { tr, en, de, fr, es, it, ru, ar, ja, zh };
+/** Every language is a file of its own, and only the one in use is loaded. index.html asks for it ahead (see `texts` in vite.config.ts). */
+const FILES: Record<Lang, () => Promise<Dict>> = {
+  tr: () => import('./tr').then((m) => m.tr), en: () => import('./en').then((m) => m.en), de: () => import('./de').then((m) => m.de), fr: () => import('./fr').then((m) => m.fr), es: () => import('./es').then((m) => m.es),
+  it: () => import('./it').then((m) => m.it), ru: () => import('./ru').then((m) => m.ru), ar: () => import('./ar').then((m) => m.ar), ja: () => import('./ja').then((m) => m.ja), zh: () => import('./zh').then((m) => m.zh),
+};
+const dicts: Partial<Record<Lang, Dict>> = {};
+/** has to be done before the first I18n of that language */
+export async function loadLang(l: Lang): Promise<void> { dicts[l] ??= await FILES[l](); }
+export const dict = (l: Lang): Dict => { const d = dicts[l]; if (!d) throw new Error(`texts not loaded: ${l}`); return d; };
 /** own name of each language, in menu order */
 export const LANGS: [Lang, string][] = [['tr', 'Türkçe'], ['en', 'English'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['ru', 'Русский'], ['ar', 'العربية'], ['ja', '日本語'], ['zh', '简体中文']];
 /** Latin digits in Arabic too: line numbers, clocks and street signs then look the same everywhere in the app. */
@@ -13,7 +19,7 @@ export const LOCALE: Record<Lang, string> = { tr: 'tr', en: 'en-GB', de: 'de', f
 export const isRtl = (l: Lang) => l === 'ar';
 
 export function detectLang(): Lang {
-  for (const c of navigator.languages ?? [navigator.language]) { const l = c.slice(0, 2).toLowerCase() as Lang; if (l in DICTS) return l; }
+  for (const c of navigator.languages ?? [navigator.language]) { const l = c.slice(0, 2).toLowerCase() as Lang; if (l in FILES) return l; }
   return 'en';
 }
 
@@ -23,18 +29,16 @@ const fill = (s: string, p?: Params) => (p ? s.replace(/\{(\w+)\}/g, (m, k: stri
 /** Text and number formatting of one language. */
 export class I18n {
   readonly locale: string; readonly rtl: boolean;
-  private readonly d: Dict; private readonly plural: Intl.PluralRules; private readonly region: Intl.DisplayNames | null;
+  private readonly d: Dict; private rules?: Intl.PluralRules; private region?: Intl.DisplayNames | null; // made when first needed: together they cost 20 ms
   private readonly nf = new Map<string, Intl.NumberFormat>();
   constructor(readonly lang: Lang) {
-    this.d = DICTS[lang]; this.locale = LOCALE[lang]; this.rtl = isRtl(lang); this.plural = new Intl.PluralRules(this.locale);
-    let r: Intl.DisplayNames | null = null; try { r = new Intl.DisplayNames([this.locale], { type: 'region' }); } catch { /* very old browser: codes are shown */ }
-    this.region = r;
+    this.d = dict(lang); this.locale = LOCALE[lang]; this.rtl = isRtl(lang);
   }
   t = (k: TextKey, p?: Params): string => fill(this.d[k], p);
   /** walk to a stop or a place; `turkish`: the name is spelled the Turkish way, so its case ending is known */
   walkTo(n: string, stop: boolean, turkish: boolean): string { return !n ? this.t('mWalk') : this.lang === 'tr' ? walkToTr(n, stop, turkish) : this.t('walkTo', { n }); }
   /** text for a count; {n} is the count */
-  n = (k: PluralKey, n: number, p?: Params): string => { const f: Plural = this.d[k]; return fill(f[this.plural.select(n)] ?? f.other, { n: this.num(n), ...p }); };
+  n = (k: PluralKey, n: number, p?: Params): string => { const f: Plural = this.d[k]; this.rules ??= new Intl.PluralRules(this.locale); return fill(f[this.rules.select(n)] ?? f.other, { n: this.num(n), ...p }); };
   private fmt(key: string, o: Intl.NumberFormatOptions) { let f = this.nf.get(key); if (!f) this.nf.set(key, f = new Intl.NumberFormat(this.locale, o)); return f; }
   num(v: number, digits = 0) { return this.fmt(`d${digits}`, { maximumFractionDigits: digits }).format(v); }
   /** 0.58 -> 58%, %58, 58 % */
@@ -57,7 +61,7 @@ export class I18n {
   clock(sec: number) { const s = Math.max(0, Math.floor(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`; }
   hour(h: number) { const m = Math.round(((h % 24) + 24) % 24 * 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
   /** The map data have codes of their own (XW, XG, XU ...) for areas that several states claim: the interface names none rather than "XW". */
-  country(code: string) { if (!code || (/^X[A-Z]$/.test(code) && code !== 'XK')) return ''; try { return this.region?.of(code) ?? code; } catch { return code; } }
+  country(code: string) { if (!code || (/^X[A-Z]$/.test(code) && code !== 'XK')) return ''; if (this.region === undefined) try { this.region = new Intl.DisplayNames([this.locale], { type: 'region' }); } catch { this.region = null; /* very old browser: codes are shown */ } try { return this.region?.of(code) ?? code; } catch { return code; } }
   coords(lat: number, lon: number) { const half = (v: number, k: TextKey) => `\u2066${this.num(Math.abs(v), 2)}° ${this.t(k)}\u2069`; /* isolated, or Arabic letters swap the numbers */ return `${half(lat, lat < 0 ? 'south' : 'north')}  ${half(lon, lon < 0 ? 'west' : 'east')}`; }
 }
 

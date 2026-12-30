@@ -9,9 +9,10 @@ import { geometryOf, run } from './client';
 import { coverage } from './coverage';
 import { NEAR_Z, WIDE_Z, type FarMesh, type FarPlan } from './far';
 import { lookOf } from './palette';
+import { round, sight, stretched } from './ranges';
 import { waterMaterial } from './water-material';
 
-const PLAN: Record<Quality, Pick<FarPlan, 'reach' | 'fine' | 'split' | 'town'>> = { low: { reach: 34000, fine: 900, split: 0.3, town: 0 }, medium: { reach: 45000, fine: 1300, split: 0.24, town: 3000 }, high: { reach: 48000, fine: 1500, split: 0.22, town: 4500 }, ultra: { reach: 48000, fine: 2300, split: 0.17, town: 5500 } };
+const PLAN: Record<Quality, Pick<FarPlan, 'reach' | 'fine' | 'split' | 'town'>> = { low: { reach: 34000, fine: 900, split: 0.4, town: 0 }, medium: { reach: 45000, fine: 1300, split: 0.36, town: 2500 }, high: { reach: 48000, fine: 1500, split: 0.3, town: 3600 }, ultra: { reach: 48000, fine: 2300, split: 0.17, town: 5500 } };
 /** metres the visitor walks before the facets are laid out anew */
 const STEP = 700;
 let ids = 1;
@@ -22,13 +23,13 @@ let ids = 1;
  */
 export class Backdrop implements WorldPart {
   readonly object = new THREE.Group(); quality: Quality = 'high';
-  private id = ids++; private frame: Frame; private src: TileSource; private land = solid(); private sea = waterMaterial(false); private meshes: { land: THREE.Mesh; sea: THREE.Mesh; spans: Map<string, [number, number]>; covered: Set<number> } | null = null;
+  private id = ids++; private frame: Frame; private src: TileSource; private land = solid(); private sea = waterMaterial(false); private meshes: { land: THREE.Mesh; sea: THREE.Mesh; spans: Map<string, [number, number]>; covered: Set<number>; round: Float32Array; roundSea: Float32Array; seen: [number, number]; seenSea: [number, number] } | null = null;
   private tiles = new Map<string, 'busy' | 'here' | 'none' | number /* not asked for again before this time */>(); private busy = 0; private making = false; private stale = true; private at = { x: NaN, z: NaN, quality: '' }; private seen = -1; private wait = 0; private dead = false; private opened: Promise<void>;
 
   constructor(readonly area: AreaDef, source: SourceDef | TileSource) { this.object.name = 'backdrop'; this.frame = new Frame(area); this.src = 'kind' in source ? makeSource(source) : source; this.opened = run('farOpen', this.id, area, lookOf(area.country, area.lat0, area.lon0)); }
 
   update(f: Pick<FrameInfo, 'dt' | 'camera' | 'focus' | 'underground' | 'quality'>): void {
-    this.object.visible = !f.underground; this.quality = f.quality;
+    this.object.visible = !f.underground; this.quality = f.quality; { const m = this.meshes; if (m && !f.underground) { const see = sight(f.camera); m.land.visible = round(m.round, m.seen, see) > 0; m.sea.visible = round(m.roundSea, m.seenSea, see) > 0; } }
     if (this.seen !== coverage.poll()) { this.seen = coverage.version; this.stepBack(); this.stale = true; this.wait = Math.max(this.wait, 0.35); /* cells come in groups */ }
     if ((this.wait -= f.dt) > 0) return; this.plan(f.focus.x, f.focus.z);
   }
@@ -43,9 +44,10 @@ export class Backdrop implements WorldPart {
   private plan(x: number, z: number) {
     const u = tileX(this.frame.lon(x), NEAR_Z), v = tileY(this.frame.lat(z), NEAR_Z), a = Math.floor(u), b = Math.floor(v), i = u - a < 0.5 ? -1 : 1, j = v - b < 0.5 ? -1 : 1; // the four tiles whose common corner is nearest reach at least half a tile in every direction
     for (const [p, q] of [[0, 0], [i, 0], [0, j], [i, j]]) this.fetch('dem', NEAR_Z, a + p, b + q); const U = tileX(this.frame.lon(x), WIDE_Z), V = tileY(this.frame.lat(z), WIDE_Z); this.fetch('dem', WIDE_Z, Math.floor(U), Math.floor(V));
+    this.fetch('base', NEAR_Z, a, b); // the first picture does not wait for it, but the towns should follow at once
     if (this.meshes) { // everything below only sharpens what is there already
       for (const [w, A, B] of [[U, 1, 0], [V, 0, 1]] as const) { const t = w - Math.floor(w), d = t < 0.12 ? -1 : t > 0.88 ? 1 : 0; if (d) this.fetch('dem', WIDE_Z, Math.floor(U) + A * d, Math.floor(V) + B * d); }
-      this.fetch('base', NEAR_Z, a, b); for (const [t, A, B] of [[u - a, 1, 0], [v - b, 0, 1]] as const) { const d = t < 0.17 ? -1 : t > 0.83 ? 1 : 0; if (d) this.fetch('base', NEAR_Z, a + A * d, b + B * d); } // five kilometres to the next tile of the map
+      for (const [t, A, B] of [[u - a, 1, 0], [v - b, 0, 1]] as const) { const d = t < 0.17 ? -1 : t > 0.83 ? 1 : 0; if (d) this.fetch('base', NEAR_Z, a + A * d, b + B * d); } // five kilometres to the next tile of the map
     }
     if (Math.hypot(x - this.at.x, z - this.at.z) > STEP || Number.isNaN(this.at.x) || this.at.quality !== this.quality) this.stale = true;
     if (this.stale && !this.making && (this.meshes || !this.busy)) void this.make(x, z);
@@ -61,7 +63,7 @@ export class Backdrop implements WorldPart {
   }
   private show(d: FarMesh, covered: Set<number>) {
     this.drop(); const land = new THREE.Mesh(geometryOf(d.land, true), this.land), g = new THREE.BufferGeometry(); land.name = 'far land'; land.receiveShadow = false; land.renderOrder = 3; g.setAttribute('position', new THREE.BufferAttribute(d.sea.position, 3)); g.setAttribute('aBand', new THREE.BufferAttribute(new Uint8Array((d.sea.position.length / 3) * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(d.sea.index, 1)); g.computeBoundingSphere();
-    const sea = new THREE.Mesh(g, this.sea), spans = new Map<string, [number, number]>(); sea.name = 'far sea'; sea.renderOrder = 4; for (let i = 0; i < d.spans.length; i += 5) spans.set(`${d.spans[i]}/${wrapX(d.spans[i + 1], d.spans[i])}/${d.spans[i + 2]}`, [d.spans[i + 3], d.spans[i + 4]]); this.meshes = { land, sea, spans, covered }; this.object.add(land, sea); this.stepBack();
+    const sea = new THREE.Mesh(g, this.sea), spans = new Map<string, [number, number]>(); sea.name = 'far sea'; sea.renderOrder = 4; for (let i = 0; i < d.spans.length; i += 5) spans.set(`${d.spans[i]}/${wrapX(d.spans[i + 1], d.spans[i])}/${d.spans[i + 2]}`, [d.spans[i + 3], d.spans[i + 4]]); this.meshes = { land, sea, spans, covered, round: d.round, roundSea: d.roundSea, seen: [0, d.land.index.length / 2], seenSea: [0, d.sea.index.length / 2] }; stretched(land, this.meshes.seen); stretched(sea, this.meshes.seenSea); this.object.add(land, sea); this.stepBack();
   }
   /** squares that a new cell of the city covers disappear at once */
   private stepBack() {

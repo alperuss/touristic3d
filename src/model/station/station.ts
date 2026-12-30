@@ -22,7 +22,7 @@ export function createStation(o: StationOptions): Station {
   const H = hallGeometry(o.kind ?? kindFor(o.length), o.length), group = new THREE.Group(), mat = solid({ tint2: 0xffffff }), accent = mat.uniforms2.uTint.value.set(o.color); group.name = `station ${o.name}`;
   { const c = { h: 0, s: 0, l: 0 }; accent.getHSL(c); accent.setHSL(c.h, c.s, clamp(c.l, 0.16, 0.62)); } // white or black lines still need a visible band
   const prints = makePrints(o), add = (g: THREE.BufferGeometry, m: THREE.Material, order = 0) => { const k = new THREE.Mesh(g, m); k.renderOrder = order; k.matrixAutoUpdate = false; group.add(k); return k; };
-  const hall = add(H.solid, mat); hall.receiveShadow = true; add(H.prints, prints.material); add(H.glass, (glass ??= Object.assign(solid({ transparent: true, opacity: 0.3 }), { depthWrite: false })), 3);
+  const hall = add(H.solid, mat); hall.receiveShadow = true; add(H.prints, prints.material); add(H.glass, (glass ??= Object.assign(solid({ transparent: true, opacity: 0.22, side: THREE.DoubleSide }), { depthWrite: false, forceSinglePass: true }) /* the program of the shelters (street/stops.ts) */), 3);
   // moving stairs: one up, one down
   const steps = new Pool(H.step.clone(), (stepMat ??= solid({ instanced: true })), STEPS * 2, { cast: false }); group.add(steps.mesh); steps.commit(STEPS * 2);
   const move = (time: number) => { const a = steps.mesh.instanceMatrix.array; STAIR.esc.forEach((z, e) => { const u = ((time * SPEED) % PITCH) * (e ? 1 : -1); for (let i = 0; i < STEPS; i++) { const x = 19.75 + ((i * PITCH + u + PITCH) % (STEPS * PITCH)), k = (e * STEPS + i) * 16; a[k + 12] = x; a[k + 13] = clamp((x - 20) * 0.5 + 0.06, -0.02, DECK.y - 0.004); a[k + 14] = z; } }); steps.mesh.instanceMatrix.needsUpdate = true; };

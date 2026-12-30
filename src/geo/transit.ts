@@ -1,5 +1,6 @@
 import type { AreaDef, Lang, Mode, TransitData, TransitLine, TransitPattern, TransitStop } from '../contracts';
 import { inflate } from '../core/pack';
+import { pinyin, type Pinyin } from '../core/pinyin';
 import { romanize } from '../core/romanize';
 import type { Frame, Rect } from './frame';
 import { fetchFile } from './store';
@@ -132,12 +133,19 @@ const OWL = /\bowl\b/i;
 
 interface Index { modes: Mode[]; langs: Lang[]; shards: [file: string, lon0: number, lat0: number, lon1: number, lat1: number][] }
 
+const ONE_WAY = /\s*\((?:south|north|east|west|in|out)(?:bound|ward)\)$/i, FOREIGN = /(?!\p{Script=Latin})\p{L}/u;
 export class TransitWorld {
   private index: Promise<Index> | null = null;
   private readonly cache = new Map<string, Promise<Shard>>();
   private readonly base: string;
   /** `read` replaces fetch, e.g. with the file system in Node. */
   constructor(base: string, private readonly read: (url: string) => Promise<ArrayBuffer> = fetchFile) { this.base = base.endsWith('/') ? base : `${base}/`; }
+
+  private han: Promise<Pinyin | null> | null = null;
+  /** half of the bus stops of China and Taiwan have no name in Latin letters on the map */
+  private reader(country: string): Promise<Pinyin | null> | null {
+    return country === 'CN' || country === 'TW' ? this.han ??= this.read(`${this.base}pinyin.txt`).then((b) => pinyin(new TextDecoder().decode(b))).catch(() => this.han = null) : null;
+  }
 
   private getIndex(): Promise<Index> {
     return this.index ??= this.read(`${this.base}index.json`).then((b) => JSON.parse(new TextDecoder().decode(b)) as Index).catch((e: unknown) => { this.index = null; throw e; });
@@ -161,7 +169,7 @@ export class TransitWorld {
     const lon0 = frame.lon(bbox.x0), lon1 = frame.lon(bbox.x1), lat0 = frame.lat(bbox.z1), lat1 = frame.lat(bbox.z0);
     const over = lon1 > 180 ? -360 : lon0 < -180 ? 360 : 0; // the part of the box beyond the date line
     const files = ix.shards.filter((s) => ((s[1] < lon1 && s[3] > lon0) || (over !== 0 && s[1] < lon1 + over && s[3] > lon0 + over)) && s[2] < lat1 && s[4] > lat0);
-    const parts = await Promise.all(files.map((f) => this.shard(f[0], ix.langs)));
+    const [han, ...parts] = await Promise.all([files.length ? this.reader(area.country) : null, ...files.map((f) => this.shard(f[0], ix.langs))]), spell = (n: string) => romanize(n, area.country) ?? han?.(n) ?? undefined;
     const a = lon0 * 1e5, b = lon1 * 1e5, c = lat0 * 1e5, d = lat1 * 1e5, o = over * 1e5;
 
     const stops: TransitStop[] = [], stopAt = new Map<string, number>(), lines = new Map<number, TransitLine>(), seen = new Set<string>();
@@ -173,7 +181,7 @@ export class TransitWorld {
         const mode = ix.modes[s.mode[i]!]!, id = `${GROUP[mode]}${(s.lon[i]! + 18000000).toString(36)}.${(s.lat[i]! + 9000000).toString(36)}`;
         let k = stopAt.get(id);
         if (k === undefined) {
-          const f = s.flags[i]!, en = s.names[i]?.en ? undefined : romanize(s.name[i]!, area.country), names = en ? { ...s.names[i], en } : s.names[i]; // as on the signs in Latin letters
+          const f = s.flags[i]!, en = s.names[i]?.en ? undefined : spell(s.name[i]!), names = en ? { ...s.names[i], en } : s.names[i]; // as on the signs in Latin letters
           stopAt.set(id, k = stops.length);
           stops.push({
             id, name: s.name[i]!, names, mode, x: frame.x(s.lon[i]! / 1e5), y: 0, z: frame.z(s.lat[i]! / 1e5), heading: NaN,
@@ -194,10 +202,10 @@ export class TransitWorld {
           let line = lines.get(l.id);
           if (!line) {
             const color = l.color >= 0 ? hex(l.color) : PALETTE[mode][hash(l.ref || l.name || String(l.id)) % PALETTE[mode].length]!;
-            line = { id: `L${l.id.toString(36)}`, ref: l.ref, name: l.name, mode, color, textColor: inkOn(color), headway: l.headway, headwayKnown: l.known, patterns: [] };
+            line = { id: `L${l.id.toString(36)}`, ref: l.ref, name: l.name.replace(ONE_WAY, ''), mode, color, textColor: inkOn(color), headway: l.headway, headwayKnown: l.known, patterns: [] };
             if (l.operator) line.operator = l.operator;
             if (l.network) line.network = l.network;
-            if (l.en) line.nameEn = l.en;
+            if (l.en) line.nameEn = l.en.replace(ONE_WAY, '');
             lines.set(l.id, line);
           }
           line.patterns.push(pattern(id, s.sign[q]!, list, mode, stops));
@@ -209,6 +217,7 @@ export class TransitWorld {
       const main = l.patterns.reduce((p, q) => (q.stops.length > p.stops.length ? q : p));
       const ends = [stops[main.stops[0]!]!, stops[main.stops[main.stops.length - 1]!]!].filter((x) => x.name), title = (n: string[]) => [...new Set(n)].join(' – ');
       if (!l.name) { l.name = title(ends.map((x) => x.name)); if (ends.some((x) => x.names?.en)) l.nameEn = title(ends.map((x) => x.names?.en ?? x.name)); }
+      else if (!l.nameEn && FOREIGN.test(l.name)) { const m = /地铁(\d+)号线/.exec(l.name), e = m ? `Metro Line ${m[1]}` : ends.every((x) => x.names?.en || !FOREIGN.test(x.name)) ? title(ends.map((x) => x.names?.en ?? x.name)) : spell(l.name); if (e) l.nameEn = e; } // "الخط الثالث": the ends say more
       l.ref ||= [l.nameEn, l.name].find((x) => x && x.length <= 14) ?? '';
       if (l.mode === 'funicular' && !l.headwayKnown) l.headway = Math.min(900, Math.max(240, main.run[main.run.length - 1]! + 150)); // two cars on one rope: one leaves when the other arrives
       for (const i of new Set(l.patterns.flatMap((p) => p.stops))) stops[i]!.lines.push(l.id);

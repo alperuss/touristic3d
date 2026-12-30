@@ -32,13 +32,13 @@ export function buildNets(ctx: BlockContext): NetBlock {
   };
 }
 /** `laps` collects milliseconds per builder, for profiling */
-export function buildBlockFrom(ctx: BlockContext, laps?: Record<string, number>): BlockData {
+export function buildBlockFrom(ctx: BlockContext, laps?: Record<string, number>, streets?: NetBlock /* built already */): BlockData {
   let t = performance.now(); const lap = (n: string) => { if (laps) { const q = performance.now(); laps[n] = q - t; t = q; } };
   const style = styleOf(ctx.area); decksOr(ctx); lap('decks');
   const g = guard('ground', () => buildGround(ctx), () => ({ cells: new Map<number, GroundCell>(), bridges: [] as BridgeDef[], rails: [] as RailDef[] })); lap('ground');
   const b = guard('buildings', () => buildBuildings(ctx, style), () => ({ cells: new Map<number, CellData['buildings']>(), shrines: [] as ShrineDef[], stats: null as never })); lap('buildings');
   const s = guard('scenery', () => buildScenery(ctx, style, g.cells, b.cells), () => new Map<number, Pick<CellData, 'trees' | 'props'>>()); lap('scenery');
-  const nets = buildNets(ctx); lap('nets');
+  const nets = streets ?? buildNets(ctx); lap('nets');
   const cells = cellRects(ctx).map(({ key, r, cx, cz }, i): CellData => ({
     key, cx, cz, w: r.x1 - r.x0, d: r.z1 - r.z0, height: cellHeights(ctx.dem, i % 4, i >> 2), buildings: b.cells.get(key) ?? emptyBuildings(), ...(g.cells.get(key) ?? emptyGround()),
     ...(s.get(key) ?? { trees: new Float32Array(), props: new Float32Array() }),

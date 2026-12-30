@@ -121,14 +121,14 @@ def match(c, km):
 
 
 def towns():
-    """[(town, lat, lon, [(raw fame, names to look for, category or None, (lat, lon) or None)])]"""
+    """[(town, lat, lon, [(raw fame, names to look for, category or None, (lat, lon) or None, Turkish name or None)], in Turkey)]"""
     out = []
-    for l in guidebook.TOWNS.strip().split("\n"):
+    for l, home in [(l, False) for l in guidebook.TOWNS.strip().split("\n")] + [(l, True) for l in guidebook.TURKEY.strip().split("\n")]:
         head, top, items = l.split("|"); *name, lat, lon = head.split(); T = []
         for i, x in enumerate(items.split(";")):
-            pos = re.search(r"@(-?[\d.]+),(-?[\d.]+)", x); x = re.sub(r"@-?[\d.]+,-?[\d.]+", "", x); x, _, cat = x.partition(":")
-            T.append((float(top) - 2.2 * i, x.split("/"), cat or None, (float(pos[1]), float(pos[2])) if pos else None))
-        out.append((" ".join(name), float(lat), float(lon), T))
+            pos = re.search(r"@(-?[\d.]+),(-?[\d.]+)", x); x = re.sub(r"@-?[\d.]+,-?[\d.]+", "", x); x, _, cat = x.partition(":"); tr, eq, x = x.partition("=") if home else ("", "", x); tr = tr or None; names = x.split("/") if eq or not home else [tr]
+            T.append((float(top) - 2.2 * i, names + ([tr] if eq and tr not in names else []), cat or None, (float(pos[1]), float(pos[2])) if pos else None, tr))
+        out.append((" ".join(name), float(lat), float(lon), T, home))
     return out
 
 
@@ -139,9 +139,9 @@ ODD = re.compile(r"Bells of Happiness|Berlin Wall (segment|piece|section)|(segme
 def guide(c, fold, km, hubs, radius=18):
     """Gives the sights of guidebook.py their rank. Everything else in those towns stays behind the best of them: fame from translations alone is easily won by an odd modern monument."""
     lon, lat = np.array([p["lon"] for p in c]), np.array([p["lat"] for p in c]); found = lost = added = 0; keys = {}; taken = set()
-    for town, la, lo, items in towns():
+    for town, la, lo, items, home in towns():
         near = np.flatnonzero((abs(lat - la) < .5) & (abs(lon - lo) < .5 / np.cos(np.radians(la)))); dist = km(lo, la, lon[near], lat[near]); mine = set(); miss = []
-        for f, names, cat, pos in items:
+        for f, names, cat, pos, tr in items:
             q = [fold(n) for n in names]; best = None
             for i, d in zip(near.tolist(), (dist if not pos else km(pos[1], pos[0], lon[near], lat[near])).tolist()):
                 if d > (1.5 if pos else radius) or i in taken: continue
@@ -150,10 +150,10 @@ def guide(c, fold, km, hubs, radius=18):
                 s = max((40 - 2 * n if k == v else 22 - n if k.startswith(v + " ") or k.endswith(" " + v) else 0 if pos else 12 - n if len(v) > 4 and f" {v} " in f" {k} " else 10 - n if len(v) > 1 and NOSPACE.match(v) and v in k else 0 for n, v in enumerate(q) for k in K), default=0)
                 if not s: continue
                 sure = s > 15                                   # the name itself, not only a word of it
-                s += .4 * min(p["f"], 90) - (6 if pos else .9) * d + (9 if p["cat"] == cat else 0) - (30 if p["cat"] in hubs else 0) - (14 if p["cat"] == "nature" and cat not in ("nature", None) else 0)
+                s += .4 * min(p["f"], 90) - (6 if pos else .9) * d + (9 if p["cat"] == cat else 0) - (30 if p["cat"] in hubs else 0) - (14 if p["cat"] == "nature" and cat not in ("nature", None) else 0) - (30 if p["cat"] == "stadium" != cat else 0)      # the stadium of Ölüdeniz is not its beach
                 if s > 6 and (best is None or s > best[0]): best = (s, i, sure)
             if best:
-                p = c[best[1]]; p["f"] = f; mine.add(best[1]); taken.add(best[1]); found += 1
+                p = c[best[1]]; p["f"] = f; p["hand"] = True; mine.add(best[1]); taken.add(best[1]); found += 1
                 if cat: p["cat"] = cat
                 elif p["cat"] in hubs or p["cat"] == "hotel": p["cat"] = "other"
                 old = p["names"].get("en", "")
@@ -162,7 +162,12 @@ def guide(c, fold, km, hubs, radius=18):
                     if old and old not in p["alt"]: p["alt"].insert(0, old)
                     if fold(names[0]) == fold(p["name"]): p["names"].pop("en", None)
                     else: p["names"]["en"] = names[0]
-            elif pos: c.append(dict(name=names[0], names={}, L=0, cat=cat or "other", wd=None, lon=pos[1], lat=pos[0], size=0, h=0, f=f, t=0, see=True, src="m", cls=None, alt=[n for n in names[1:]])); added += 1
+                if home:                                        # the Turkish name of the book instead of what mappers and Wikidata wrote
+                    for v in (p["name"], p["names"].get("tr")):
+                        if v and v != tr and v not in p["alt"]: p["alt"].insert(0, v)
+                    p["name"] = tr; p["names"].pop("tr", None); p["names"].pop("en", None)
+                    if names[0] != tr: p["names"]["en"] = names[0]
+            elif pos: c.append(dict(name=tr or names[0], names={"en": names[0]} if tr and names[0] != tr else {}, L=0, cat=cat or "other", wd=None, lon=pos[1], lat=pos[0], size=0, h=0, f=f, t=0, see=True, src="m", cls=None, hand=True, alt=[n for n in names[1:] if n != tr])); added += 1
             else: miss.append(names[0]); lost += 1
         low = items[-1][0]
         for i, d in zip(near.tolist(), dist.tolist()):

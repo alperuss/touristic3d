@@ -5,7 +5,7 @@ import { angleDelta, Polyline3 } from '../src/core/math';
 import type { BlockContext } from '../src/geo/context';
 import { buildDrive } from '../src/geo/drivenet';
 import { Frame, latOfTile, lonOfTile, makeArea, tileKey } from '../src/geo/frame';
-import { fold, Nets } from '../src/geo/nets';
+import { fold, Nets, Part } from '../src/geo/nets';
 import { buildRail } from '../src/geo/railnet';
 import type { RoadEdge } from '../src/geo/roads';
 import { ShapeBuilder } from '../src/geo/shapes';
@@ -26,16 +26,16 @@ function town(country: string) {
   X.forEach((x, i) => { for (let j = 1; j < ROWS.length; j++) edge(`j${i},${j - 1}`, `j${i},${j}`, [x, ROWS[j - 1], x, ROWS[j]], { cls: 'residential', name: `Sokak ${i}`, hw: 3, sl: 1.6, sr: 1.6 }); });
   for (const [k, dz] of [['A', 0], ['B', 4]] as const) edge(`m0${k}`, `m1${k}`, [-1700, -150 + dz, 1700, -150 + dz], { cls: 'subway', kind: 'rail', name: 'M2 Yeni Hat', tunnel: true, level: -2 });
   edge('v0', 'v1', [-1700, 160, 1700, 160], { cls: 'subway', kind: 'rail', name: 'M6' });
-  const nets = new Nets(frame), Y = (x: number, z: number) => Math.max(1.5, slope(x, z)), terrain = { at: Y, has: () => true };
+  const blocks: NetBlock[] = [], nets = new Nets(frame), Y = (x: number, z: number) => Math.max(1.5, slope(x, z)), terrain = { at: Y, has: () => true };
   // like a real tile: everything within 30 m of the block, cut there
   for (const tx of [TX - 1, TX]) {
     const rect = frame.rect(BLOCK_Z, tx, TY), lo = rect.x0 - 30, hi = rect.x1 + 30, edges = all.flatMap((e): RoadEdge[] => {
       const n = e.pts.length, x0 = Math.min(e.pts[0], e.pts[n - 2]), x1 = Math.max(e.pts[0], e.pts[n - 2]); if (x1 < lo || x0 > hi) return []; if (x0 >= lo && x1 <= hi) return [e]; const a = Math.max(x0, lo), b = Math.min(x1, hi); if (b - a < 1) return []; return [{ ...e, a: a > x0 ? `c:${e.id}a` : e.a, b: b < x1 ? `c:${e.id}b` : e.b, pts: [a, e.pts[1], b, e.pts[1]], len: b - a }];
     });
     const ctx = { key: tileKey(BLOCK_Z, tx, TY), bx: tx, by: TY, rect, area, frame, left: nets.left, buildings: [], parts: [], edges, connectors: new Map(), infra: [], landUse: [], land: [], landCover: [], water: [], places: [], sea: [[[rect.x0 - 40, SHORE, rect.x1 + 40, SHORE, rect.x1 + 40, rect.z1 + 40, rect.x0 - 40, rect.z1 + 40]]], inland: [], y: Y, waterY: () => 0 } as unknown as BlockContext;
-    const b = { key: ctx.key, walk: buildWalk(ctx, null), drive: buildDrive(ctx, null), rail: buildRail(ctx, null) }; nets.add(b); const n = nets.walk.edges; nets.add(b); expect(nets.walk.edges).toBe(n);
+    const b = { key: ctx.key, walk: buildWalk(ctx, null), drive: buildDrive(ctx, null), rail: buildRail(ctx, null) }; blocks.push(b); nets.add(b); const n = nets.walk.edges; nets.add(b); expect(nets.walk.edges).toBe(n);
   }
-  return { nets, terrain, area, Y, shapes: new ShapeBuilder(nets, terrain, area) };
+  return { nets, blocks, terrain, area, Y, shapes: new ShapeBuilder(nets, terrain, area) };
 }
 function ride(t: ReturnType<typeof town>, mode: Mode, ref: string, at: [string, number, number, boolean?][]) {
   const stops: TransitStop[] = at.map(([name, x, z, underground], i) => ({ id: `s${i}`, name, mode, x, y: 0, z, heading: NaN, shelter: false, bench: false, underground: !!underground, access: [], lines: [ref] }));
@@ -80,11 +80,27 @@ describe('cable cars', () => {
     const plan = new Planner({ frame: new Frame(t.area), nets: t.nets, shapes: t.shapes, transit: { stops: [], lines: [] } as unknown as TransitData, needNets: async () => {} }), to = { x: 100, y: -30, z: 10, name: 'B', guess: true };
     await plan.search({ x: -650, y: 12, z: 10, name: 'A' }, to); expect(to.y).toBeCloseTo(t.shapes.terrain.at(100, 10), 3);
   });
+  it('estimates first and plays on the exact streets', async () => {
+    const asked: string[] = [], plan = new Planner({ frame: new Frame(t.area), nets: t.nets, shapes: t.shapes, transit: { stops: [], lines: [] } as unknown as TransitData, needNets: async () => { asked.push('full'); }, needWays: async (_, into) => { asked.push('ways'); expect(into).not.toBe(t.nets); for (const b of t.blocks) into.add(b); } });
+    let first: number[] = []; const l = await plan.search({ x: -650, y: 12, z: 10, name: 'A' }, { x: 100, y: 11, z: 10, name: 'B' }, (r) => { first = r.filter((o) => !o.modes.length).map((o) => o.legs[0].path!.length); expect(r[0].rough).toBe(true); }); expect(first).toEqual([6]); expect(asked).not.toContain('full'); const w = l.find((o) => !o.modes.length)!; expect(w.rough).toBeUndefined(); expect(w.legs[0].path!.length).toBeGreaterThan(6);
+    let built = false; const f = (await plan.prepare(w, undefined, new Promise<void>((ok) => { setTimeout(() => { built = true; ok(); }, 20); })))!; expect(built).toBe(true); expect(asked).toContain('full'); expect(f.option.id).toBe(w.id); expect(f.option.legs[0].path!.length).toBeGreaterThan(6); expect(await plan.prepare(w)).toBe(f);
+  });
   it('end a trip to a summit at the valley station', async () => {
     const plan = new Planner({ frame: new Frame(t.area), nets: t.nets, shapes: t.shapes, transit: { stops: [], lines: [] } as unknown as TransitData, needNets: async () => {} }), from = { x: -650, y: 12, z: 10, name: 'A' };
     const walk = (await plan.search(from, { x: 300, y: 220, z: 1020, name: 'Summit' })).find((o) => !o.modes.length)!, p = walk.legs[0].path!, n = p.length; expect(Math.hypot(p[n - 3] - 400, p[n - 1] - 310)).toBeLessThan(25); expect(walk.lift).toBe('Teleferik'); expect(walk.gap).toBeCloseTo(Math.hypot(100, 710), 0);
     expect(walk.duration).toBeGreaterThan(walk.legs[0].duration + 300);
     const low = (await plan.search(from, { x: 380, y: 9, z: 330, name: 'Shop at the station' })).find((o) => !o.modes.length)!; expect(low.lift).toBeUndefined();
+  });
+});
+describe('parts of a block', () => {
+  it('come one after the other: tracks for a ride first, the pavements when somebody walks there', () => {
+    const n = new Nets(new Frame(tr.area)), [a] = tr.blocks; n.add(a, Part.Rail); expect(n.has(a.key)).toBe(false); expect(n.has(a.key, Part.Rail)).toBe(true); expect([n.rail.edges > 0, n.drive.edges, n.walk.edges]).toEqual([true, 0, 0]); const r = n.rail.edges;
+    n.add(a); expect(n.has(a.key)).toBe(true); expect(n.rail.edges).toBe(r); expect(n.walk.edges).toBeGreaterThan(0); const w = n.walk.edges; n.add(a); expect(n.walk.edges).toBe(w);
+  });
+  it('are not needed in a tunnel: a smooth line through the stations will do', () => {
+    const t = town('TR'), stops = [-900, -100, 700].map((x, i) => ({ id: `u${i}`, name: `U${i}`, mode: 'metro', x, y: 0, z: i * 40, heading: NaN, shelter: false, bench: false, underground: true, access: [], lines: ['M9'] }) as TransitStop), p: TransitPattern = { id: 'p', headsign: '', stops: [0, 1, 2], shape: null, dist: [], under: [], run: [], circular: false };
+    expect(t.shapes.build({ id: 'M9', ref: 'M9', name: '', mode: 'metro', color: '', textColor: '', headway: 300, headwayKnown: false, patterns: [p] }, p, stops, 0, 2, true)).toBe(true); const l = new Polyline3(p.shape!); expect(p.dist[2] - p.dist[0]).toBeGreaterThan(1590); expect(p.dist[2] - p.dist[0]).toBeLessThan(1680);
+    for (let s = p.dist[0]; s < p.dist[2]; s += 20) { const q = l.at(s); expect(q.y).toBeLessThan(t.Y(q.x, q.z) - 5); } expect(p.under[0]).toBeLessThanOrEqual(p.dist[0]); expect(p.under[1]).toBeGreaterThanOrEqual(p.dist[2]);
   });
 });
 describe('driving', () => {

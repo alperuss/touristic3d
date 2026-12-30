@@ -1,3 +1,4 @@
+import { bySquare, ROW, round, stretch } from '../src/model/land/ranges';
 import { describe, expect, it } from 'vitest';
 import earcut from 'earcut';
 import { DataUtils } from 'three';
@@ -52,6 +53,16 @@ describe('far land', () => {
     for (const { a } of long) if (!long.some(({ a: p, b: q, l }) => { if (p === a) return false; const t = ((a[0] - p[0]) * (q[0] - p[0]) + (a[1] - p[1]) * (q[1] - p[1]) + (a[2] - p[2]) * (q[2] - p[2])) / (l * l); return t > -0.01 && t < 1.01 && Math.hypot(a[0] - p[0] - (q[0] - p[0]) * t, a[1] - p[1] - (q[1] - p[1]) * t, a[2] - p[2] - (q[2] - p[2]) * t) < 0.8; })) bad++; expect(area2).toBeGreaterThan(0); expect(bad).toBe(0);
   });
   it('snow comes down towards the poles', () => { expect(snowLine(0)).toBe(5000); expect(snowLine(46)).toBeGreaterThan(2300); expect(snowLine(46)).toBeLessThan(2800); expect(snowLine(70)).toBeLessThan(700); });
+});
+describe('only what is in sight is drawn', () => {
+  const n = 40, position = new Float32Array(n * n * 9), index = new Uint16Array(n * n * 3).map((_, i) => i); for (let t = 0; t < n * n; t++) { const x = ((t * 7) % n) * 20 - 390, z = Math.floor(((t * 7) % (n * n)) / n) * 20 - 390; position.set([x, 0, z, x + 5, 0, z, x, 0, z + 5], t * 9); }
+  const at = (i: number) => [position[index2[i] * 3], position[index2[i] * 3 + 2]]; const m = { position, index } as never as LandMesh, rows = bySquare(m, 800, 800), index2 = m.index;
+  it('squares follow each other on the curve and hold every triangle once', () => { expect(rows.length / ROW).toBe(64); expect([...index2].sort((a, b) => a - b)).toEqual([...index]); for (let i = ROW; i < rows.length; i += ROW) { expect(rows[i]).toBe(rows[i - ROW] + rows[i - ROW + 1]); expect(Math.hypot(rows[i + 2] - rows[i - ROW + 2], rows[i + 4] - rows[i - ROW + 4])).toBeLessThan(110); } });
+  it('a stretch holds all that passes, and little more', () => { const out: [number, number] = [0, 0]; stretch(rows, out, (x, _y, z, r) => Math.hypot(x + 300, z + 300) < 60 + r); let near = 0; for (let i = 0; i < index2.length; i += 3) { const [x, z] = at(i); if (Math.hypot(x + 300, z + 300) < 60) { near++; expect(i >= out[0] && i < out[0] + out[1]).toBe(true); } } expect(near).toBeGreaterThan(10); expect(out[1]).toBeLessThan(index2.length / 2); expect(stretch(rows, out, () => false)).toBe(0); });
+  it('a circle leaves out its longest gap, over the end if need be', () => {
+    const r = new Float32Array(10 * ROW); for (let i = 0; i < 10; i++) r.set([i * 6, 6, i, 0, 0, 0], i * ROW); const see = (l: number[]) => { const o: [number, number] = [0, 0]; round(r, o, (x) => l.includes(x)); return o; };
+    expect(see([3, 4, 6])).toEqual([18, 24]); expect(see([0, 1, 9])).toEqual([54, 18]); expect(see([])).toEqual([0, 0]); expect(see([5])).toEqual([30, 6]); expect(see([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])[1]).toBe(60);
+  });
 });
 it('bridges keep their form', () => { const b = { kind: 'road' as const, overWater: true, width: 20, id: 'x', name: undefined }; expect(superOf({ ...b, form: 'suspension', span: 1074 } as never, 1500, true)).toBe('suspension'); expect(superOf({ ...b, form: 'arch', span: 30 } as never, 120, true)).toBe('arch-stone'); expect(superOf({ ...b, form: 'beam', span: 300 } as never, 900, true)).toBe('none'); });
 it('two crossings on the same metres are painted once, the two halves around an island both', () => {

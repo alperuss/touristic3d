@@ -27,9 +27,24 @@ export function fold(s: string): string {
 }
 const READABLE: Partial<Record<Lang, RegExp>> = { ru: /[\u0400-\u04ff]/, ar: /[\u0600-\u06ff]/, ja: /[\u3040-\u30ff\u4e00-\u9fff]/, zh: /[\u4e00-\u9fff]/ };
 const LATIN = /^[\u0000-\u024f\u1e00-\u1eff\u2000-\u206f\s]*$/;
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
+/** "Saint-Jacques Kulesi 2": some translations carry a number because two things of the data had the same name. It is dropped when neither the local nor the English name has it. */
+export function plain(t: string, name: string, en?: string): string {
+  const m = /^(.*\S) ([2-9])$/.exec(t); if (!m || !en || en === t) return t;
+  return /\p{Nd}/u.test(name + en) || new RegExp(`\\b${ROMAN[Number(m[2])]}\\b|\\b(second|third|fourth|fifth|two|three|four|five)\\b`, 'i').test(`${name} ${en}`) ? t : m[1];
+}
+/** Latin letters, but few visitors can say or remember the words: "Bảo tàng Nghệ thuật Điêu khắc Chăm Đà Nẵng". Sights there have their English name (stations keep the one on the sign). */
+const HARD = new Set('VN HU CZ SK PL HR SI RS ME BA MK AL XK LV LT EE FI RO MT UZ TM IS ID MY KE TZ'.split(' '));
+export const hard = (p: { name: string; cat?: PlaceCat; country?: string }) => !!p.cat && !HUB.has(p.cat) && HARD.has(p.country ?? '');
 /** The name to show: in the visitor's language if known, the local name if they can read it, otherwise English. */
-export function nameIn(p: { name: string; names?: Partial<Record<Lang, string>> }, lang: Lang): string {
-  return p.names?.[lang] ?? (LATIN.test(p.name) || READABLE[lang]?.test(p.name) ? p.name : p.names?.en ?? p.name);
+export function nameIn(p: { name: string; names?: Partial<Record<Lang, string>>; cat?: PlaceCat; country?: string }, lang: Lang): string {
+  const t = p.names?.[lang]; return t !== undefined ? plain(t, p.name, p.names?.en) : (LATIN.test(p.name) && !(p.names?.en && hard(p)) || READABLE[lang]?.test(p.name) ? p.name : p.names?.en ?? p.name);
+}
+
+/** The sights of a town for a first reading: famous ones first, a far one (the next town) a little later than one at the door. Stations, airports and ferry lines are means, not sights; fame below 10 is for the search only. */
+export function sightList<T extends { cat: PlaceCat; fame: number }>(all: readonly T[], km: (p: T) => number): T[] {
+  const l = all.filter((p) => !HUB.has(p.cat)), best = l.filter((p) => p.fame > 9), s = new Map<T, number>(); for (const p of l) s.set(p, p.fame - 1.5 * Math.max(0, km(p) - 3));
+  return (best.length > 4 ? best : l).sort((a, b) => s.get(b)! - s.get(a)!);
 }
 
 /** Search text of a list of things: "\n<name>\t<name in tr>\t...": one line per thing, best things first. */
@@ -165,7 +180,7 @@ export class PlacesWorld {
     const [t, top] = await Promise.all([this.cityTable(), Promise.race([this.top().catch(() => null), new Promise<null>((r) => setTimeout(r, 1500, null)) /* towns do not wait for the sights */])]), f = fold(q), vs = variants(f);
     if (!f) return Array.from(t.order.filter((i) => i < t.towns).subarray(0, limit), (i) => this.city(t, i));
     type Hit = { s: number; c: City };
-    const own = (mine: string, name: string, en: string | undefined, all: string[], quality: number) => { const n = [mine, fold(name), en ? fold(en) : '']; return all.some((v) => n.includes(v)) ? (all[0].length > 3 ? 26 : 14) : all.some((v) => mine.startsWith(v)) ? (quality === 4 ? 18 : 6) /* Rothenburg is also the short name of Rothenburg ob der Tauber */ : all.some((v) => n.some((x) => x.startsWith(v))) ? 0 : -10; };
+    const own = (mine: string, name: string, en: string | undefined, all: string[], quality: number) => { const n = [mine, fold(name), en ? fold(en) : '']; return all.some((v) => n.includes(v)) ? (all[0].length > 3 ? 26 : quality === 4 ? 32 : 14) : all.some((v) => mine.startsWith(v)) ? (quality === 4 ? 18 : 6) /* Rothenburg is also the short name of Rothenburg ob der Tauber */ : all.some((v) => n.some((x) => x.startsWith(v))) ? 0 : -10; };
     const home = HOME[lang] ?? '', wide = (i: number) => t.weight[i] * 0.674;
     const rank = (hits: Map<number, number>, all = vs, want?: (i: number) => boolean) => {
       const s: Hit[] = [];
@@ -179,7 +194,7 @@ export class PlacesWorld {
     };
     const sights = async (hits: Iterable<[number, number]>, all = vs, want?: (p: City, town: City) => boolean) => {
       const s: Hit[] = [];
-      for (const [i, quality] of hits) { const p = top!.list[i], v = quality * 26 + p.fame * 0.9 + (p.cat === 'airport' && quality >= 3 ? 20 : HUB.has(p.cat) ? -25 : 0) + (quality >= 2 ? own(fold(nameIn(p, lang)), p.name, p.names?.en, all, quality) : 0); if (quality >= 3 || all[0].length > 3) s.push({ s: v, c: { name: p.name, names: p.names, country: p.country ?? '', lon: p.lon, lat: p.lat, pop: 0, sort: p.cat } }); }
+      for (const [i, quality] of hits) { const p = top!.list[i], v = quality * 26 + p.fame * 0.9 + (p.cat === 'airport' && quality >= 3 ? (/^[A-Z]{3}$/.test(q.trim()) ? 64 : 20) /* LHR is Heathrow, "ber" the start of Berlin */ : HUB.has(p.cat) ? -25 : 0) + (quality >= 2 ? own(fold(nameIn(p, lang)), p.name, p.names?.en, all, quality) : 0); if (quality >= 3 || all[0].length > 3) s.push({ s: v, c: { name: p.name, names: p.names, country: p.country ?? '', lon: p.lon, lat: p.lat, pop: 0, sort: p.cat } }); }
       const out = s.sort((a, b) => b.s - a.s).slice(0, limit); if (!want) return out;
       const town = await Promise.all(out.map((h) => this.nearestCity(h.c.lon, h.c.lat))); return out.filter((h, k) => want(h.c, town[k]));
     };
@@ -205,6 +220,7 @@ export class PlacesWorld {
     // the town of a sight, and the start town of an island or region in the visitor's language: Bavaria (Münih)
     const tell = (l: City[]) => Promise.all(l.map(async (c) => { if (!c.sort || (c.sort === 'area' && !c.region)) return c; const n = await this.nearestCity(c.lon, c.lat); return c.sort !== 'area' || n.name === c.region || n.names?.en === c.region ? { ...c, region: nameIn(n, lang) } : c; }));
     if (out.length) return tell(out);
+    if (!top && (await this.top().catch(() => null))) return this.cities(q, lang, limit); // "Times Square" typed before the sights are there: no town has that name, so wait for them
     const near = rank(t.index.fuzzy(f, 60)); if (top) near.push(...(await sights(top.index.fuzzy(f, 20)))); return tell(list(near));
   }
   /** The town a point belongs to: a big city reaches further than a village next to it. */

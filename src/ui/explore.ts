@@ -1,5 +1,6 @@
 /** City name, start and destination fields with suggestions, the must-see list, and the card of one sight or stop. */
 import type { Place } from '../contracts';
+import { sightList } from '../geo/places';
 import type { Description, Endpoint } from './api';
 import { GROUPS, badge, catTile, cityName, endIcon, endName, groupOf, legible, lineOf, localName, nameOf, position, stopName, type Ctx } from './ctx';
 import { debounce, fillEl, h, setAttr } from './dom';
@@ -29,7 +30,7 @@ export class Explore {
 
   /** new part of the world */
   area() {
-    const a = this.c.s.area; this.all = [...(a?.sights ?? [])].sort((x, y) => y.fame - x.fame); this.sorted = this.all.filter((x) => x.cat !== 'station' && x.cat !== 'airport') /* stations are means, not sights: they have a filter of their own */; if (!this.sorted.length) this.sorted = this.all; this.rank = new Map(this.sorted.map((x, k) => [x.id, k + 1])); this.group = null; this.card = this.stop = null; this.field = null; this.shown = LIST_STEP; this.scroll = 0;
+    const a = this.c.s.area; this.all = [...(a?.sights ?? [])].sort((x, y) => y.fame - x.fame); this.sorted = sightList(this.all, (x) => Math.hypot(x.x, x.z) / 1000) /* stations and ferry lines have a filter of their own */; if (!this.sorted.length) this.sorted = this.all; this.rank = new Map(this.sorted.map((x, k) => [x.id, k + 1])); this.group = null; this.card = this.stop = null; this.field = null; this.shown = LIST_STEP; this.scroll = 0;
   }
   render() { this.head(); this.body(); fillEl(this.p.foot); this.p.setLow(isPhone() ? 24 + this.p.head.offsetHeight : 0); }
   get busy() { return this.field !== null || this.card !== null || this.stop !== null; }
@@ -54,9 +55,9 @@ export class Explore {
     if (this.field === f) return; this.field = f; this.q = ''; this.cursor = -1; this.found = []; this.status = 'idle'; if (this.card || this.stop) { this.card = this.stop = null; }
     this.p.el.dataset.search = f; this.input(f)?.select(); this.instant(); this.p.body.scrollTop = 0; if (isPhone()) this.p.to('full');
   }
-  private close() { if (!this.field) return; this.field = null; this.q = ''; this.seq++; this.ask.cancel(); delete this.p.el.dataset.search; (document.activeElement as HTMLElement | null)?.blur?.(); this.head(); this.body(); if (isPhone()) this.p.to('half'); }
+  private close() { if (!this.field) return; this.field = null; this.q = ''; this.seq++; this.ask.cancel(); delete this.p.el.dataset.search; this.p.body.focus({ preventScroll: true }) /* closes the keyboard of a phone; a real one goes on in the list */; this.head(); this.body(); if (isPhone()) this.p.to('half'); }
   private choose(e: Endpoint) {
-    const f = this.field ?? 'to', { c } = this; c.setEnd(f, e); this.field = null; this.q = ''; this.seq++; delete this.p.el.dataset.search; (document.activeElement as HTMLElement | null)?.blur?.(); this.head(); this.body();
+    const f = this.field ?? 'to', { c } = this; c.setEnd(f, e); this.field = null; this.q = ''; this.seq++; delete this.p.el.dataset.search; this.p.body.focus({ preventScroll: true }) /* closes the keyboard of a phone; a real one goes on in the list */; this.head(); this.body();
     if (c.s.from && c.s.to) c.findRoutes(); else if (isPhone()) this.p.to('half');
   }
   private goTo(e: Endpoint) {

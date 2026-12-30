@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { StyleProfile } from '../../core/style';
 import type { P3 } from '../kit';
+import { printed } from '../street/signs';
 
 export interface PrintInfo { name: string; lineRef: string; color: string; textColor: string; stops: string[]; style: StyleProfile }
 const W0 = 1024, H0 = 512, R = { name: [0, 0, 1024, 132], line: [0, 134, 1024, 210], outR: [0, 346, 512, 92], outL: [512, 346, 512, 92], badge: [0, 440, 72, 72], word: [74, 440, 280, 72], next: [356, 440, 400, 72] } as const;
@@ -52,6 +53,6 @@ function draw(c: Ctx, i: PrintInfo) {
 }
 
 export function makePrints(i: PrintInfo): { material: THREE.MeshBasicMaterial; dispose(): void } {
-  const e = document.createElement('canvas'); e.width = W0; e.height = H0; const c = e.getContext('2d')!; draw(c, i); const t = new THREE.CanvasTexture(e); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const material = new THREE.MeshBasicMaterial({ map: t, fog: false });
+  const e = document.createElement('canvas'); e.width = W0; e.height = H0; const c = e.getContext('2d')!; draw(c, i); const t = new THREE.CanvasTexture(e); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const material = printed(t);
   return { material, dispose() { t.dispose(); material.dispose(); } };
 }

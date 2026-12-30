@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import type { CameraMode, City, JourneyFrame, Lang, RouteOption } from '../src/contracts';
 import { hash2 } from '../src/core/math';
-import { createUi, fold, matchName, type AppActions, type Endpoint, type LoadStage } from '../src/ui';
+import { createUi, fold, loadLang, matchName, startLang, type AppActions, type Endpoint, type LoadStage } from '../src/ui';
 import { POPULAR } from '../src/ui/cities';
 import { createStage } from './stage';
 import { CITIES, MockWorld } from './ui-mock';
@@ -50,6 +50,7 @@ const actions: AppActions = {
   play() { playing = true; }, pause() { playing = false; }, seek(t) { T = t; }, setSpeed(v) { speed = v; }, setCamera(m) { camera = m; }, recenter() {},
   setHour: (h) => log('hour', h), setQuality: (v) => log('quality', v), setMuted: (m) => log('muted', m), setLang: (l) => { log('lang', l); document.documentElement.lang = l; }, setLabels: (v) => log('labels', v), setInsets: (i) => { (window as never as { insets: unknown }).insets = i; log('insets', JSON.stringify(i)); },
 };
+await loadLang(lang ?? startLang());
 const root = document.getElementById('app')!, ui = createUi({ root, actions, lang, hour, dataDate: { overture: '2026-12-16.0', osm: '2026-12-21' }, attribution: state === 'about' ? ['Building outlines: İstanbul Büyükşehir Belediyesi open data'] : [] });
 root.addEventListener('pointerdown', (e) => { if (picked && e.target === root) { const r = picked; picked = null; r({ kind: 'point', x: 40, z: 80, from: 'map' }); } });
 const total = (r: RouteOption) => { const l = r.legs[r.legs.length - 1]; return l.t0 + l.duration + 9; };

@@ -16,7 +16,7 @@ export const en = {
   buildNote: 'The city is being built on your device from open map data. Large cities take a little longer.',
   // --- steps of a trip, and a graphics card that stopped
   sWalk: 'Walk', sToStop: 'To the stop', sWait: 'Wait', sBoard: 'Board', sRide: 'Ride', sChange: 'Change', sArrive: 'Arrive',
-  problemGpuTitle: 'The picture has stopped', problemGpu: 'Your graphics card took a break. That happens when it has a lot to do. Nothing is lost: start again in the light setting and it should run smoothly.', retryLight: 'Start again, light setting', problemWebglTitle: '3D does not start here',
+  tripSoon: 'Getting your trip ready. Just a moment…', gpuPause: 'The picture will be back in a moment…', problemGpuTitle: 'The picture has stopped', problemGpu: 'Your graphics card took a break. That happens when it has a lot to do. Nothing is lost: start again in the light setting and it should run smoothly.', retryLight: 'Start again, light setting', problemWebglTitle: '3D does not start here',
   problemTitle: 'We could not get there', problemOffline: 'There seems to be no internet connection. The map data is loaded live, so it is needed here.',
   problemWebgl: 'This browser does not offer 3D graphics (WebGL 2). Please try a current Chrome, Edge, Firefox or Safari, or turn on hardware acceleration in the browser settings.',
   problemLoad: 'This part of the world could not be loaded. Please try again in a moment.', otherCity: 'Choose another city',

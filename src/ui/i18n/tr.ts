@@ -15,7 +15,7 @@ export const tr: Dict = {
   buildNote: 'Şehir, açık harita verisinden doğrudan senin cihazında kuruluyor. Büyük şehirler biraz daha uzun sürer.',
   // --- steps of a trip, and a graphics card that stopped
   sWalk: 'Yürüyüş', sToStop: 'Durağa yürüyüş', sWait: 'Bekleme', sBoard: 'Biniş', sRide: 'Yolculuk', sChange: 'Aktarma', sArrive: 'Varış',
-  problemGpuTitle: 'Görüntü durdu', problemGpu: 'Ekran kartın kısa bir mola verdi. Çok yüklenince böyle olabiliyor. Kaybolan bir şey yok: hafif ayarda yeniden başlat, büyük ihtimalle sorunsuz çalışır.', retryLight: 'Hafif ayarda yeniden başlat', problemWebglTitle: '3D burada açılmıyor',
+  tripSoon: 'Yolculuğun hazırlanıyor. Birkaç saniye…', gpuPause: 'Görüntü birazdan geri gelecek…', problemGpuTitle: 'Görüntü durdu', problemGpu: 'Ekran kartın kısa bir mola verdi. Çok yüklenince böyle olabiliyor. Kaybolan bir şey yok: hafif ayarda yeniden başlat, büyük ihtimalle sorunsuz çalışır.', retryLight: 'Hafif ayarda yeniden başlat', problemWebglTitle: '3D burada açılmıyor',
   problemTitle: 'Oraya ulaşamadık', problemOffline: 'İnternet bağlantısı yok gibi görünüyor. Harita verisi canlı yüklendiği için bağlantı gerekiyor.',
   problemWebgl: 'Bu tarayıcı 3D grafik (WebGL 2) sunmuyor. Güncel bir Chrome, Edge, Firefox veya Safari dene ya da tarayıcı ayarlarından donanım hızlandırmayı aç.',
   problemLoad: 'Dünyanın bu bölümü yüklenemedi. Birazdan yeniden dene.', otherCity: 'Başka şehir seç',

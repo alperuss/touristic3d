@@ -3,8 +3,8 @@ import type { AreaDef, BlockData, NetBlock } from '../contracts';
 import { device } from '../app/device';
 import type { FromWorker, SourceDef, ToWorker } from '../geo/worker';
 
-type Kind = 'block' | 'nets';
-interface Job { key: number; kind: Kind; prio: number; resolve(v: unknown): void; reject(e: Error): void; promise: Promise<unknown>; tries: number; loaded?: boolean; /** wants houses and land before the rest */ hear?: ((b: BlockData) => void)[]; early?: BlockData; /** asked for ahead of time: stays until somebody takes it */ ahead?: boolean; ready?: boolean }
+type Kind = 'block' | 'nets' | 'ways' | 'lanes' | 'houses';
+interface Job { key: number; kind: Kind; prio: number; resolve(v: unknown): void; reject(e: Error): void; promise: Promise<unknown>; tries: number; loaded?: boolean; /** wants houses and land before the rest */ hear?: ((b: BlockData) => void)[]; early?: BlockData; /** asked for ahead of time: stays until somebody takes it */ ahead?: boolean; ready?: boolean; parks?: boolean; /** its streets are there before the rest */ nets?: NetBlock; streets?: ((n: NetBlock) => void)[] }
 
 /** a worker, or the same code on the page where workers are forbidden (sandboxed frames): slow, but there is a city */
 type Hand = Pick<Worker, 'postMessage' | 'terminate'> & { onmessage: ((e: MessageEvent<FromWorker>) => void) | null; onerror: ((e: ErrorEvent) => void) | null };
@@ -36,9 +36,18 @@ export class BlockPool {
     w.onerror = (e) => { console.warn('block worker', e.message); const s = this.workers[i]; if (s?.w !== w) return; w.terminate(); setTimeout(() => { if (this.workers[i]?.w !== w) return; const lost = [...this.flying].filter(([, f]) => f.w === i).map(([id]) => id); /* counted now: until here jobs still went to the dead one */ if (this.crashes++ < 12) s.w = this.hire(i); for (const id of lost) this.done({ id, ok: false, error: 'the block worker stopped' }); }, 400); };
     this.init(w); return w;
   }
-  nets(key: number, prio = 0) { return this.ask(key, 'nets', prio) as Promise<NetBlock>; }
+  nets(key: number, prio = 0): Promise<NetBlock> { return this.coming(key, true) ?? (this.ask(key, 'nets', prio) as Promise<NetBlock>); }
+  /** the streets of a block that is being built at this moment; `queued`: or that somebody waits for */
+  private coming(key: number, queued = false): Promise<NetBlock> | null {
+    const j = this.open.get(`block${key}`); if (!j || j.tries || (!(queued && j.prio < 0) && !j.ready && ![...this.flying.values()].some((f) => f.job === j))) return null; if (j.nets) return Promise.resolve(j.nets);
+    return new Promise((ok, no) => { (j.streets ??= []).push(ok); j.promise.then((b) => ok((b as BlockData).nets), no); });
+  }
   /** `early` is called with houses and land as soon as they are there and before the promise; never when the block was on its way already without them */
   block(key: number, prio = 0, early?: (b: BlockData) => void) { return this.ask(key, 'block', prio, early) as Promise<BlockData>; }
+  /** streets and tracks without the houses: the fifth part of the bytes, good enough to look for a route. `exact`: as wide as the houses beside them allow */
+  ways(key: number, prio = 0, exact = false): Promise<NetBlock> { return this.coming(key) ?? (this.ask(key, exact ? 'lanes' : 'ways', prio) as Promise<NetBlock>); }
+  /** houses and land for the view from afar */
+  houses(key: number, prio = 0, parks = false) { const j = this.job(key, 'houses', prio, false); j.parks = parks; this.pump(); return j.promise as Promise<BlockData>; }
   /** builds a block before anybody needs it; the next call of `block` gets it */
   ahead(key: number, prio: number) { const j = this.job(key, 'block', prio, true); j.ahead = true; this.pump(); }
   /** lower number = sooner; Infinity drops a job that has not started */
@@ -69,13 +78,14 @@ export class BlockPool {
     for (let i = 0; i < this.queue.length;) {
       // two jobs overlap in a worker, so that one downloads while one computes
       const j = this.queue[i]; if (j.prio < 0) urgent = true; else if (urgent) break; const s = this.hand(j); if (s < 0) { i++; continue; }
-      this.queue.splice(i, 1); this.home.set(j.key, s); if (this.home.size > 200) this.home.delete(this.home.keys().next().value!); const id = ++this.seq; this.flying.set(id, { job: j, w: s }); this.workers[s].busy++; this.workers[s].w.postMessage(j.kind === 'nets' ? { type: 'nets', id, key: j.key } satisfies ToWorker : { type: 'block', id, key: j.key, early: !!j.hear } satisfies ToWorker);
+      this.queue.splice(i, 1); this.home.set(j.key, s); if (this.home.size > 200) this.home.delete(this.home.keys().next().value!); const id = ++this.seq; this.flying.set(id, { job: j, w: s }); this.workers[s].busy++; this.workers[s].w.postMessage(j.kind === 'houses' ? { type: 'houses', id, key: j.key, parks: !!j.parks } satisfies ToWorker : j.kind !== 'block' ? { type: j.kind, id, key: j.key } satisfies ToWorker : { type: 'block', id, key: j.key, early: !!j.hear } satisfies ToWorker);
     }
   }
   private done(m: FromWorker) {
     const f = this.flying.get(m.id); if (!f) return; const j = f.job; if ('loaded' in m) { j.loaded = true; this.pump(); return; }
+    if ('nets' in m) { j.nets = m.nets; const l = j.streets ?? []; j.streets = undefined; for (const f of l) f(m.nets); return; }
     if ('early' in m) { const l = j.hear ?? []; j.hear = undefined; if (l.length) for (const h of l) h(m.early); else j.early = m.early; return; }
-    this.flying.delete(m.id); this.workers[f.w].busy--; j.early = undefined;
+    this.flying.delete(m.id); this.workers[f.w].busy--; j.early = j.nets = undefined;
     if (m.ok) { if (j.ahead) j.ready = true; else this.open.delete(j.kind + j.key); j.resolve(m.data); }
     else if (++j.tries < 2) { j.loaded = false; setTimeout(() => { if (this.open.get(j.kind + j.key) === j) { this.queue.push(j); this.pump(); } }, 600 * j.tries); }
     else { this.open.delete(j.kind + j.key); j.reject(new Error(m.error)); }

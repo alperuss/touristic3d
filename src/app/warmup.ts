@@ -46,7 +46,7 @@ export class Warmup {
   private programs(v: Variant): Program[] { const P = (this.r as unknown as { properties: { get(o: object): { programs?: Map<string, Program> } } }).properties; return v.mats.flatMap((m) => [...(P.get(m).programs?.values() ?? [])]); }
   private done(v: Variant) { return this.programs(v).every((p) => p.isReady()); }
 }
-const stub = { isObject3D: true, morphTargetInfluences: undefined };
+const stub = { isObject3D: true, morphTargetInfluences: undefined, morphTexture: null };
 /** what `compile` needs of a scene */
 const bag = (l: Drawn[]) => ({ traverse: (f: (o: THREE.Object3D) => void) => l.forEach(f), traverseVisible: () => {} }) as unknown as THREE.Object3D;
 /** what else than the material decides about the program */

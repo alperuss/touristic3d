@@ -1,11 +1,13 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { PlacesWorld, distanceKm, fold, nameIn } from '../src/geo/places';
-import { I18n } from '../src/ui/i18n';
+import type { PlaceCat } from '../src/contracts';
+import { PlacesWorld, distanceKm, fold, nameIn, plain, sightList } from '../src/geo/places';
+import { I18n, loadLang } from '../src/ui/i18n';
 
 const root = fileURLToPath(new URL('../public/world/', import.meta.url));
-const world = new PlacesWorld(root, async (u) => { const b = await readFile(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; });
+const read = async (u: string) => { const b = await readFile(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
+const world = new PlacesWorld(root, read);
 const first = async (q: string, lang: Parameters<PlacesWorld['cities']>[1]) => { const c = (await world.cities(q, lang, 5))[0]; return c && `${c.names?.en ?? c.name}/${c.country}`; };
 
 describe('fold', () => {
@@ -15,7 +17,40 @@ describe('fold', () => {
   });
 });
 
+describe('numbered translations', () => {
+  it('lose the number that belongs to the data, and keep the one that belongs to the name', () => {
+    expect(plain('Saint-Jacques Kulesi 2', 'Tour Saint-Jacques', 'Saint-Jacques Tower')).toBe('Saint-Jacques Kulesi'); expect(nameIn({ name: 'Tour Saint-Jacques', names: { en: 'Saint-Jacques Tower', tr: 'Saint-Jacques Kulesi 2' } }, 'tr')).toBe('Saint-Jacques Kulesi');
+    for (const [t, name, en] of [['Terminal 2', 'Terminal 2'], ['Aérogare 2', 'Terminal II'], ['Martello Kulesi 1', 'Tour Martello 1', 'Martello Tower 1'], ['Terminal 3', '第三航站楼', 'Third Terminal'], ['Musée KODE 4', 'Lysverket']]) expect(plain(t, name, en)).toBe(t);
+  });
+});
+
+describe('the list of sights', () => {
+  const p = (name: string, cat: PlaceCat, fame: number, km = 0) => ({ name, cat, fame, km });
+  it('has no stations, ferry lines and search words, and the next town comes later', () => {
+    const l = [p('Bodrum - Datça', 'pier', 60), p('Palace', 'palace', 80, 12), p('Castle', 'castle', 75, 1), p('Station', 'station', 90), p('Hidden', 'other', 9), ...['a', 'b', 'c'].map((n, i) => p(n, 'museum', 40 - i))];
+    expect(sightList(l, (x) => x.km).map((x) => x.name)).toEqual(['Castle', 'Palace', 'a', 'b', 'c']); expect(sightList(l.slice(0, 5), (x) => x.km).map((x) => x.name)).toEqual(['Castle', 'Palace', 'Hidden']); // a village shows what it has
+  });
+  it('names sights in English where the local words are hard to read, stops as on the sign', () => {
+    const v = { name: 'Bảo tàng Điêu khắc Chăm', names: { en: 'Museum of Cham Sculpture' }, country: 'VN' }; expect(nameIn({ ...v, cat: 'museum' }, 'tr')).toBe('Museum of Cham Sculpture'); expect(nameIn({ ...v, cat: 'station' }, 'tr')).toBe(v.name);
+    expect(nameIn({ name: 'Place de la Bourse', names: { en: 'Exchange Square' }, country: 'FR', cat: 'square' }, 'tr')).toBe('Place de la Bourse');
+  });
+  it('starts with what the guidebook names, in Turkish', async () => {
+    for (const [lon, lat, want] of [[34.829, 38.643, ['Göreme Açık Hava Müzesi', 'Uçhisar Kalesi']], [32.854, 39.925, ['Anıtkabir', 'Kızılay Meydanı']], [29.12, 36.55, ['Ölüdeniz']], [-73.985, 40.75, ['Özgürlük Anıtı', 'Times Meydanı']], [106.83, -6.18, ['İstiklal Camii']], [7.85, 46.68, ['Harder Kulm']], [12.49, 41.9, ['Kolezyum']], [39.826, 21.42, ['Kâbe', 'Mescid-i Haram']]] as [number, number, string[]][]) {
+      const l = sightList(await world.near(lon, lat, 14), (q) => distanceKm(lon, lat, q.lon, q.lat)).slice(0, 12), t = l.map((q) => nameIn(q, 'tr')); for (const w of want) expect(t).toContain(w);
+      expect(t.join('; ')).not.toMatch(/listesi|Square|Mosque|İstikal|Stadı/); expect(new Set(t).size).toBe(t.length);
+    }
+  });
+});
+
 describe('towns', () => {
+  it('a sight typed before the list of sights has arrived is found all the same', async () => {
+    const slow = new PlacesWorld(root, async (u) => { if (u.endsWith('top.bin')) await new Promise((r) => setTimeout(r, 1900)); return read(u); });
+    expect(nameIn((await slow.cities('times meydan', 'tr'))[0], 'tr')).toBe('Times Meydanı');
+  });
+  it('airports are found by the code on the ticket, towns keep their short names', async () => {
+    for (const [code, rx] of [['JFK', /New York JFK/], ['SAW', /Sabiha Gökçen/], ['IST', /^İstanbul Havalimanı/], ['LHR', /Heathrow/], ['CDG', /Charles de Gaulle/]] as [string, RegExp][]) expect(nameIn((await world.cities(code, 'tr'))[0], 'tr')).toMatch(rx);
+    expect((await world.cities('ist', 'tr'))[0].name).toBe('İstanbul'); expect((await world.cities('ber', 'tr'))[0].name).toBe('Berlin');
+  });
   beforeAll(() => world.preloadCities(), 60000);
   it('are found in any language and script', async () => {
     for (const [q, lang, want] of [['ist', 'tr', 'Istanbul/TR'], ['İSTANBUL', 'tr', 'Istanbul/TR'], ['Londra', 'tr', 'London/GB'], ['東京', 'ja', 'Tokyo/JP'], ['القاهرة', 'ar', 'Cairo/EG'], ['Москва', 'ru', 'Moscow/RU'], ['muenchen', 'de', 'Munich/DE'], ['rom', 'de', 'Rome/IT'], ['göreme', 'tr', 'Göreme/TR'], ['istambul', 'en', 'Istanbul/TR'], ['hallstatt', 'de', 'Hallstatt/AT']] as const) expect(await first(q, lang), q).toBe(want);
@@ -52,7 +87,7 @@ describe('the start page', () => {
     const t = (await world.cities('', 'tr', 3000)); expect(t.length).toBe(3000);
     for (const c of t) for (const n of [c.name, c.names?.tr ?? '', c.names?.en ?? '']) { expect(n.length, n).toBeLessThan(41); expect(n).not.toMatch(/içindekiler|, .*, | e .* e /i); }
   });
-  it('no country is called by a code of the map data', () => { const i = new I18n('tr'); expect(i.country('XW')).toBe(''); expect(i.country('XU')).toBe(''); expect(i.country('XK')).toBe('Kosova'); expect(i.country('TR')).toBe('Türkiye'); });
+  it('no country is called by a code of the map data', async () => { await loadLang('tr'); const i = new I18n('tr'); expect(i.country('XW')).toBe(''); expect(i.country('XU')).toBe(''); expect(i.country('XK')).toBe('Kosova'); expect(i.country('TR')).toBe('Türkiye'); });
   it('nonsense gives nothing and breaks nothing', async () => { for (const q of ['   ', '☕', '(((', '\\', 'x'.repeat(5000), '\t', 'zzqxv']) expect(Array.isArray(await world.cities(q, 'en', 5)), q.slice(0, 9)).toBe(true); });
 });
 
@@ -99,6 +134,6 @@ describe('sights', () => {
   });
   it('search finds loaded places in the visitor\'s language', async () => {
     await world.ready(); await world.near(28.98, 41.01, 8);
-    expect(nameIn(world.search('kapali c', { lon: 28.98, lat: 41.01 }, 'tr')[0], 'tr')).toBe('Kapalı Çarşı'); expect(world.search('grand baz', null, 'en')[0].name).toBe('Kapalı Çarşı'); expect(world.search('', null, 'en')).toEqual([]);
+    expect(nameIn(world.search('kapali c', { lon: 28.98, lat: 41.01 }, 'tr')[0], 'tr')).toBe('Kapalıçarşı'); expect(world.search('grand baz', null, 'en')[0].name).toBe('Kapalıçarşı'); expect(world.search('', null, 'en')).toEqual([]);
   });
 });

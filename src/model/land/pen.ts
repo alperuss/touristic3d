@@ -6,8 +6,8 @@ export interface LandMesh { position: Float32Array; normal: Int8Array /* xyz_ */
 export type V3 = [number, number, number];
 
 const f32 = new Float32Array(1), i32 = new Int32Array(f32.buffer);
-/** half float of a number >= 0 */
-export const half = (v: number): number => { if (!(v > 6.2e-5)) return 0; f32[0] = v; const x = i32[0]; return ((((x >> 23) & 255) - 112) << 10) | ((x >> 13) & 1023); };
+/** half float of a number */
+export const half = (v: number): number => { if (v < 0) return half(-v) | 0x8000; if (!(v > 6.2e-5)) return 0; f32[0] = v; const x = i32[0]; return ((((x >> 23) & 255) - 112) << 10) | ((x >> 13) & 1023); };
 const NO = half(99);
 export const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = (a: V3) => Math.hypot(a[0], a[1], a[2]), unit = (a: V3): V3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 export const mix = (a: number, b: number, t: number): number => { const f = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t); return (f(16) << 16) | (f(8) << 8) | f(0); };
@@ -38,11 +38,21 @@ export class Pen {
     this.face([P(a, 1, 1), P(b, 1, 1), P(b, -1, 1), P(a, -1, 1)], L); this.face([P(a, -1, -1), P(b, -1, -1), P(b, 1, -1), P(a, 1, -1)], L); this.face([P(a, 1, -1), P(b, 1, -1), P(b, 1, 1), P(a, 1, 1)], L); this.face([P(a, -1, 1), P(b, -1, 1), P(b, -1, -1), P(a, -1, -1)], L);
     if (caps) { this.face([P(a, -1, -1), P(a, 1, -1), P(a, 1, 1), P(a, -1, 1)], lines ? 15 : 0); this.face([P(b, 1, -1), P(b, -1, -1), P(b, -1, 1), P(b, 1, 1)], lines ? 15 : 0); }
   }
+  /** long flat strip that carries up to four lines along it, at `at[k]` metres from its middle (track beds: two edges, two rails): the price of a plain one */
+  lined(a: V3, b: V3, e: V3, d: V3, w: number, at: readonly number[]) {
+    const N = unit(cross(sub(b, a), sub(d, a))), v = this.nv; for (const [p, o] of [[a, -w], [b, -w], [e, w], [d, w]] as const) this.vert(p[0], p[1], p[2], N[0], N[1], N[2], o - (at[0] ?? 99), o - (at[1] ?? 99), o - (at[2] ?? 99), o - (at[3] ?? 99)); this.quad(v, v + 1, v + 2, v + 3);
+  }
+  /** thin rail from a to b seen from both sides and from above: two slopes that meet on top, `w` wide and `h` high below a and b */
+  ridge(a: V3, b: V3, w: number, h: number) {
+    const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, x = ((b[2] - a[2]) / l) * w * 0.5, z = (-(b[0] - a[0]) / l) * w * 0.5; this.face([[a[0] + x, a[1] - h, a[2] + z], [b[0] + x, b[1] - h, b[2] + z], b, a], 0); this.face([a, b, [b[0] - x, b[1] - h, b[2] - z], [a[0] - x, a[1] - h, a[2] - z]], 0);
+  }
+  /** upright thin post with three sides */
+  stick(p: V3, h: number, r: number) { const C = [[0, 1], [0.87, -0.5], [-0.87, -0.5]]; for (let i = 0; i < 3; i++) { const a = C[i], b = C[(i + 1) % 3]; this.face([[p[0] + a[0] * r, p[1], p[2] + a[1] * r], [p[0] + b[0] * r, p[1], p[2] + b[1] * r], [p[0] + b[0] * r, p[1] + h, p[2] + b[1] * r], [p[0] + a[0] * r, p[1] + h, p[2] + a[1] * r]], 0); } }
   /** upright block: centre, half sizes along (tx,tz) and across it, narrower at the top by the shares `top` (along) and `top2` (across) */
-  post(x: number, y0: number, y1: number, z: number, tx: number, tz: number, hl: number, hw: number, top = 1, top2 = top, foot = 0.92) {
+  post(x: number, y0: number, y1: number, z: number, tx: number, tz: number, hl: number, hw: number, top = 1, top2 = top, foot = 0.92, lid = true) {
     const nx = -tz, nz = tx, P = (i: number, j: number, y: number, k: number, m: number): V3 => [x + tx * i * hl * k + nx * j * hw * m, y, z + tz * i * hl * k + nz * j * hw * m], C = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
     for (let i = 0; i < 4; i++) { const [a, b] = C[i], [c, d] = C[(i + 1) % 4]; this.face([P(a, b, y0, 1, 1), P(c, d, y0, 1, 1), P(c, d, y1, top, top2), P(a, b, y1, top, top2)], 15, foot); }
-    this.face([P(1, 1, y1, top, top2), P(1, -1, y1, top, top2), P(-1, -1, y1, top, top2), P(-1, 1, y1, top, top2)]);
+    if (lid) this.face([P(1, 1, y1, top, top2), P(1, -1, y1, top, top2), P(-1, -1, y1, top, top2), P(-1, 1, y1, top, top2)]);
   }
   /** round bar along a polyline: cables */
   tube(pts: readonly V3[], r: number, sides = 6) {

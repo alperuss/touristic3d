@@ -10,10 +10,13 @@ import { Frame, latOfTile, tileKey, tileX, tileY, wrapX } from '../../geo/frame'
 import { decode } from '../../geo/tiles';
 import type { LandLook } from './palette';
 import { mix, Pen, type LandMesh } from './pen';
+import { ROW } from './ranges';
 
 /** elevation and cover around the visitor, elevation out to the horizon: one or two dozen kilometres and 150 of them per tile */
 export const NEAR_Z = 10, WIDE_Z = 7;
 const TOP = 8 /* biggest square of the tree */, M = 4 /* facets per side of a square */, U = GRID / M /* steps of the city's height grid per facet of a cell */, PX = 1024 /* pixels of the cover map of a tile */;
+/** metres around the visitor where a far town stands as dense as a real one */
+const THICK = 1150;
 const enum K { None, Town, Forest, Shrub, Crop, Bare, Snow }
 const COVER: Record<string, K> = { urban: K.Town, forest: K.Forest, mangrove: K.Forest, shrub: K.Shrub, grass: K.Shrub, wetland: K.Shrub, moss: K.Shrub, crop: K.Crop, barren: K.Bare, snow: K.Snow };
 export interface FarPlan {
@@ -21,7 +24,7 @@ export interface FarPlan {
   /** keys of the loaded cells; those with an open side bring the heights of their edges: north, south, west, east, GRID + 1 each */
   covered: Float64Array; rim: Float64Array; rims: Float32Array;
 }
-export interface FarMesh { land: LandMesh; sea: LandMesh; /** z, x, y of every square and its first vertex and number of vertices in `land` */ spans: Float64Array }
+export interface FarMesh { land: LandMesh; sea: LandMesh; /** z, x, y of every square and its first vertex and number of vertices in `land` */ spans: Float64Array; /** where the squares lie and which indices are theirs (ranges.ts); they stand in a circle around the visitor */ round: Float32Array; roundSea: Float32Array }
 interface Cover { cls: Uint8Array; kind: Uint8Array /* 1 inland water, 2 sea */; sd: Float32Array /* metres to the waterline, negative on the water */ }
 
 /** The open model holds broken points: needles of 300-4000 m in harbours and suburbs (Sydney, Rio, Hong Kong). What rises steeper than any real mountain of that size falls back to the land around it. */
@@ -112,7 +115,7 @@ export class FarLand {
       const mx = (x[0] + x[1] + x[2]) / 3, my = (y[0] + y[1] + y[2]) / 3 + y0, mz = (z[0] + z[1] + z[2]) / 3, d = Math.hypot(mx - p.x, mz - p.z), c = this.at(tileX(f.lon(mx), 0), tileY(f.lat(mz), 0)), k = c ? c.c.cls[c.i] : K.None, r = hash2(Math.round(mx * 0.37), Math.round(mz * 0.37)), high = my + (r - 0.5) * 260, steep = 1 - ny;
       let t = k === K.Town ? L.town : k === K.Forest ? L.wood : k === K.Crop ? L.crop : k === K.Bare ? L.bare : k === K.Shrub ? L.grass : k === K.Snow ? L.snow : steep > 0.035 ? (L.bare === dry ? L.bare : mix(L.wood, L.grass, r * 0.6)) : c ? L.land : mix(L.land, L.town, Math.max(0, 1 - d / 9000)) /* nobody knows yet: a city goes on beyond its loaded part */;
       if (k !== K.Town) { const green = k === K.Shrub || k === K.Forest; if (high > snow - 700) t = mix(t, L.rock, Math.min(1, (high - snow + 700) / 500)); const s0 = green ? 0.32 : 0.2; if (steep > s0) t = mix(t, L.rock, Math.min(1, (steep - s0) * 3.5)); if (high > snow && steep < 0.42) t = L.snow; }
-      t = mix(t, r < 0.5 ? 0x4f6a5a : 0xffffff, Math.abs(r - 0.5) * 0.1); if (d > 22000) t = mix(t, pale, Math.min(0.85, (d - 22000) / 26000)); G.ink(t); const v = G.vert(x[0], y[0], z[0], nx, ny, nz); G.vert(x[1], y[1], z[1], nx, ny, nz); G.vert(x[2], y[2], z[2], nx, ny, nz); G.tri(v, v + 1, v + 2);
+      if (k === K.Town && steep < 0.1) t = mix(t, r > 0.62 ? 0xb4b9bb : 0xd9c9bd, 0.22); /* the roofs of many houses nobody can tell apart */ t = mix(t, r < 0.5 ? 0x4f6a5a : 0xffffff, Math.abs(r - 0.5) * 0.1); if (d > 22000) t = mix(t, pale, Math.min(0.85, (d - 22000) / 26000)); G.ink(t, k === K.Town ? 34 : 0 /* street lamps nobody can tell apart */); const v = G.vert(x[0], y[0], z[0], nx, ny, nz); G.vert(x[1], y[1], z[1], nx, ny, nz); G.vert(x[2], y[2], z[2], nx, ny, nz); G.tri(v, v + 1, v + 2);
     };
     const wetV = new Map<number, number>(), cut = new Map<number, number>(), swim = (i: number) => { let v = wetV.get(i); if (v === undefined) wetV.set(i, (v = sea.vert(X[i], Q[i], Z[i], 0, 1, 0))); return v; };
     /** where the waterline crosses the side a-b */
@@ -123,10 +126,11 @@ export class FarLand {
       if (n === 1) { sea.tri(swim(a), swim(u), swim(v)); T(u, b, c); T(u, c, v); } else { T(a, u, v); sea.tri(swim(u), swim(b), swim(c)); sea.tri(swim(u), swim(c), swim(v)); }
     };
     // --- clay blocks for the towns nearby -----------------------------------------------------------
-    const blocks = new Map<number, number[]>(); if (p.town > 0) { const g = 58, R = p.town; for (let b = Math.ceil((p.z - R) / g); b * g < p.z + R; b++) for (let a = Math.ceil((p.x - R) / g); a * g < p.x + R; a++) { const r = hash2(a, b), q = hash2(b + 77, a - 31), x = (a + r * 0.5) * g, z = (b + q * 0.5) * g, d = Math.hypot(x - p.x, z - p.z); if (d > R || hash2(a - 9, b + 5) > (1000 / Math.max(1000, d)) ** 2 * 0.9) continue; const u = tileX(f.lon(x), 0), v = tileY(f.lat(z), 0), c = this.at(u, v); if (!c || c.c.cls[c.i] !== K.Town || c.c.sd[c.i] < 45) continue; const s = find(u * W, v * W); if (!s || s[3] === 2) continue; const k = id(s[0], s[1], s[2]), l = blocks.get(k); if (l) l.push(x, z, r, q); else blocks.set(k, [x, z, r, q]); } }
+    const blocks = new Map<number, number[]>(); if (p.town > 0) { const g = 50, R = p.town; for (let b = Math.ceil((p.z - R) / g); b * g < p.z + R; b++) for (let a = Math.ceil((p.x - R) / g); a * g < p.x + R; a++) { const r = hash2(a, b), q = hash2(b + 77, a - 31), x = (a + r * 0.5) * g, z = (b + q * 0.5) * g, d = Math.hypot(x - p.x, z - p.z); if (d > R || hash2(a - 9, b + 5) > (THICK / Math.max(THICK, d)) ** 2 * 0.94) continue; const u = tileX(f.lon(x), 0), v = tileY(f.lat(z), 0), c = this.at(u, v); if (!c || c.c.cls[c.i] !== K.Town || c.c.sd[c.i] < 45) continue; const s = find(u * W, v * W); if (!s || s[3] === 2) continue; const k = id(s[0], s[1], s[2]), l = blocks.get(k); if (l) l.push(x, z, r, q); else blocks.set(k, [x, z, r, q]); } }
     // --- square by square ----------------------------------------------------------------------------
+    const angle = new Map(list.map((q) => { const r = f.rect(...q); return [q, Math.atan2((r.z0 + r.z1) / 2 - p.z, (r.x0 + r.x1) / 2 - p.x)]; })), around = new Float32Array(list.length * ROW), aroundSea = new Float32Array(list.length * ROW); list.sort((a, b) => angle.get(a)! - angle.get(b)!);
     const spans = new Float64Array(list.length * 5), edgeOf = (z: number, x: number, y: number) => leaves.get(id(z, x, y)) === 2; list.forEach(([z, tx, ty], n) => {
-      const from = G.nv, q = U * 2 ** (CELL_Z - z), u0 = tx * q * M, v0 = ty * q * M, near = z === CELL_Z ? [edgeOf(z, tx, ty - 1), edgeOf(z, tx, ty + 1), edgeOf(z, tx - 1, ty), edgeOf(z, tx + 1, ty)] : [false, false, false, false], g: number[] = [];
+      const from = G.nv, i0 = G.nx, s0 = sea.nx, q = U * 2 ** (CELL_Z - z), u0 = tx * q * M, v0 = ty * q * M, near = z === CELL_Z ? [edgeOf(z, tx, ty - 1), edgeOf(z, tx, ty + 1), edgeOf(z, tx - 1, ty), edgeOf(z, tx + 1, ty)] : [false, false, false, false], g: number[] = [];
       for (let j = 0; j <= M; j++) for (let i = 0; i <= M; i++) { const e = i % M === 0 || j % M === 0, v = V(u0 + i * q, v0 + j * q, e); g.push(v); if (!e && S[v] > 90) { const s = (xOf(u0 + q) - xOf(u0)) * 0.42; X[v] += (hash2(u0 + i * q, v0 + j) - 0.5) * s; Z[v] += (hash2(v0 + j * q, u0 + i) - 0.5) * s; } } // corners inside a square wander a little: nobody sees a grid
       if (g.every((v) => S[v] < 0 && Q[v] === -y0)) { const [a, b, c, d] = [g[0], g[M], g[M * (M + 1)], g[M * (M + 1) + M]].map(swim); sea.tri(a, c, b); sea.tri(b, c, d); }
       else for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
@@ -138,14 +142,19 @@ export class FarLand {
       // the sea reaches a little under the water of the loaded cells: no hairline between the two
       near.forEach((on, k) => { if (on) for (let e = 0; e < GRID; e++) { const P = (t: number) => (k === 0 ? V(u0 + t, v0, true) : k === 1 ? V(u0 + GRID - t, v0 + GRID, true) : k === 2 ? V(u0, v0 + GRID - t, true) : V(u0 + GRID, v0 + t, true)), a = P(e), b = P(e + 1), ox = k === 2 ? -4 : k === 3 ? 4 : 0, oz = k === 0 ? -4 : k === 1 ? 4 : 0; if (S[a] > 60 && S[b] > 60) continue; const v = [a, b].map((i) => sea.vert(X[i], Q[i], Z[i], 0, 1, 0)), w = [a, b].map((i) => sea.vert(X[i] + ox, Q[i] - 0.12, Z[i] + oz, 0, 1, 0)); sea.quad(v[1], v[0], w[0], w[1]); sea.quad(v[0], v[1], w[1], w[0]); } });
       const B = blocks.get(id(z, tx, ty)); if (B) for (let i = 0; i < B.length; i += 4) {
-        const [x, zz, r, s] = [B[i], B[i + 1], B[i + 2], B[i + 3]], y = this.raw(tileX(f.lon(x), 0), tileY(f.lat(zz), 0)) - y0, tall = look.tall * (0.7 + 0.7 * r) * (hash2(Math.round(x / 700), Math.round(zz / 700)) > 0.8 && s > 0.6 ? 2.2 : 1), turn = hash2(Math.round(x / 520), Math.round(zz / 520)) * 1.57, w = 9 + 11 * r, d = 7 + 7 * s, base = look.walls[Math.floor(r * 997) % look.walls.length], up = look.roofs[Math.floor(s * 991) % look.roofs.length]; boxy(G, x, y - 8, y + tall, zz, Math.cos(turn), Math.sin(turn), w, d, base, up);
+        const [x, zz, r, s] = [B[i], B[i + 1], B[i + 2], B[i + 3]], y = this.raw(tileX(f.lon(x), 0), tileY(f.lat(zz), 0)) - y0, tall = look.tall * (0.7 + 0.7 * r) * (hash2(Math.round(x / 700), Math.round(zz / 700)) > 0.8 && s > 0.6 ? 2.2 : 1), turn = hash2(Math.round(x / 520), Math.round(zz / 520)) * 1.57, big = Math.min(1.7, Math.max(1, Math.hypot(x - p.x, zz - p.z) / 1300)) /* fewer and larger with the distance: rows of houses */, w = (10 + 11 * r) * big, d = (7.5 + 6.5 * s) * Math.sqrt(big), base = look.walls[Math.floor(r * 997) % look.walls.length], up = look.roofs[Math.floor(s * 991) % look.roofs.length]; boxy(G, x, y - 8, y + tall, zz, Math.cos(turn), Math.sin(turn), w, d, base, shade(up, 0.9 + 0.12 * hash2(Math.round(x), Math.round(zz) + 3)), Math.floor(r * 7919));
       }
-      spans.set([z, tx, ty, from, G.nv - from], n * 5);
+      spans.set([z, tx, ty, from, G.nv - from], n * 5); const r = f.rect(z, tx, ty); let lo = Infinity, hi = -Infinity; for (const v of g) { lo = Math.min(lo, Y[v]); hi = Math.max(hi, Y[v]); } if (B) hi += look.tall * 4;
+      const ball = [(r.x0 + r.x1) / 2, (lo + hi) / 2, (r.z0 + r.z1) / 2, Math.hypot(r.x1 - r.x0, hi - lo, r.z1 - r.z0) / 2 + 40]; around.set([i0, G.nx - i0, ...ball], n * ROW); aroundSea.set([s0, sea.nx - s0, ...ball], n * ROW);
     });
-    return { land: G.done(), sea: sea.done(), spans };
+    return { land: twice(G.done()), sea: twice(sea.done()), spans, round: around, roundSea: aroundSea };
   }
 }
-/** a house of the far town: four walls and a lid */
-function boxy(G: Pen, x: number, y0: number, y1: number, z: number, tx: number, tz: number, hl: number, hw: number, wall: number, roof: number) {
-  const C = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => [x + tx * i * hl - tz * j * hw, z + tz * i * hl + tx * j * hw]); G.ink(wall); for (let i = 0; i < 4; i++) { const a = C[i], b = C[(i + 1) % 4]; G.face([[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], 0); } G.ink(roof); G.face(C.map((c) => [c[0], y1, c[1]] as [number, number, number]), 0);
+/** the index list two times in a row, see `round` in ranges.ts */
+function twice(m: LandMesh): LandMesh { const i = m.index, d = new (i.constructor as Uint32ArrayConstructor)(i.length * 2); d.set(i); d.set(i, i.length); m.index = d; return m; }
+const LIT = [0, 1, 15, 0, 2, 0, 1, 6, 0, 22, 0, 1, 0, 3, 11, 0];
+const shade = (c: number, k: number) => (Math.min(255, (c >> 16) * k) << 16) | (Math.min(255, ((c >> 8) & 255) * k) << 8) | Math.min(255, (c & 255) * k);
+/** a house of the far town: four walls and a lid. At night some of the walls are lit (parts from 32 on glow, see ../kit.ts) */
+function boxy(G: Pen, x: number, y0: number, y1: number, z: number, tx: number, tz: number, hl: number, hw: number, wall: number, roof: number, seed: number) {
+  const C = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => [x + tx * i * hl - tz * j * hw, z + tz * i * hl + tx * j * hw]); for (let i = 0; i < 4; i++) { const a = C[i], b = C[(i + 1) % 4]; G.ink(wall, 32 + LIT[(seed + i * 5) & 15]); G.face([[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], 0); } G.ink(roof); G.face(C.map((c) => [c[0], y1, c[1]] as [number, number, number]), 0);
 }

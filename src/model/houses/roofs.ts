@@ -49,7 +49,7 @@ const right = (p: number[]) => { const e = (i: number) => [p[((i + 1) & 3) * 2] 
 export interface RoofIn {
   rings: Ring[]; roof: Roof; top: number; rise: number; axis: number; near: boolean; /** eaves and parapets */ trim: boolean; part: boolean; canopy: boolean; gableFront: boolean;
   /** > 0: steep band of this depth around a flat top (Paris) */ band: number; overhang: number; parapet: number;
-  roofRgb: number; trimRgb: number; wallRgb: number; capRgb: number;
+  roofRgb: number; trimRgb: number; wallRgb: number; capRgb: number; /** parts of the kit: glass that is lit from inside at night */ roofPart?: number; wallPart?: number;
 }
 /** a gable wall: `pts` = its outline from the eave line upwards, x,y,z.. */
 export type Gable = (ring: number, edge: number, pts: number[]) => void;
@@ -81,7 +81,7 @@ export class RoofPlan {
   /** top of the wall at a point */
   wallTop(x: number, z: number) { return this.kind === 'skillion' ? this.eave + this.rise * clamp((x * this.dirX + z * this.dirZ - this.s0) / (this.s1 - this.s0 || 1), 0, 1) : this.eave; }
   emit(s: Shell, gable: Gable, steep: Steep) {
-    s.w.fill(0); s.ink(this.o.roofRgb);
+    s.w.fill(0); s.ink(this.o.roofRgb, this.o.roofPart);
     if (this.kind === 'flat') this.flat(s); else if (this.kind === 'band') this.band(s, gable, steep); else if (this.kind === 'lathe') this.lathe(s); else if (this.kind === 'skillion') this.skillion(s); else if (this.kind === 'quad') this.quad(s, gable); else this.skel(s, gable);
   }
   /** level or evenly sloping surface over whole rings, without lines */
@@ -99,8 +99,8 @@ export class RoofPlan {
     if (!inner) { this.cap(s, rs, () => o.top); return; } this.deck = o.top - H; this.cap(s, inner, () => this.deck);
     for (let k = 0; k < rs.length; k++) { const a = rs[k], b = inner[k], n = a.length / 2, y = o.top;
       for (let i = 0; i < n; i++) { const j = (i + 1) % n; s.ink(o.trimRgb); s.q(s.v(a[i * 2], y, a[i * 2 + 1], 0, 1, 0, 0.3, 0, FAR, FAR), s.v(b[i * 2], y, b[i * 2 + 1], 0, 1, 0, 0, 0.3, FAR, FAR), s.v(b[j * 2], y, b[j * 2 + 1], 0, 1, 0, 0, 0.3, FAR, FAR), s.v(a[j * 2], y, a[j * 2 + 1], 0, 1, 0, 0.3, 0, FAR, FAR));
-        s.ink(o.wallRgb); s.strip(b[j * 2], b[j * 2 + 1], b[i * 2], b[i * 2 + 1], this.deck, y, y, { left: false, right: false, top: false, foot: true }); } }
-    s.ink(o.roofRgb);
+        s.ink(o.wallRgb, o.wallPart); s.strip(b[j * 2], b[j * 2 + 1], b[i * 2], b[i * 2 + 1], this.deck, y, y, { left: false, right: false, top: false, foot: true }); } }
+    s.ink(o.roofRgb, o.roofPart);
   }
   private skillion(s: Shell) {
     const o = this.o, k = this.rise / (this.s1 - this.s0 || 1), q = 1 / Math.hypot(1, k), off = !o.trim ? 0.03 : o.overhang * 0.7, r = o.rings.map((g) => shift(g.p, (i) => (g.fl[i] & Edge.Party ? 0 : off))), y = (x: number, z: number) => this.eave + k * (x * this.dirX + z * this.dirZ - this.s0) + 0.02;
@@ -111,16 +111,16 @@ export class RoofPlan {
   /** boxed eaves: one sloping board from the edge of the roof back to the wall, edge a -> b, wall points behind */
   private under(s: Shell, ax: number, ay: number, az: number, bx: number, by: number, bz: number, wax: number, waz: number, wbx: number, wbz: number, th = 0.34) {
     const L = Math.hypot(bx - ax, bz - az), g = Math.max(Math.hypot(ax - wax, az - waz), 0) , o = this.o; if (L < 0.05 || Math.hypot((ax + bx - wax - wbx) / 2, (az + bz - waz - wbz) / 2) < 0.03) return; const nx = (bz - az) / L, nz = -(bx - ax) / L, d = Math.max(0.05, (ax - wax) * nx + (az - waz) * nz), q = 1 / Math.hypot(th, d); void g;
-    s.ink(o.trimRgb); s.q(s.v(wbx, by - th, wbz, nx * th * q, -d * q, nz * th * q, FAR, FAR, FAR, d), s.v(wax, ay - th, waz, nx * th * q, -d * q, nz * th * q, FAR, FAR, FAR, d), s.v(ax, ay, az, nx * th * q, -d * q, nz * th * q, FAR, FAR, FAR, 0), s.v(bx, by, bz, nx * th * q, -d * q, nz * th * q, FAR, FAR, FAR, 0)); s.ink(o.roofRgb);
+    s.ink(o.trimRgb); s.q(s.v(wbx, by - th, wbz, nx * th * q, -d * q, nz * th * q, FAR, FAR, FAR, d), s.v(wax, ay - th, waz, nx * th * q, -d * q, nz * th * q, FAR, FAR, FAR, d), s.v(ax, ay, az, nx * th * q, -d * q, nz * th * q, FAR, FAR, FAR, 0), s.v(bx, by, bz, nx * th * q, -d * q, nz * th * q, FAR, FAR, FAR, 0)); s.ink(o.roofRgb, o.roofPart);
   }
   private band(s: Shell, gable: Gable, steepf: Steep) {
     const o = this.o, d = this.bandD, k = this.rise / d, q = 1 / Math.hypot(1, k), top = this.eave + this.rise, steep = k > 1.2, ov = steep || !o.trim ? 0 : o.overhang;
     o.rings.forEach((g, ri) => { const p = g.p, w = this.inner![ri], n = p.length / 2, out = ov ? shift(p, (i) => (g.fl[i] & Edge.Party ? 0 : ov)) : p;
       for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1], L = Math.hypot(bx - ax, bz - az) || 1, ox = (bz - az) / L, oz = -(bx - ax) / L;
-        if (g.fl[i] & Edge.Party) { gable(ri, i, [bx, this.eave, bz, ax, this.eave, az, w[i * 2], top, w[i * 2 + 1], w[j * 2], top, w[j * 2 + 1]]); s.w.fill(0); s.ink(o.roofRgb); continue; }
+        if (g.fl[i] & Edge.Party) { gable(ri, i, [bx, this.eave, bz, ax, this.eave, az, w[i * 2], top, w[i * 2 + 1], w[j * 2], top, w[j * 2 + 1]]); s.w.fill(0); s.ink(o.roofRgb, o.roofPart); continue; }
         const y = this.eave - ov * k, c = [out[j * 2], y, out[j * 2 + 1], out[i * 2], y, out[i * 2 + 1], w[i * 2], top, w[i * 2 + 1], w[j * 2], top, w[j * 2 + 1]];
-        if (steep) { steepf(ri, i, c, ox * k * q, q, oz * k * q); s.w.fill(0); s.ink(o.roofRgb); } else { facet(s, [c[3], c[6], c[9], c[0]].reverse(), [c[4], c[7], c[10], c[1]].reverse(), [c[5], c[8], c[11], c[2]].reverse(), ox * k * q, q, oz * k * q); if (ov) this.under(s, out[i * 2], y, out[i * 2 + 1], out[j * 2], y, out[j * 2 + 1], ax, az, bx, bz); } } });
-    this.deck = top; if (steep) s.ink(o.capRgb); this.cap(s, this.inner!, () => top); s.ink(o.roofRgb);
+        if (steep) { steepf(ri, i, c, ox * k * q, q, oz * k * q); s.w.fill(0); s.ink(o.roofRgb, o.roofPart); } else { facet(s, [c[3], c[6], c[9], c[0]].reverse(), [c[4], c[7], c[10], c[1]].reverse(), [c[5], c[8], c[11], c[2]].reverse(), ox * k * q, q, oz * k * q); if (ov) this.under(s, out[i * 2], y, out[i * 2 + 1], out[j * 2], y, out[j * 2 + 1], ax, az, bx, bz); } } });
+    this.deck = top; if (steep) s.ink(o.capRgb); this.cap(s, this.inner!, () => top); s.ink(o.roofRgb, o.roofPart);
   }
   /** profile height over the eaves at distance t from the wall, as knots */
   private knots(tmax: number): [number, number][] {
@@ -156,7 +156,7 @@ export class RoofPlan {
       if (gb) { // gable wall up to the profile
         const pts = [e.bx, this.eave, e.bz, e.ax, this.eave, e.az], T = gb[2], ys = kn.filter((v) => v[0] > 1e-6 && v[0] < T - 1e-3).map((v) => v[0]);
         for (const t of ys) pts.push(e.ax + ((gb[0] - e.ax) * t) / T, this.eave + this.at(kn, t), e.az + ((gb[1] - e.az) * t) / T); pts.push(gb[0], this.eave + this.at(kn, T), gb[1]); for (const t of ys.reverse()) pts.push(e.bx + ((gb[0] - e.bx) * t) / T, this.eave + this.at(kn, t), e.bz + ((gb[1] - e.bz) * t) / T);
-        gable(e.ring, e.i, pts); s.w.fill(0); s.ink(o.roofRgb); if (o.trim && !(e.fl & Edge.Party)) this.verge(s, e, [q[e.i * 2], q[e.i * 2 + 1], q[j * 2], q[j * 2 + 1]], gb, kn, k0, off(f.edge)); continue;
+        gable(e.ring, e.i, pts); s.w.fill(0); s.ink(o.roofRgb, o.roofPart); if (o.trim && !(e.fl & Edge.Party)) this.verge(s, e, [q[e.i * 2], q[e.i * 2 + 1], q[j * 2], q[j * 2 + 1]], gb, kn, k0, off(f.edge)); continue;
       }
       const X = [q[e.i * 2], q[j * 2]], Z = [q[e.i * 2 + 1], q[j * 2 + 1]], o0 = off(f.edge), pa = e.base + ((e.i + e.n - 1) % e.n), pb = e.base + j, t0 = -(gables.has(pa) ? o0 : Math.min(o0, off(pa))), t1 = -(gables.has(pb) ? o0 : Math.min(o0, off(pb))), S = [t0, t1];
       for (let i = 2; i < f.loop.length; i++) { const n = f.loop[i], m = moved.get(n); X.push(m ? m[0] : N[n * 3]); Z.push(m ? m[1] : N[n * 3 + 1]); S.push(m ? m[2] : N[n * 3 + 2]); }
@@ -171,7 +171,7 @@ export class RoofPlan {
       const P = (t: number, back: number, y: number, d: number) => { const w = (t + o.overhang) / (gb[2] + o.overhang); return s.v(x0 + (ap[0] - x0) * w - e.ox * back, Y(t) + y, z0 + (ap[1] - z0) * w - e.oz * back, n[0], n[1], n[2], FAR, FAR, FAR, d); };
       const a = P(kt[i], 0, 0, 0), b = P(kt[i + 1], 0, 0, 0), c = P(kt[i + 1], rake, -th, l), d = P(kt[i], rake, -th, l); if (sg > 0) s.q(a, b, c, d); else s.q(a, d, c, b);
     }
-    s.ink(o.roofRgb);
+    s.ink(o.roofRgb, o.roofPart);
   }
   /** gabled or barrel roof on four corners, ridge along the axis (or towards the street in gable-front towns) */
   private quad(s: Shell, gable: Gable) {
@@ -187,7 +187,7 @@ export class RoofPlan {
     for (const [e, m] of [[g, m1], [g2, m2]] as [number, number[]][]) {
       const j = (e + 1) % 4, ax = p[e * 2], az = p[e * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1], ks = kn.filter((v) => v[0] > 1e-6 && v[0] < half - 1e-3), pts = [bx, this.eave, bz, ax, this.eave, az];
       for (const [t, y] of ks) pts.push(ax + ((m[0] - ax) * t) / half, this.eave + y, az + ((m[1] - az) * t) / half); pts.push(m[0], this.eave + this.rise, m[1]); for (const [t, y] of [...ks].reverse()) pts.push(bx + ((m[0] - bx) * t) / half, this.eave + y, bz + ((m[1] - bz) * t) / half);
-      gable(0, e, pts); s.w.fill(0); s.ink(o.roofRgb); const nn = nrm(e); if (o.near && rk(e) > 0) this.verge(s, { ax, az, bx, bz, ox: nn[0], oz: nn[1] }, [q[e * 2], q[e * 2 + 1], q[j * 2], q[j * 2 + 1]], [m[0], m[1], half], kn, k0, rk(e));
+      gable(0, e, pts); s.w.fill(0); s.ink(o.roofRgb, o.roofPart); const nn = nrm(e); if (o.near && rk(e) > 0) this.verge(s, { ax, az, bx, bz, ox: nn[0], oz: nn[1] }, [q[e * 2], q[e * 2 + 1], q[j * 2], q[j * 2 + 1]], [m[0], m[1], half], kn, k0, rk(e));
     }
     const l = Math.hypot(r2[0] - r1[0], r2[1] - r1[1]); if (l > 0.5) this.ridge = [r1[0], this.eave + this.rise, r1[1], (r2[0] - r1[0]) / l, (r2[1] - r1[1]) / l, l];
   }
@@ -204,8 +204,8 @@ export class RoofPlan {
     const curved = R === Roof.Dome || R === Roof.Onion;
     if (curved && n < 7 && !(o.part && n > 4)) { // a round dome on a square house stands on a drum over a flat roof
       s.ink(o.trimRgb); this.cap(s, o.rings.map((r) => r.p), () => y0); const m = near ? 20 : 10, rad = rmin * 0.86, dr = Math.min(h * 0.22, rad * 0.35), q: number[] = []; for (let i = 0; i < m; i++) { const a = (i / m) * Math.PI * 2; q.push(cx + Math.cos(a) * rad, cz + Math.sin(a) * rad); }
-      s.ink(o.wallRgb); for (let i = 0; i < m; i++) { const j = (i + 1) % m, A = (i / m) * Math.PI * 2, B = ((i + 1) / m) * Math.PI * 2; s.q(s.v(q[j * 2], y0, q[j * 2 + 1], Math.cos(B), 0, Math.sin(B), FAR, FAR, dr, FAR), s.v(q[i * 2], y0, q[i * 2 + 1], Math.cos(A), 0, Math.sin(A), FAR, FAR, dr, FAR), s.v(q[i * 2], y0 + dr, q[i * 2 + 1], Math.cos(A), 0, Math.sin(A), FAR, FAR, 0, FAR), s.v(q[j * 2], y0 + dr, q[j * 2 + 1], Math.cos(B), 0, Math.sin(B), FAR, FAR, 0, FAR)); }
-      s.ink(o.roofRgb); p = q; n = m; y0 += dr; h -= dr; rmin = rad;
+      s.ink(o.wallRgb, o.wallPart); for (let i = 0; i < m; i++) { const j = (i + 1) % m, A = (i / m) * Math.PI * 2, B = ((i + 1) / m) * Math.PI * 2; s.q(s.v(q[j * 2], y0, q[j * 2 + 1], Math.cos(B), 0, Math.sin(B), FAR, FAR, dr, FAR), s.v(q[i * 2], y0, q[i * 2 + 1], Math.cos(A), 0, Math.sin(A), FAR, FAR, dr, FAR), s.v(q[i * 2], y0 + dr, q[i * 2 + 1], Math.cos(A), 0, Math.sin(A), FAR, FAR, 0, FAR), s.v(q[j * 2], y0 + dr, q[j * 2 + 1], Math.cos(B), 0, Math.sin(B), FAR, FAR, 0, FAR)); }
+      s.ink(o.roofRgb, o.roofPart); p = q; n = m; y0 += dr; h -= dr; rmin = rad;
     }
     const round = n >= 9 || R === Roof.Cone && n > 6, pr: [number, number][] = [], ov = o.part || !near ? 0.02 : clamp(o.overhang / (rmin || 1), 0, 0.3);
     if (R === Roof.Dome) { const k = near ? 6 : 3; for (let i = 0; i <= k; i++) { const a = (i / k) * Math.PI / 2; pr.push([Math.cos(a), Math.sin(a)]); } pr[k][0] = 0; }
@@ -217,7 +217,7 @@ export class RoofPlan {
         const V = (ii: number, r: number, y: number, m: number[], e0: number, e1: number, e2: number) => s.v(cx + (p[ii * 2] - cx) * r, y0 + y * h, cz + (p[ii * 2 + 1] - cz) * r, (round ? dirs[ii * 2] : fx) * m[0], m[1], (round ? dirs[ii * 2 + 1] : fz) * m[0], e0, e1, e2, FAR), side = round ? FAR : 0, w0 = L * a, w1 = L * b;
         const x = V(j, a, ya, n0, side, side + w0, rim), y = V(i, a, ya, n0, side + w0, side, rim); if (b > 0) s.q(x, y, V(i, b, yb, n1, side + w1, side, rim + sl), V(j, b, yb, n1, side, side + w1, rim + sl)); else { s.t(x, y, s.v(cx, y0 + yb * h, cz, (round ? 0 : fx) * n1[0], round ? 1 : n1[1], (round ? 0 : fz) * n1[0], side, side, rim + sl, FAR)); } }
     }
-    if (near && curved && rmin > 0.8) { const q = clamp(rmin * 0.06, 0.06, 0.35), t = y0 + h; s.ink(o.trimRgb); for (let i = 0; i < 4; i++) { const A = (i * Math.PI) / 2, B = A + Math.PI / 2, nx = Math.cos(A + Math.PI / 4), nz = Math.sin(A + Math.PI / 4); s.t(s.v(cx + Math.cos(B) * q, t - q * 0.4, cz + Math.sin(B) * q, nx, 0, nz, FAR, FAR, FAR, FAR), s.v(cx + Math.cos(A) * q, t - q * 0.4, cz + Math.sin(A) * q, nx, 0, nz, FAR, FAR, FAR, FAR), s.v(cx, t + q * 7, cz, nx, 0, nz, FAR, FAR, FAR, FAR)); } s.ink(o.roofRgb); }
+    if (near && curved && rmin > 0.8) { const q = clamp(rmin * 0.06, 0.06, 0.35), t = y0 + h; s.ink(o.trimRgb); for (let i = 0; i < 4; i++) { const A = (i * Math.PI) / 2, B = A + Math.PI / 2, nx = Math.cos(A + Math.PI / 4), nz = Math.sin(A + Math.PI / 4); s.t(s.v(cx + Math.cos(B) * q, t - q * 0.4, cz + Math.sin(B) * q, nx, 0, nz, FAR, FAR, FAR, FAR), s.v(cx + Math.cos(A) * q, t - q * 0.4, cz + Math.sin(A) * q, nx, 0, nz, FAR, FAR, FAR, FAR), s.v(cx, t + q * 7, cz, nx, 0, nz, FAR, FAR, FAR, FAR)); } s.ink(o.roofRgb, o.roofPart); }
   }
 }
 function clipT(X: number[], Z: number[], T: number[], lim: number, sgn: 1 | -1): [number[], number[], number[]] {

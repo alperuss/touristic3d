@@ -21,6 +21,7 @@ export interface TileLayer {
   /** comes up out of the ground when a cell is seen for the first time (the root object is moved, nothing else) */ readonly rises?: boolean;
   /** from this lod on the picture of the first look stays when the complete data arrive: nobody would see a difference from there */ readonly stays?: number;
   update?(f: FrameInfo): void;
+  /** the graphics card lost everything: what is not in the hands of the world (bodies of whole blocks, herd.ts) goes as well */ empty?(): void;
   /** the city is left: free workers, materials and models */
   dispose?(): void;
 }

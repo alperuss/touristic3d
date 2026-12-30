@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { describe as about } from '../src/geo/describe';
-import { DICTS } from '../src/ui/i18n';
+import { LANGS, dict, loadLang } from '../src/ui/i18n';
 import { linkHash, parseLink } from '../src/ui/trail';
 
 const root = join(__dirname, '..'), read = (p: string) => readFileSync(join(root, p), 'utf8');
@@ -19,7 +19,7 @@ describe('privacy', () => {
     expect(linkHash({ lat: 41.00861, lon: 28.98023, own: true })).toBe('#41.01,28.98'); expect(linkHash({ lat: 41.00861, lon: 28.98023 })).toBe('#41.0086,28.9802');
     expect(parseLink('#41.01,28.98')).toMatchObject({ lat: 41.01, lon: 28.98 });
   });
-  it('is said in every language', () => { for (const [l, d] of Object.entries(DICTS)) { expect(d.abHosts, l).toMatch(/IP/); expect(new Set([d.abPrivacy, d.abNoTrack, d.abHosts]).size, l).toBe(3); } });
+  it('is said in every language', async () => { for (const [l] of LANGS) { await loadLang(l); const d = dict(l); expect(d.abHosts, l).toMatch(/IP/); expect(new Set([d.abPrivacy, d.abNoTrack, d.abHosts]).size, l).toBe(3); } });
 });
 describe('licences', () => {
   it('the open data carries its notice and the texts it refers to', () => {

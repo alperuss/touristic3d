@@ -41,6 +41,25 @@ export class Pacer {
     return null;
   }
 }
+/** What one picture may cost, shadows included: triangles, draw calls. A card that gets more for long gives up, however quick it seemed. A finished city needs two thirds of these calls; while it is being set up every cell has its own (world/herd.ts). */
+export const LIMIT: Record<Quality, readonly [triangles: number, calls: number]> = { low: [400e3, 180], medium: [600e3, 225], high: [1000e3, 320], ultra: [2200e3, 600] };
+/**
+ * Whatever a city holds, a picture stays within `LIMIT`: when one was heavier, fine models, small houses, traffic and shadows reach less far, step
+ * by step, until it fits. It counts what was really drawn. The way back is slower, and slower still after a step back that was one too many.
+ */
+export class Guard {
+  /** 1 = everything the level allows, `LEAST` = only what stands around the traveller is fine */ reach = 1; static readonly LEAST = 0.4; /** the heaviest picture so far: triangles, calls */ readonly worst = [0, 0];
+  private top = 0; private light = 0; private next = 0; private raised = -1e9; private patience = 5;
+  /** @param triangles of the last picture, @param calls the same, @param now seconds, @param dt seconds since then. @returns whether `reach` changed */
+  step(triangles: number, calls: number, now: number, dt: number, limit: readonly [number, number]): boolean {
+    this.worst[0] = Math.max(this.worst[0], triangles); this.worst[1] = Math.max(this.worst[1], calls); this.top = Math.max(this.top, triangles / limit[0], calls / limit[1]); if (now < this.next) return false; const load = this.top; this.top = 0; this.next = now + 0.4; // the shadows are not drawn in every picture, so several count together
+    if (load > 1) { this.light = 0; if (this.reach <= Guard.LEAST) return false; if (now - this.raised < 12) this.patience = Math.min(120, this.patience * 2); this.raised = -1e9; this.reach = Math.max(Guard.LEAST, this.reach * Math.min(0.88, Math.max(0.6, 1 / load))); this.next = now + 0.9; /* the world needs a moment to follow */ return true; }
+    if (this.reach === 1 || load > 0.85) { this.light = 0; return false; } this.light += Math.max(0.4, dt); if (this.light < this.patience) return false;
+    this.light = 0; this.raised = now; this.reach = Math.min(1, this.reach * 1.12); return true;
+  }
+  /** another city */
+  reset() { this.reach = 1; this.worst.fill(0); this.top = this.light = this.next = 0; this.patience = 5; this.raised = -1e9; }
+}
 /** device pixels per CSS pixel: never more than `cap`, and never more pixels than the level can fill (each takes some 40 bytes of graphics memory); a phone is sharp with 1.5 */
 export function pixelRatio(q: Quality, dpr: number, w: number, h: number, shaky = 0): number { if (shaky) return Math.min(dpr || 1, shaky > 1 ? 0.8 : 1); const [cap, mp] = PIXELS[q]; return Math.min(dpr || 1, cap, Math.max(1, Math.sqrt((mp * 1e6) / Math.max(1, w * h)))); }
 const PIXELS: Record<Quality, [cap: number, megapixels: number]> = { low: [1.5, 1.2], medium: [1.5, 2.3], high: [2, 4.5], ultra: [2, 6] };

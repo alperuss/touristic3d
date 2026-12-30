@@ -295,7 +295,7 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
     const p = b.f.p; let h = num(p.height), fl = num(p.num_floors); if (!(h > 0.2 && h < 840)) h = NaN; if (!(fl >= 1 && fl < 170)) fl = NaN; const mf = num(p.min_floor); let m = num(p.min_height); if (!(m >= 0)) m = mf > 0 ? mf * FH : 0;
     b.roof = ROOFS[String(p.roof_shape ?? '')] ?? (b.roof = Roof.Flat); b.roofH = num(p.roof_height); b.min = m; b.floors = fl || 0;
     if (!Number.isNaN(h)) { b.top = Math.max(h, m + 0.2); b.known = true; }
-    else if (!Number.isNaN(fl)) { b.top = fl * FH + (b.type === BType.Commercial || b.type === BType.Office ? 1 : 0.4) + (Number.isNaN(b.roofH) ? 0 : b.roofH); if (b.top < m + 2) b.top = m + FH; b.known = true; }
+    else if (!Number.isNaN(fl)) { b.top = fl * (!b.part && b.area > 4000 && fl <= 4 && (b.type === BType.Castle || b.type === BType.Entertainment || b.type === BType.Civic) ? Math.max(FH, 6.2) /* palaces and museums have high rooms */ : FH) + (b.type === BType.Commercial || b.type === BType.Office ? 1 : 0.4) + (Number.isNaN(b.roofH) ? 0 : b.roofH); if (b.top < m + 2) b.top = m + FH; b.known = true; }
     if (b.known && !b.part) b.top = Math.max(b.top, 2.2);
   };
   for (const b of all) if (!b.dead && !b.ruin) say(b);
@@ -332,6 +332,7 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
   for (let i = 0; i < all.length; i++) { const b = all[i]; if (b.dead) continue; if (!(b.flags & BFlag.Hidden)) chooseRoof(b, ctx, style, around(b)[0]); else if (!(b.roofH > 0)) b.roofH = 0 /* untagged is NaN; an outline replaced by its parts or a shrine never gets a roof */; else b.roofH = Math.min(b.roofH, b.top - b.min); }
 
   // ---- facades and party walls
+  for (const b of all) if (!b.dead && !b.ruin && unusual(b)) b.flags |= BFlag.Plain;
   const live = all.filter((b) => !b.dead && !(b.flags & BFlag.Hidden)), masks = streetMask(ctx, live);
   if (ctx.draft) for (const b of live) b.edge = b.rings.map((r) => new Array<number>(r.length / 2).fill(b.ghost ? 0 : Edge.Street)); else facades(live, ctx, masks, retail); // the first look: every wall is a front
 
@@ -345,22 +346,32 @@ export function buildBuildings(ctx: BlockContext, style: StyleProfile): { cells:
     if (b.dead || b.ghost) { stats.dropped++; continue; }
     if (b.part) stats.parts++; else stats.buildings++; if (b.known) stats.known++;
     // reference ground: both blocks must agree on it, so a building on the border takes it from the border itself
-    let base = Infinity; const { rings } = b;
-    if (b.border) { const r = rings[0]; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; for (const [a, c, k] of [[r[i], r[j], R.x0], [r[i], r[j], R.x1]] as const) if (a < k !== c < k) base = Math.min(base, ctx.y(k, r[i + 1] + ((r[j + 1] - r[i + 1]) * (k - a)) / (c - a))); for (const [a, c, k] of [[r[i + 1], r[j + 1], R.z0], [r[i + 1], r[j + 1], R.z1]] as const) if (a < k !== c < k) base = Math.min(base, ctx.y(r[i] + ((r[j] - r[i]) * (k - a)) / (c - a), k)); } }
+    const cut: number[] = [], { rings } = b;
+    if (b.border) { const r = rings[0]; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; for (const [a, c, k] of [[r[i], r[j], R.x0], [r[i], r[j], R.x1]] as const) if (a < k !== c < k) cut.push(ctx.y(k, r[i + 1] + ((r[j + 1] - r[i + 1]) * (k - a)) / (c - a))); for (const [a, c, k] of [[r[i + 1], r[j + 1], R.z0], [r[i + 1], r[j + 1], R.z1]] as const) if (a < k !== c < k) cut.push(ctx.y(r[i] + ((r[j] - r[i]) * (k - a)) / (c - a), k)); } }
     const pieces = b.border ? clipWithEdges(b, R) : [{ rings, edge: b.edge }];
     for (const q of pieces) {
       const [x, z, a] = centroid(q.rings[0]); if (a < (b.part ? 0.5 : b.area > 40 ? 1.5 : 5)) continue;
-      let lo = Infinity, hi = -Infinity; const r = q.rings[0]; for (let i = 0; i < r.length; i += 2) { const y = ctx.y(r[i], r[i + 1]); if (y < lo) lo = y; if (y > hi) hi = y; const j = (i + 2) % r.length; if (Math.hypot(r[j] - r[i], r[j + 1] - r[i + 1]) > 14) { const m = ctx.y((r[i] + r[j]) / 2, (r[i + 1] + r[j + 1]) / 2); if (m < lo) lo = m; if (m > hi) hi = m; } }
-      per[cellIndex(ctx, x, z)].push({ b, rings: q.rings, edge: q.edge, lo, hi, ref: base });
+      let lo = Infinity, hi = -Infinity; const r = q.rings[0], at: number[] = []; for (let i = 0; i < r.length; i += 2) { const y = ctx.y(r[i], r[i + 1]); at.push(y); if (y < lo) lo = y; if (y > hi) hi = y; const j = (i + 2) % r.length; if (Math.hypot(r[j] - r[i], r[j + 1] - r[i + 1]) > 14) { const m = ctx.y((r[i] + r[j]) / 2, (r[i + 1] + r[j + 1]) / 2); at.push(m); if (m < lo) lo = m; if (m > hi) hi = m; if (a > 3000) for (let k = 14, L = Math.hypot(r[j] - r[i], r[j + 1] - r[i + 1]); k < L; k += 14) at.push(ctx.y(r[i] + ((r[j] - r[i]) * k) / L, r[i + 1] + ((r[j + 1] - r[i + 1]) * k) / L)); } }
+      per[cellIndex(ctx, x, z)].push({ b, rings: q.rings, edge: q.edge, lo, hi, ref: cut.length && !(a > 3000 && hi - lo > 4) /* a palace knows its own ground better than the few points on the border */ ? footing(cut) : footing(at), shared: cut.length > 0 });
     }
   }
   // all parts of one building stand on one level, or a stepped tower would come apart on a slope
-  const group = new Map<string, number>(), both = new Map<string, number>(), split = new Set<string>(); for (const l of per) for (const p of l) if (p.b.part) split.add(p.b.id); /* parts stand on the foot of the whole building, also on a slope */ for (const l of per) for (const p of l) if (p.b.part || p.b.flags & BFlag.Hidden || split.has(p.b.id)) { const m = p.b.border && Number.isFinite(p.ref) ? both : group; m.set(p.b.id, Math.min(m.get(p.b.id) ?? Infinity, m === both ? p.ref : p.lo)); }
+  const group = new Map<string, number>(), whole = new Map<string, number>(), both = new Map<string, number>(), split = new Set<string>(); for (const l of per) for (const p of l) if (p.b.part) split.add(p.b.id); /* parts stand on the foot of the whole building, also on a slope */ for (const l of per) for (const p of l) if (p.b.part || p.b.flags & BFlag.Hidden || split.has(p.b.id)) { const m = p.shared ? both : p.b.part ? group : whole; m.set(p.b.id, Math.min(m.get(p.b.id) ?? Infinity, p.b.part && !p.shared ? p.lo : p.ref)); }
+  for (const [id, y] of whole) group.set(id, y); // the outline knows the foot of all its parts
   for (const [id, y] of both) group.set(id, y); // on the border only the border counts: the next block does not know the parts on this side
   rects.forEach((c, i) => { cells.set(c.key, pack(per[i], c.cx, c.cz, group)); });
   return { cells, shrines, stats };
 }
-interface Piece { b: B; rings: number[][]; edge: number[][]; lo: number; hi: number; ref: number }
+const GLASS = /glass|mirror/, TANK = /^(silo|storage_tank|digester|slurry_tank|stadium|grandstand)$/, HOTHOUSE = /^(greenhouse|glasshouse)$/;
+/** Shapes that no row of windows fits: pyramids and halls of glass, greenhouses, tanks, stadiums, roofs that reach down to the ground. They stand as plain masses, of glass where the map says so. */
+function unusual(b: B): boolean {
+  const p = b.f.p, c = b.f.cls, wall = GLASS.test(String(p.facade_material ?? '')), H = b.top - b.min; if (HOTHOUSE.test(c)) { b.color = FACADE_MAT.glass; b.roofColor = ROOF_MAT.glass; return true; } if (TANK.test(c)) { if (!b.color) b.color = c === 'stadium' || c === 'grandstand' ? 0xd9dad6 : 0xe2e5e5; return true; }
+  const whole = b.roofH > H * 0.7 && H > 3 && b.roof !== Roof.Gabled && b.roof !== Roof.Hipped && b.roof !== Roof.Mansard; if (wall && (whole || (H < 50 && (b.part || b.type === BType.Generic || b.type >= BType.Civic)))) { b.color = FACADE_MAT.glass; if (whole || !p.roof_material) b.roofColor = ROOF_MAT.glass; return true; }
+  return whole && !b.part && b.type !== BType.House;
+}
+/** The level a building is measured from: its lowest corner, but a long palace whose far end reaches down to a river bank must not sink into the ground on all its other sides. */
+export function footing(y: number[]): number { if (!y.length) return Infinity; y.sort((a, b) => a - b); const lo = y[0], mid = y[Math.floor(y.length * 0.65)]; return mid - lo > 4 ? mid : lo; }
+interface Piece { b: B; rings: number[][]; edge: number[][]; lo: number; hi: number; ref: number /* level it is measured from */; shared: boolean /* taken from the border of the block */ }
 
 const FAITH: [RegExp, BType][] = [[/mosque|camii?\b|mescid|masjid|mezquita|moschee|mosqu[ée]e|مسجد|جامع|มัสยิด/i, BType.Mosque], [/寺|神社|วัด|พระที่นั่ง|วิหาร|อุโบสถ|ศาลเจ้า|temple|tempel|tempio|templo|mandir|kovil|gurdwara|synagog|sinagog|pagod|shrine|chùa|đền/i, BType.Temple], [/church|kirche|kapelle|[ée]glise|chapelle|chiesa|iglesia|bas[ií]lic|igreja|capela|capilla|cappella|kerk\b|kilise|храм|церковь|собор|εκκλησ|άγι|αγί|cathedr|parroqu|santuari|โบสถ์|教会|教堂/i, BType.Church]];
 /** width of a gallery, also when it runs around a courtyard */
@@ -636,9 +647,9 @@ function pack(list: Piece[], cx: number, cz: number, group: Map<string, number>)
   let r = 0, v = 0;
   list.forEach((p, i) => {
     const b = p.b, g = group.get(b.id); o.ring[i] = r; for (let k = 0; k < p.rings.length; k++) { o.ringV[r++] = v; const q = p.rings[k]; for (let j = 0; j < q.length; j += 2) { o.v[v * 2] = q[j] - cx; o.v[v * 2 + 1] = q[j + 1] - cz; o.edge[v++] = p.edge[k]?.[j / 2] ?? 0; } }
-    const lo = g !== undefined && b.part ? Math.min(g, p.lo) : p.lo, ref = g !== undefined && b.part ? g : b.border && Number.isFinite(p.ref) ? p.ref : p.lo, lift = ref - lo; // keep roofs level across the border and across parts
+    const lo = g !== undefined && b.part ? Math.min(g, p.lo) : p.lo, ref = g !== undefined && b.part ? g : p.ref, lift = ref - lo; // keep roofs level across the border and across parts
     o.groundMin[i] = lo; o.groundMax[i] = Math.max(p.hi, lo); o.height[i] = Math.max(b.top + lift, p.hi - lo + 2 * (b.part ? 0 : 1)); o.minHeight[i] = b.min > 0 ? b.min + lift : b.type === BType.Roof && !b.part ? Math.max(0, b.top - Math.max(0.45, b.roofH)) : 0; o.roofHeight[i] = Math.min(b.roofH, o.height[i] - o.minHeight[i]);
-    o.type[i] = b.type; o.roof[i] = b.roof; o.flags[i] = (b.flags & 127) | (b.known ? BFlag.HeightKnown : 0); o.floors[i] = clamp(b.floors, 1, 255); o.axis[i] = b.axis; o.seed[i] = b.seed & 0xffff; o.id[i] = b.id;
+    o.type[i] = b.type; o.roof[i] = b.roof; o.flags[i] = (b.flags & 255) | (b.known ? BFlag.HeightKnown : 0); o.floors[i] = clamp(b.floors, 1, 255); o.axis[i] = b.axis; o.seed[i] = b.seed & 0xffff; o.id[i] = b.id;
     for (let k = 0; k < 3; k++) { o.color[i * 3 + k] = (b.color >> (16 - 8 * k)) & 255; o.roofColor[i * 3 + k] = (b.roofColor >> (16 - 8 * k)) & 255; }
   });
   o.ring[n] = r; o.ringV[r] = v; return o;

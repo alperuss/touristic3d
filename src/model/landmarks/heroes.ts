@@ -29,8 +29,9 @@ export class Heroes {
   hides(x: number, z: number): boolean { return this.slots.some((s) => inHero(s.p, x, z)); }
   /** puts the heroes on the terrain as it is instead of the table's elevation; not needed when the terrain went through levelGround */
   settle(ground: (x: number, z: number) => number | null) { for (const s of this.slots) { const y = Number.isNaN(s.p.hero.elev) ? null : ground(s.p.x, s.p.z); if (y === null || !Number.isFinite(y)) continue; s.p.y = y; for (const m of s.lods) if (m) { m.position.y = y; m.updateMatrix(); } } }
-  update(focus: THREE.Vector3) {
-    const [near, far] = RANGE[this.quality]; let fine = 0; for (const s of this.slots) s.d = Math.hypot(focus.x - s.p.x, focus.z - s.p.z) - s.r - (s.lods[0] ? 40 : 0); this.slots.sort((a, b) => a.d - b.d);
+  /** @param high metres the camera stands above the focus: from far up the simple model does */
+  update(focus: THREE.Vector3, high = 0) {
+    const [near, far] = RANGE[this.quality]; let fine = 0; for (const s of this.slots) s.d = Math.hypot(Math.max(0, Math.hypot(focus.x - s.p.x, focus.z - s.p.z) - s.r), Math.max(0, high - s.p.hero.height)) - (s.lods[0] ? 40 : 0); this.slots.sort((a, b) => a.d - b.d);
     for (const s of this.slots) {
       if (s.d > far * 1.1) { this.free(s, 0); this.free(s, 1); continue; } const close = s.d < near && fine < FINE; if (close) fine++;
       if (close && !s.lods[0]) void this.load(s, 0); else if (!close && !s.lods[1] && s.d < far) void this.load(s, 1); if (!close && s.lods[1]) this.free(s, 0); // the far model comes first, then the near one goes

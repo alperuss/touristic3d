@@ -21,6 +21,11 @@ describe('block workers', () => {
     const p = new BlockPool(area, map, 1), log: string[] = [], done = p.block(7, 0, (b) => log.push(`early ${(b as unknown as { v: number }).v}`)).then((b) => log.push(`full ${(b as unknown as { v: number }).v}`)); const m = hands[0].blocks[0] as { id: number; early?: boolean };
     expect(m.early).toBe(true); hands[0].say({ id: m.id, early: { v: 1 } }); expect(log).toEqual(['early 1']); hands[0].say({ id: m.id, ok: true, data: { v: 2 } }); await done; expect(log).toEqual(['early 1', 'full 2']); expect(p.pending).toBe(0);
   });
+  it('lends the streets of a block that is being built to a search', async () => {
+    const p = new BlockPool(area, map, 1), done = p.block(7), m = hands[0].blocks[0] as { id: number }, a = p.ways(7), b = p.nets(7); expect(hands[0].got.filter((x) => x.type === 'ways' || x.type === 'nets').length).toBe(0); hands[0].say({ id: m.id, nets: { key: 7 } }); expect(await a).toEqual({ key: 7 }); expect(await b).toEqual({ key: 7 }); expect(await p.ways(7)).toEqual({ key: 7 });
+    hands[0].say({ id: m.id, ok: true, data: { v: 2, nets: { key: 7 } } }); expect(await done).toEqual({ v: 2, nets: { key: 7 } }); void p.ways(8); expect(hands[0].got.filter((x) => x.type === 'ways').length).toBe(1);
+    void p.block(9, -2); void p.block(10, -2); void p.block(11, -2); void p.nets(11, -5); expect(hands[0].got.filter((x) => x.type === 'nets').length).toBe(0); // in the queue already, and somebody waits for it
+  });
   it('asks nobody for early houses when nobody wants them', () => { const p = new BlockPool(area, map, 1); void p.block(7); expect((hands[0].blocks[0] as { early?: boolean }).early).toBe(false); });
   it('keeps what was built ahead until somebody takes it', async () => {
     const p = new BlockPool(area, map, 1); p.ahead(7, -3); const m = hands[0].blocks[0] as { id: number }; hands[0].say({ id: m.id, early: { v: 1 } }); const seen: unknown[] = [], a = p.block(7, -2, (b) => seen.push(b)); expect(seen.length).toBe(1); hands[0].say({ id: m.id, ok: true, data: { v: 2 } }); expect(await a).toEqual({ v: 2 }); expect(hands[0].blocks.length).toBe(1);
@@ -49,5 +54,16 @@ describe('the first look and the complete block', () => {
     const all = w.needBlocks([key], undefined, () => {}), m = hands[0].blocks[0] as { id: number }, camera = new THREE.PerspectiveCamera(45, 1, 1, 9000); camera.position.set(cells[0].r.x0, 5, cells[0].r.z0); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(); const f = { dt: 0.02, camera, focus: camera.position.clone(), underground: false } as unknown as FrameInfo, go = async () => { for (let i = 0; i < 20; i++) { w.update(f); await tick(); } };
     hands[0].say({ id: m.id, early: block(true) }); expect(w.rough).toBe(1); await go(); expect(built.filter((b) => b.endsWith('early')).length).toBe(32); expect(gone).toEqual([]); built.length = 0;
     hands[0].say({ id: m.id, ok: true, data: block(false) }); await all; expect(w.rough).toBe(0); await go(); const near = built.filter((b) => b === 'buildings 0 full').length; expect(near).toBeGreaterThan(0); expect(near).toBeLessThan(9); expect(built.filter((b) => b.startsWith('buildings 1')).length).toBe(0); expect(built.filter((b) => b.startsWith('ground')).length).toBe(16); expect(gone.length).toBe(16 + near); w.dispose();
+  });
+});
+
+describe('what lies further off', () => {
+  it('shows its houses only, and gets its streets when he comes closer', async () => {
+    vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} }); vi.stubGlobal('navigator', { onLine: true }); const p = new BlockPool(area, map, 1), w = new World(area, p, [], {}, 'medium'), F = new Frame(area), r = F.rect(14, ...keyTile(14, F.blockAt(0, 0))), camera = new THREE.PerspectiveCamera(45, 1, 1, 9000); camera.position.set(0, 300, 0); camera.lookAt(0, 0, -1); camera.updateMatrixWorld();
+    const at = (x: number, z: number, underground = false) => w.update({ dt: 1, camera, focus: new THREE.Vector3(x, 0, z), underground } as unknown as FrameInfo), all = (t: string) => hands.flatMap((h) => h.got).filter((m) => m.type === t).map((m) => (m as unknown as { key: number }).key), say = () => { for (const h of hands) for (const m of h.got.splice(0)) if ('id' in m) h.say({ id: m.id, ok: true, data: { key: (m as unknown as { key: number }).key, cells: [], nets: { key: 0 } } }); };
+    const x = r.x1 - 600, z = (r.z0 + r.z1) / 2, own = F.blockAt(x, z), next = F.blockAt(x + 700, z); at(x, z); const seen = new Set<string>(); for (let i = 0; i < 6; i++) { for (const k of all('block')) seen.add(`block ${k}`); for (const k of all('houses')) seen.add(`houses ${k}`); say(); await tick(); }
+    expect(seen.has(`block ${own}`)).toBe(true); expect(seen.has(`houses ${next}`)).toBe(true); expect(seen.has(`block ${next}`)).toBe(false); expect(w.shown(next)).toBe(true); expect(w.has(next)).toBe(false); expect(w.rough).toBe(0);
+    at(x + 400, z); expect(all('block')).not.toContain(next); /* the view flies past */ for (let i = 0; i < 6; i++) { say(); await tick(); } expect(w.has(next)).toBe(false); at(x + 400, z); for (let i = 0; i < 6; i++) { say(); await tick(); } expect(w.has(next)).toBe(true);
+    at(x + 6000, z, true); expect(all('block').length + all('houses').length).toBe(0); /* under the ground nobody sees a city */ w.dispose();
   });
 });

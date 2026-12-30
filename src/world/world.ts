@@ -4,9 +4,11 @@ import { CELLS, CELL_Z, GRID, type AreaDef, type BlockData, type CellData, type 
 import { Terrain } from '../geo/dem';
 import { Frame, keyTile, tileKey } from '../geo/frame';
 import { device } from '../app/device';
+import type { Nets } from '../geo/nets';
 import { BLOCK_Z } from '../contracts';
 import { clamp } from '../core/math';
 import type { BlockPool } from './blocks';
+import { detail } from './detail';
 import type { FrameInfo, TileLayer } from './layer';
 import { Obstacles } from './obstacles';
 
@@ -17,6 +19,8 @@ export interface BlockHooks { add?(b: BlockData): void; remove?(key: number): vo
 
 const RADIUS: Record<Quality, number> = { low: 650, medium: 950, high: 1300, ultra: 2000 };
 const KEEP: Record<Quality, number> = { low: 8, medium: 12, high: 18, ultra: 30 };
+const NEARBY = 340; // m: what lies further off is looked at from above or from afar, its houses and land will do until he comes closer
+const FLIGHT = 140; // m between two plans (0.35 s): the view is on its way to another place
 const HOLD = 30000; // ms: planning a trip reads the houses round every station, also where nobody looks
 const LODK: Record<Quality, number> = { low: 0.55, medium: 0.8, high: 1, ultra: 1.35 };
 
@@ -48,6 +52,14 @@ export class World {
     const keys = [...new Set(points.flatMap((p) => this.blocksAround(p.x, p.z, p.r)))].filter((k) => !this.netKeys.has(k)); let n = 0; progress?.(0, keys.length);
     await Promise.all(keys.map(async (k) => { try { this.addNets(await this.pool.nets(k, -5)); } catch (e) { this.failedAt = performance.now(); console.warn('nets', k, e); } progress?.(++n, keys.length); }));
   }
+  /** streets or tracks for a search or along a ride, without the block around them, a fifth of its bytes. `exact`: as wide as its houses allow */
+  async needWays(points: { x: number; z: number; r: number }[], into: Nets, part: number, exact = false, progress?: (done: number, all: number) => void): Promise<void> {
+    const keys = [...new Set(points.flatMap((p) => this.blocksAround(p.x, p.z, p.r)))].filter((k) => !into.has(k, part)); let n = 0, line = Promise.resolve(); progress?.(0, keys.length);
+    await Promise.all(keys.map(async (k) => {
+      try { const b = this.blocks.get(k)?.data.nets ?? (await this.pool.ways(k, -5, exact)); line = line.then(() => new Promise((r) => { setTimeout(r); })) /* one after the other, so that the picture moves on */; await line; if (!this.dead) into.add(this.blocks.get(k)?.data.nets ?? b, part); }
+      catch (e) { this.failedAt = performance.now(); console.warn('ways', k, e instanceof Error ? e.message : e); } progress?.(++n, keys.length);
+    }));
+  }
   /** full blocks; used for the first view and before a journey starts. With `early` their houses and land stand there as soon as they can, and `early` is told */
   async needBlocks(keys: number[], progress?: (done: number, all: number) => void, early?: (key: number) => void): Promise<void> {
     const list = [...new Set(keys)].filter((k) => { const b = this.blocks.get(k); if (b) b.held = performance.now() + HOLD; return !b; }); let n = 0; progress?.(0, list.length); for (const k of list) this.awaited.set(k, (this.awaited.get(k) ?? 0) + 1);
@@ -58,7 +70,8 @@ export class World {
 
   private half = new Map<number, BlockData>(); // houses and land are there, streets on their way
   /** blocks around the first view whose streets are still missing */
-  get rough() { return this.half.size; }
+  get rough() { let n = 0; for (const k of this.half.keys()) if (this.asked.has(k) || this.awaited.has(k)) n++; return n; }
+  private glimpsed = new Set<number>(); // houses and land alone are on their way
   private addEarly(b: BlockData) { if (this.dead || this.blocks.has(b.key) || this.half.has(b.key)) return; this.half.set(b.key, b); this.settle(b); this.hooks.early?.(b); }
   private addBlock(b: BlockData) {
     if (this.dead || this.blocks.has(b.key)) return; this.blocks.set(b.key, { data: b, used: ++this.stamp, held: this.awaited.has(b.key) ? performance.now() + HOLD : 0 }); this.half.delete(b.key); this.settle(b); this.addNets(b.nets); this.hooks.add?.(b);
@@ -88,7 +101,7 @@ export class World {
     if (this.clock <= 0) { this.clock = 0.35; this.plan(f); }
     // lod choice and culling per frame; the build queue is worked off a few cells at a time, nearest first
     this.pv.multiplyMatrices(f.camera.projectionMatrix, f.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.pv, f.camera.coordinateSystem, f.camera.reversedDepth);
-    const k = LODK[this.quality], todo: { s: CellState; i: number; prio: number }[] = [];
+    const k = LODK[this.quality] * detail.reach, todo: { s: CellState; i: number; prio: number }[] = [];
     for (const s of this.cells.values()) {
       const c = s.data, dx = Math.max(Math.abs(cam.x - c.cx) - c.w / 2, 0), dz = Math.max(Math.abs(cam.z - c.cz) - c.d / 2, 0), dy = Math.max(cam.y - (this.terrain.at(c.cx, c.cz) + 25), 0); s.dist = Math.hypot(dx, dz, dy);
       s.group.visible = !f.underground && this.frustum.intersectsBox(s.box);
@@ -123,23 +136,28 @@ export class World {
   private lift(r: { obj: THREE.Object3D; y: number; h: number; t: number }) { const k = 1 - clamp(r.t, 0, 1); r.obj.position.y = r.y - r.h * k * k * k; r.obj.updateMatrix(); r.obj.matrixWorldNeedsUpdate = true; }
 
   /** the graphics card lost everything: whatever was drawn is given back at once, because its arrays were thrown away after the upload */
-  empty() { this.rising = []; for (const s of this.cells.values()) s.layers.forEach((l, i) => { if (l.obj) { s.group.remove(l.obj); this.layers[i].release(l.obj); l.obj = null; } l.lod = -1; }); for (const k of [...this.blocks.keys(), ...this.half.keys()]) this.hooks.remove?.(k); }
+  empty() { this.rising = []; for (const s of this.cells.values()) s.layers.forEach((l, i) => { if (l.obj) { s.group.remove(l.obj); this.layers[i].release(l.obj); l.obj = null; } l.lod = -1; }); for (const L of this.layers) L.empty?.(); for (const k of [...this.blocks.keys(), ...this.half.keys()]) this.hooks.remove?.(k); }
   /** the card is back: the parts beside the cells (bridges, water, landmarks) are made again; the cells follow with the next `update`, the near ones first */
   renew() { this.empty(); for (const b of this.blocks.values()) this.hooks.add?.(b.data); for (const b of this.half.values()) this.hooks.early?.(b); }
 
+  private over = { x: NaN, z: NaN }; // where the view was at the last plan
   private plan(f: FrameInfo) {
-    const want = new Map<number, number>();
-    for (const p of [{ x: f.focus.x, z: f.focus.z, r: this.radius, w: 0 }, ...this.focus]) for (const k of this.blocksAround(p.x, p.z, p.r)) {
-      const [tx, ty] = keyTile(BLOCK_Z, k), q = this.frame.rect(BLOCK_Z, tx, ty), d = Math.hypot(Math.max(q.x0 - p.x, 0, p.x - q.x1), Math.max(q.z0 - p.z, 0, p.z - q.z1)), v = p.w * 1000 + d; if (v < (want.get(k) ?? Infinity)) want.set(k, v);
+    const want = new Map<number, number>(), near = new Set<number>(this.awaited.keys()), flight = !this.focus.length && Math.hypot(f.focus.x - this.over.x, f.focus.z - this.over.z) > FLIGHT; this.over.x = f.focus.x; this.over.z = f.focus.z;
+    const map = flight || f.camera.position.y - this.terrain.at(f.focus.x, f.focus.z) > 900; // from so high up nobody makes out a street or a tree, and what the view only flies over is not worth its megabytes
+    for (const p of [...(f.underground ? [] /* nobody sees the city; where he comes up is on the list */ : [{ x: f.focus.x, z: f.focus.z, r: this.radius, w: 0 }]), ...this.focus]) for (const k of this.blocksAround(p.x, p.z, p.r)) {
+      const [tx, ty] = keyTile(BLOCK_Z, k), q = this.frame.rect(BLOCK_Z, tx, ty), d = Math.hypot(Math.max(q.x0 - p.x, 0, p.x - q.x1), Math.max(q.z0 - p.z, 0, p.z - q.z1)), v = p.w * 1000 + d; if (v < (want.get(k) ?? Infinity)) want.set(k, v); if (d <= NEARBY && (p.w || !map)) near.add(k);
     }
     const list = [...want].sort((a, b) => a[1] - b[1]).slice(0, this.keep), keep = new Set(list.map((l) => l[0]));
     // what lies behind the camera comes last: the first look at a city shall be complete soon
     const c = f.camera.position, q = f.camera.getWorldDirection(this.look); for (const [k] of list) { const [tx, ty] = keyTile(BLOCK_Z, k), r = this.frame.rect(BLOCK_Z, tx, ty), v = want.get(k)!; if (v > 0 && v < 1000 && Math.max((r.x0 - c.x) * q.x, (r.x1 - c.x) * q.x) + Math.max((r.z0 - c.z) * q.z, (r.z1 - c.z) * q.z) < 0) want.set(k, v + 2000); }
     for (const [k] of list) { const b = this.blocks.get(k); if (b) b.used = ++this.stamp; }
-    this.pool.prioritise((k, kind) => (kind === 'nets' ? -5 : this.awaited.has(k) ? -2 : keep.has(k) ? want.get(k)! : want.has(k) ? 1e6 : Infinity));
-    for (const [k] of list) if (!this.blocks.has(k) && !this.asked.has(k) && !this.resting(k)) { this.asked.add(k); this.pool.block(k, want.get(k)!).then((b) => { this.asked.delete(k); this.addBlock(b); }, (e: Error) => { this.asked.delete(k); if (e.message !== 'dropped') this.fail(k, e); }); }
-    const now = performance.now(); if (this.blocks.size > this.keep) for (const [k] of [...this.blocks].filter(([k, b]) => !keep.has(k) && b.held < now).sort((a, b) => a[1].used - b[1].used).slice(0, this.blocks.size - this.keep)) this.dropBlock(k);
+    this.pool.prioritise((k, kind) => (kind === 'nets' || kind === 'ways' || kind === 'lanes' ? -5 : this.awaited.has(k) && kind === 'block' ? -2 : near.has(k) !== (kind === 'block') ? Infinity : keep.has(k) ? want.get(k)! : want.has(k) ? 1e6 : Infinity));
+    for (const [k] of list) if (near.has(k) && !this.blocks.has(k) && !this.asked.has(k) && !this.resting(k)) { this.asked.add(k); this.pool.block(k, want.get(k)!).then((b) => { this.asked.delete(k); this.addBlock(b); }, (e: Error) => { this.asked.delete(k); if (e.message !== 'dropped') this.fail(k, e); }); }
+    for (const [k] of list) if (!near.has(k) && !this.shown(k) && !this.asked.has(k) && !this.glimpsed.has(k) && !this.resting(k)) { this.glimpsed.add(k); this.pool.houses(k, want.get(k)!, this.parksOf(k)).then((b) => { this.glimpsed.delete(k); this.addEarly(b); }, (e: Error) => { this.glimpsed.delete(k); if (e.message !== 'dropped') this.fail(k, e); }); }
+    const now = performance.now(), over = this.blocks.size + this.half.size - this.keep; if (over > 0) for (const k of [...[...this.half.keys()].filter((k) => !keep.has(k) && !this.awaited.has(k)), ...[...this.blocks].filter(([k, b]) => !keep.has(k) && b.held < now).sort((a, b) => a[1].used - b[1].used).map(([k]) => k)].slice(0, over)) this.dropBlock(k);
   }
+  /** the fine map of land and trees comes in pieces of four blocks: one of them has it already */
+  private parksOf(k: number) { const [x, y] = keyTile(BLOCK_Z, k), a = x & ~1, b = y & ~1; return [[a, b], [a + 1, b], [a, b + 1], [a + 1, b + 1]].some(([i, j]) => this.blocks.has(tileKey(BLOCK_Z, i, j))); }
   cellData(x: number, z: number): CellData | undefined { return this.cells.get(this.frame.cellAt(x, z))?.data; }
   allCells(): Iterable<CellData> { return [...this.cells.values()].map((s) => s.data); }
   private dead = false;

@@ -24,7 +24,7 @@ export class CityAudio {
     }
     if (this.ac.state === 'suspended' && this.on) { this.silent = 0; await this.ac.resume(); }
   }
-  setOn(v: boolean) { this.on = v; if (v) void this.start(); }
+  setOn(v: boolean) { this.on = v; if (v && (navigator.userActivation?.hasBeenActive ?? true) /* before the first click no browser plays a sound, and making the orchestra costs a tenth of a second */) void this.start(); }
 
   private burst(o: { f: number; q?: number; type?: BiquadFilterType; a?: number; d: number; g: number; to?: number; at?: number }) {
     const a = this.ac!, t = a.currentTime + (o.at ?? 0), s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = this.noise; f.type = o.type ?? 'bandpass'; f.frequency.setValueAtTime(o.f, t); if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + o.d); f.Q.value = o.q ?? 1; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.g, t + (o.a ?? 0.004)); g.gain.exponentialRampToValueAtTime(0.0001, t + o.d);

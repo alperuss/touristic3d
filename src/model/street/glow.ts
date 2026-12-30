@@ -12,9 +12,9 @@ export class Glow {
     const g = this.g, corner = new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0, -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1]), 3); g.setAttribute('position', corner); g.setIndex([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7]); g.instanceCount = 0; this.data.setUsage(THREE.DynamicDrawUsage);
     for (const [k, s, o] of [['iPos', 3, 0], ['iHead', 3, 3], ['iR', 2, 6], ['iCol', 3, 8], ['iSlope', 2, 11]] as const) g.setAttribute(k, new THREE.InterleavedBufferAttribute(this.data, s, o));
     this.mat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...globalUniforms(), uPx: { value: 0.001 } },
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor /* rows of lamps add up softly, never to a white stripe */, uniforms: { ...globalUniforms(), uPx: { value: 0.001 } },
       vertexShader: /* glsl */`attribute vec3 iPos; attribute vec3 iHead; attribute vec2 iR; attribute vec3 iCol; attribute vec2 iSlope; varying vec3 vC; varying vec3 vCol; varying vec3 vW; uniform vec4 gEnv; uniform float uPx;
-        void main(){ vC = position; float ph = mod( iR.y, 10.0 ), on = smoothstep( 0.22 + 0.2 * ph, 0.32 + 0.2 * ph, gEnv.y ); vCol = iCol * on; vec4 v;
+        void main(){ vC = position; float ph = mod( iR.y, 10.0 ), on = smoothstep( 0.22 + 0.2 * ph, 0.32 + 0.2 * ph, gEnv.y ); vCol = mix( iCol, vec3( 1.0, 0.8, 0.54 ) * max( iCol.r, iCol.b ), 0.45 ) * on; vec4 v;
           if ( position.z < 0.5 ) { float d = distance( cameraPosition, iPos ); vec2 q = position.xy * iR.x + iHead.xz; vW = iPos + vec3( q.x, dot( q, iSlope ) + 0.05 + d * 0.0012, q.y ); v = viewMatrix * vec4( vW, 1.0 ); vCol *= 0.2 * mix( 0.22, 1.0, smoothstep( 22.0, 65.0, d ) ); /* close by the lamps are real light */ }
           else { vW = iPos + iHead; v = viewMatrix * vec4( vW, 1.0 ); float s = max( 0.6, - v.z * uPx * 2.4 ); vCol *= mix( 0.6, 0.14, smoothstep( 0.6, 3.5, s ) ); v.xy += position.xy * s; v.z += 0.35; }
           if ( on < 0.01 || ( iR.y > 5.0 && position.z > 0.5 ) ) v = vec4( 0.0, 0.0, 1.0, 1.0 ); gl_Position = projectionMatrix * v; }`,

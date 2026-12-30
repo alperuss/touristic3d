@@ -30,7 +30,7 @@ export class Journey {
     this.el.append(h('div', 'hud-top', this.sign, this.next, this.tip), h('button', { class: 'exit btn', a: 'exit' }), this.deck);
     c.on.on('toggle', () => this.toggle()).on('prevLeg', () => this.jump(-1)).on('nextLeg', () => this.jump(1)).on<number>('speed', (v) => this.setSpeed(v)).on<CameraMode>('camera', (m) => this.setCamera(m)).on<'cam' | 'speed' | 'more'>('pop', (k) => this.openPop(this.pop === k ? null : k)).on('tipClose', () => this.hideTip()).on('recenter', () => c.act.recenter());
     this.el.addEventListener('pointerdown', (e) => { if (this.pop && !(e.target as Element).closest('.pop,[data-a="pop"]')) this.openPop(null); });
-    this.render(); this.ro.observe(this.deck); this.ro.observe(this.sign);
+    this.render(); this.ro.observe(this.deck); this.ro.observe(this.sign); this.ro.observe(this.sign.parentElement!) /* with the stops and the tip */;
   }
   dispose() { this.ro.disconnect(); }
   /** a trip is being prepared: nothing of the one before may stay on the signs */

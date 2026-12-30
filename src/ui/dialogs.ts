@@ -36,7 +36,7 @@ if (typeof location !== 'undefined' && /\.github\.io$/.test(location.hostname)) 
 export class Dialogs {
   readonly el = h('dialog', { class: 'dlg' }); private kind: 'settings' | 'about' | null = null;
   constructor(private readonly c: Ctx, private readonly set: { quality(q: Quality | 'auto'): void; labels(on: boolean): void; mute(on: boolean): void }) {
-    c.on.on('settings', () => this.open('settings')).on('about', () => this.open('about')).on('dlgClose', () => this.el.close());
+    c.on.on('dlgClose', () => this.el.close());
     this.el.addEventListener('close', () => { this.kind = null; }); this.el.addEventListener('click', (e) => { if (e.target === this.el) this.el.close(); });
     this.el.addEventListener('change', (e) => { const t = e.target as HTMLInputElement; if (t.dataset.c === 'quality') this.set.quality(t.value as Quality); else if (t.dataset.c === 'labels') this.set.labels(t.checked); else if (t.dataset.c === 'sound') this.set.mute(!t.checked); });
   }

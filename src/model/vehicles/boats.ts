@@ -67,6 +67,8 @@ interface Lane { path: Polyline3; v: number; room: number }
 interface Boat { kind: BoatKind; group: number; loop: Lane | null; s0: number; lane: number; v: number; ph: number; a: number; b: number; size: number; push: number; x: number; y: number; z: number; h: number; seen: number }
 
 const DEF = { sea: 3.6, wide: 4.2, river: 2.5, canal: 1.7 }, GAP = { sea: 130, wide: 170, river: 120, canal: 70 }, ROOM = { sea: 30, wide: 60, river: 6, canal: 1 };
+/** the material of all foam on the water */
+export const foam = () => new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
 /** foam of a moving boat: two arms and a churned strip, in units of its breadth and length; fades out behind */
 function wakeGeometry(): THREE.BufferGeometry {
   const p: number[] = [], c: number[] = [], ix: number[] = [], strip = (rows: readonly (readonly [x0: number, x1: number, z: number, a: number])[]) => { rows.forEach(([x0, x1, z, a], i) => { if (i) { const n = p.length / 3; ix.push(n - 2, n, n - 1, n - 1, n, n + 1); } p.push(x0, 0.06, z, x1, 0.06, z); c.push(1, 1, 1, a, 1, 1, 1, a); }); };
@@ -76,7 +78,7 @@ function wakeGeometry(): THREE.BufferGeometry {
 
 export class Boats implements WorldPart {
   readonly object = new THREE.Group(); boats: Boat[] = []; readonly max: number;
-  private mat = solid({ instanced: true }); private wakeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }); private batches = new Map<BoatKind, Pool>(); private wakes: THREE.InstancedMesh; private country: string; private seed: number;
+  private mat = solid({ instanced: true }); private wakeMat = foam(); private batches = new Map<BoatKind, Pool>(); private wakes: THREE.InstancedMesh; private country: string; private seed: number;
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private sc = new THREE.Vector3(1, 1, 1); private p = new THREE.Vector3(); private o: PathPoint = { x: 0, y: 0, z: 0, heading: 0, pitch: 0 }; private t = 0;
   /** keep-clear circle, usually the traveller's ferry: boats give way to it, boats at the quay make room */
   avoid: { x: number; z: number; r: number } | null = null;

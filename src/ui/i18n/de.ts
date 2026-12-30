@@ -3,10 +3,10 @@ export const de: Dict = {
   close: 'Schließen', back: 'Zurück', cancel: 'Abbrechen', retry: 'Noch einmal versuchen', settings: 'Einstellungen', about: 'Über die App und Lizenzen', skip: 'Zur Suche springen',
   north: 'N', south: 'S', east: 'O', west: 'W',
 
-  tagline: 'Den Weg sehen, bevor du losgehst', demoTitle: 'Oder eine Fahrt ansehen',
+  tagline: 'Den Weg sehen, bevor du losgehst', demoTitle: 'Oder eine Beispielfahrt ansehen',
 
   landTitle: 'Den Weg sehen, bevor du losgehst',
-  landSub: 'Wähle eine Stadt und ein Ziel und spiele den ganzen Weg im 3D-Modell ab: Fußweg, Haltestelle, Fahrt, letzte Ecke.',
+  landSub: 'Wähle eine Stadt und ein Ziel und spiele den ganzen Weg im 3D-Modell ab: Fußweg, Haltestelle, Fahrt, bis zur letzten Ecke.',
   cityLabel: 'Stadt oder Ort', cityPh: 'Stadt oder Ort suchen', cityNone: 'Kein Ort namens „{q}“ gefunden.', cityErr: 'Die Ortssuche ist gerade nicht erreichbar.',
   packNote: 'Diese Vorschau enthält {n} Städte. Die Vollversion funktioniert weltweit.',
   useLocation: 'Meinen Standort verwenden', locating: 'Standort wird bestimmt…', popular: 'Beliebte Städte', backTo: 'Zurück nach {city}',
@@ -15,12 +15,12 @@ export const de: Dict = {
   buildNote: 'Die Stadt entsteht auf deinem Gerät aus offenen Kartendaten. Große Städte brauchen etwas länger.',
   // --- steps of a trip, and a graphics card that stopped
   sWalk: 'Gehen', sToStop: 'Zur Haltestelle', sWait: 'Warten', sBoard: 'Einsteigen', sRide: 'Fahren', sChange: 'Umsteigen', sArrive: 'Ankunft',
-  problemGpuTitle: 'Das Bild ist stehen geblieben', problemGpu: 'Deine Grafikkarte macht eine Pause. Das passiert, wenn sie sehr viel zu tun hat. Es ist nichts verloren: Starte in der leichten Einstellung neu, dann sollte alles flüssig laufen.', retryLight: 'Leicht neu starten', problemWebglTitle: '3D startet hier nicht',
-  problemTitle: 'Wir sind nicht angekommen', problemOffline: 'Offenbar gibt es keine Internetverbindung. Die Kartendaten werden live geladen, deshalb wird sie gebraucht.',
+  tripSoon: 'Die Reise wird vorbereitet. Einen Moment…', gpuPause: 'Das Bild ist gleich wieder da…', problemGpuTitle: 'Das Bild ist stehen geblieben', problemGpu: 'Deine Grafikkarte macht eine Pause. Das passiert, wenn sie sehr viel zu tun hat. Es ist nichts verloren: Starte in der leichten Einstellung neu, dann sollte alles flüssig laufen.', retryLight: 'Neu starten, leichte Einstellung', problemWebglTitle: '3D startet hier nicht',
+  problemTitle: 'Das hat nicht geklappt', problemOffline: 'Offenbar gibt es keine Internetverbindung. Die Kartendaten werden live geladen, ohne Verbindung geht es nicht.',
   problemWebgl: 'Dieser Browser bietet keine 3D-Grafik (WebGL 2). Nimm bitte eine aktuelle Version von Chrome, Edge, Firefox oder Safari oder schalte in den Browser-Einstellungen die Hardwarebeschleunigung ein.',
   problemLoad: 'Dieser Teil der Welt konnte nicht geladen werden. Bitte versuch es gleich noch einmal.', otherCity: 'Andere Stadt wählen',
 
-  changeCity: 'Stadt wechseln', openCountry: 'Freies Land', fromLabel: 'Wo bist du?', toLabel: 'Wohin möchtest du?',
+  changeCity: 'Stadt wechseln', openCountry: 'Ländliche Gegend', fromLabel: 'Wo bist du?', toLabel: 'Wohin möchtest du?',
   swap: 'Start und Ziel tauschen', clear: 'Leeren', pickMap: 'Auf der Karte wählen', pickHint: 'Tippe auf einen Ort auf der Karte', myLocation: 'Mein Standort', mapPoint: 'Punkt auf der Karte',
   noMatch: 'In der Nähe heißt nichts „{q}“.', searchErr: 'Die Suche hat nicht geantwortet.', grpSights: 'Sehenswürdigkeiten', grpStops: 'Haltestellen', grpStreets: 'Straßen', suggestions: 'Vorschläge',
   sightsIn: 'Sehenswert in {city}', sightsHere: 'Sehenswert in der Nähe', noSights: 'Hier sind keine bekannten Sehenswürdigkeiten verzeichnet. Du kannst trotzdem eine Straße suchen oder einen Punkt auf der Karte wählen.',
@@ -36,24 +36,24 @@ export const de: Dict = {
   waysTitle: 'So kommst du hin', searching: 'Die besten Wege werden gesucht…', noRoutes: 'Zwischen diesen Punkten wurde kein Weg gefunden. Wähle einen Start näher an einer Straße.',
   noTransit: 'Für diese Gegend gibt es noch keine offenen Daten zum Nahverkehr. Deshalb siehst du den Fußweg und eine Taxifahrt.',
   fewTransit: 'Die Daten zum Nahverkehr dieser Stadt sind noch unvollständig. Vor Ort gibt es vielleicht mehr Linien als hier.', goneTaxi: 'Das Taxi haben wir aus der Liste genommen: Auf unserer Karte verbindet keine Straße diese beiden Orte. Vielleicht liegt Wasser dazwischen, oder die Daten haben eine Lücke.', goneTrip: 'Diese Fahrt haben wir aus der Liste genommen: Ein Teil des Weges fehlt auf unserer Karte. Versuch eine andere Verbindung oder einen anderen Start.', stopPlain: 'Haltestelle',
-  fastest: 'Am schnellsten', fastestPublic: 'Schnellste Öffis', orderTaxi: 'Bequemster Weg zuerst, Taxi zuletzt', orderEasy: 'Bequemster Weg zuerst', lessWalking: 'Wenig zu Fuß', fewestTransfers: 'Wenig Umstiege', scenic: 'Schöne Strecke', walkOnly: 'Zu Fuß', rail: 'Mit der Bahn', busTag: 'Mit dem Bus', ferryTag: 'Mit dem Schiff', taxiTag: 'Taxi', lastByCable: 'zuletzt mit der Seilbahn, {d}',
+  fastest: 'Am schnellsten', fastestPublic: 'Schnellster Nahverkehr', orderTaxi: 'Bequemster Weg zuerst, Taxi zuletzt', orderEasy: 'Bequemster Weg zuerst', lessWalking: 'Kurze Fußwege', fewestTransfers: 'Wenige Umstiege', scenic: 'Schöne Strecke', walkOnly: 'Zu Fuß', rail: 'Mit der Bahn', busTag: 'Mit dem Bus', ferryTag: 'Mit dem Schiff', taxiTag: 'Taxi', lastByCable: 'zuletzt mit der Seilbahn, {d}',
   onFoot: '{d} zu Fuß', uphill: '{n} bergauf', transfersN: { one: '{n} Umstieg', other: '{n} Umstiege' }, direct: 'Ohne Umstieg',
-  playTrip: 'Reise abspielen', details: 'Einzelheiten', wait: '{t} warten', approx: 'ungefähr', circa: 'etwa', towards: 'Richtung {h}', walkTo: 'Zu Fuß bis {n}', getOn: 'Einstieg: {n}', getOff: 'Ausstieg: {n}', stopsN: { one: '{n} Halt', other: '{n} Halte' },
+  playTrip: 'Reise abspielen', details: 'Details', wait: '{t} warten', approx: 'ungefähr', circa: 'etwa', towards: 'Richtung {h}', walkTo: 'Zu Fuß bis {n}', getOn: 'Einstieg: {n}', getOff: 'Ausstieg: {n}', stopsN: { one: '{n} Halt', other: '{n} Halte' },
   via: 'über {s}', estimate: 'Zeiten und Takte sind Schätzungen, kein Live-Fahrplan.', start: 'Start', destination: 'Ziel',
   mWalk: 'Fußweg', mBus: 'Bus', mTrolleybus: 'Oberleitungsbus', mTram: 'Straßenbahn', mMetro: 'U-Bahn', mRail: 'Zug', mFunicular: 'Standseilbahn', mMonorail: 'Einschienenbahn', mFerry: 'Fähre', mTaxi: 'Taxi',
 
   goStart: 'Los geht’s', goStraight: 'Geradeaus weiter', goLeft: 'Links abbiegen', goRight: 'Rechts abbiegen', goSlightLeft: 'Links halten', goSlightRight: 'Rechts halten', goCross: 'Straße überqueren',
   goStairsUp: 'Treppe hinauf', goStairsDown: 'Treppe hinunter', goBridge: 'Über die Brücke', goUnderpass: 'Durch die Unterführung', goArrive: 'Du bist da', goStop: 'Zur Haltestelle',
   inD: 'in {d}', onStreet: 'auf {s}', waitFor: 'Hier warten', arrivesIn: 'kommt in {t}', arrivesAbout: 'kommt in etwa {t}', boardNow: 'Einsteigen', alightNow: 'Hier aussteigen', rideUntil: 'Aussteigen: {n}', nextIsYours: 'Am nächsten Halt aussteigen',
-  gate: 'Karte an der Sperre auflegen', descend: 'Hinunter zum Bahnsteig', ascend: 'Hinauf zur Straße', taxiWait: 'Dein Taxi kommt', nextStop: 'Nächster Halt', yourStop: 'Dein Halt', stopsLeft: { one: 'Halt noch', other: 'Halte noch' },
+  gate: 'Karte an die Sperre halten', descend: 'Hinunter zum Bahnsteig', ascend: 'Hinauf zur Straße', taxiWait: 'Dein Taxi kommt', nextStop: 'Nächster Halt', yourStop: 'Dein Halt', stopsLeft: { one: 'Halt noch', other: 'Halte noch' },
 
-  play: 'Abspielen', pause: 'Pause', prevLeg: 'Voriger Abschnitt', nextLeg: 'Nächster Abschnitt', speed: 'Tempo', timeline: 'Zeitleiste der Reise', camera: 'Kamera', camTps: 'Begleiten', camFps: 'Eigene Augen', camBird: 'Vogelblick', camCinema: 'Film', camFree: 'Frei',
+  play: 'Abspielen', pause: 'Pause', prevLeg: 'Voriger Abschnitt', nextLeg: 'Nächster Abschnitt', speed: 'Tempo', timeline: 'Zeitleiste der Reise', camera: 'Kamera', camTps: 'Von hinten', camFps: 'Ich-Sicht', camBird: 'Von oben', camCinema: 'Film', camFree: 'Frei',
   dayTime: 'Tageszeit', soundOn: 'Ton an', soundOff: 'Ton aus', exit: 'Reise beenden', recenter: 'Zurück zur Figur', ofTotal: '{a} von {b}', legN: 'Abschnitt {n} von {m}', tip: 'Gut zu wissen',
 
-  tipPayRide: 'Halte Karte oder Kleingeld bereit, die Haltestelle ist gleich da.', tipPayRail: 'Kauf oder lade dein Ticket vor der Sperre. Die Automaten können meist auch Englisch.',
-  tipSideRight: 'Hier herrscht Rechtsverkehr. Von links kommt: {m}.', tipSideLeft: 'Hier herrscht Linksverkehr. Von rechts kommt: {m}.', tipWave: 'Heb die Hand, wenn der Bus kommt, damit er hält.',
+  tipPayRide: 'Halte Karte oder Kleingeld bereit, die Haltestelle ist gleich da.', tipPayRail: 'Kaufe oder lade dein Ticket vor der Sperre. Die Automaten haben meist auch ein englisches Menü.',
+  tipSideRight: 'Hier herrscht Rechtsverkehr. {m} kommt von links.', tipSideLeft: 'Hier herrscht Linksverkehr. {m} kommt von rechts.', tipWave: 'Heb die Hand, wenn der Bus kommt, damit er hält.',
   tipLookLeft: 'Erst nach links schauen, dann nach rechts.', tipLookRight: 'Erst nach rechts schauen: Hier herrscht Linksverkehr.', tipSignal: 'Auf Grün warten und trotzdem in beide Richtungen schauen.',
-  tipFrontDoor: 'Vorn einsteigen und dort die Karte auflegen.', tipLetOut: 'Erst aussteigen lassen, dann einsteigen.', tipGateKeep: 'Ticket behalten, am Ausgang wird es vielleicht noch einmal gebraucht.',
+  tipFrontDoor: 'Vorn einsteigen und dort die Karte ans Lesegerät halten.', tipLetOut: 'Erst aussteigen lassen, dann einsteigen.', tipGateKeep: 'Ticket behalten, am Ausgang wird es vielleicht noch einmal gebraucht.',
   tipEscRight: 'Auf Rolltreppen rechts stehen, links wird gegangen.', tipEscLeft: 'Auf Rolltreppen steht man hier links, rechts wird gegangen.',
   tipHold: 'Halt dich fest, das Anfahren ruckelt.', tipPress: 'Der nächste Halt ist deiner: jetzt den Halteknopf drücken.', tipRearDoor: 'Durch die mittlere oder hintere Tür aussteigen.', tipDoorSide: 'Geh schon zur Tür, dein Halt ist der nächste.',
   tipFerry: 'Draußen auf dem Deck ist die Aussicht am besten. Nimm eine Jacke mit, es ist windig.', tipFunicular: 'Ganz vorn im Wagen ist die Aussicht am weitesten.', tipWindow: 'Schau aus dem Fenster, jetzt kommt der schöne Teil.', tipExitSigns: 'Folge den Ausgangsschildern mit dem Namen deiner Straße.',
@@ -61,11 +61,11 @@ export const de: Dict = {
 
   arrived: 'Du bist angekommen', recapTime: 'Reisezeit', recapWalk: 'Zu Fuß', recapClimb: 'Bergauf', recapStops: 'Halte', wayBack: 'Rückweg', anotherPlace: 'Anderes Ziel', playAgain: 'Noch einmal',
 
-  language: 'Sprache', quality: 'Bildqualität', qAuto: 'Automatisch', qLow: 'Leicht', qMedium: 'Mittel', qHigh: 'Hoch', qUltra: 'Sehr hoch', qNote: 'Automatisch richtet sich nach dem Tempo deines Geräts.',
+  language: 'Sprache', quality: 'Bildqualität', qAuto: 'Automatisch', qLow: 'Leicht', qMedium: 'Mittel', qHigh: 'Hoch', qUltra: 'Sehr hoch', qNote: 'Automatisch passt sich der Geschwindigkeit deines Geräts an.',
   labels: 'Namen in der 3D-Ansicht', labelsNote: 'Sehenswürdigkeiten, Haltestellen und Straßen', sound: 'Ton', soundNote: 'Straße, Fahrzeuge, Durchsagen', keys: 'Tastatur',
   kPlay: 'Abspielen oder Pause', kSeek: '10 Sekunden zurück oder vor', kLeg: 'Voriger oder nächster Abschnitt', kCamera: 'Kamera wechseln', kSound: 'Ton', kEsc: 'Schließen oder zurück', space: 'Leertaste',
 
-  abIntro: 'Touristic3D probt eine Reise in einem 3D-Modell der echten Stadt, überall auf der Welt. Das Modell entsteht live auf deinem Gerät aus offenen Kartendaten.',
+  abIntro: 'Mit Touristic3D probst du einen Weg in einem 3D-Modell der echten Stadt, überall auf der Welt. Das Modell entsteht live auf deinem Gerät aus offenen Kartendaten.',
   abOwn: 'Alle Formen, Fahrzeuge, Menschen, Symbole und Klänge wurden für diese App gemacht. Es gibt keine Fotos, keine Satellitenbilder, keine Firmenlackierungen und keine Logos.',
   abEst: 'Fahrzeiten, Wartezeiten und Takte sind Schätzungen und nicht live. Frag vor einer wichtigen Fahrt beim Verkehrsbetrieb nach.',
   abAff: 'Touristic3D ist unabhängig und mit keinem Verkehrsbetrieb, keiner Stadt und keiner Sehenswürdigkeit verbunden. Namen und Liniennummern dienen nur der Orientierung.',
@@ -79,5 +79,5 @@ export const de: Dict = {
   srcWorld: 'Unsere eigene Sammlung von Städten, Sehenswürdigkeiten und Linien, erstellt aus den hier genannten Quellen', srcPlaces: 'Läden, Cafés und Sehenswürdigkeiten, Teil von Overture Maps', srcBase: 'Weitere Straßen, Land- und Wasserflächen, Teil von Overture Maps',
 
   hintDrag: 'Ziehen, um dich umzusehen', hintFree: 'Ziehen zum Drehen, zwei Finger oder Mausrad zum Bewegen', hintLocation: 'Dein Standort ist nicht verfügbar. Wähle den Start auf der Karte.', hintFar: 'Diese beiden Punkte liegen weit auseinander. Wähle einen Start in derselben Stadt.',
-  hintSlow: 'Die Bildqualität wurde gesenkt, damit alles flüssig läuft.', hintBuilding: 'Diese Straße wird noch gebaut…', hintPicked: 'Punkt gewählt',
+  hintSlow: 'Die Bildqualität wurde gesenkt, damit alles flüssig läuft.', hintBuilding: 'Diese Straße wird noch aufgebaut…', hintPicked: 'Punkt gewählt',
 };

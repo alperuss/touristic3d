@@ -6,6 +6,7 @@ turkish()  the Turkish names in the raw data are often those of the 16th century
 aliases()  other spellings for the search: abbreviations, old names, other scripts
 """
 import difflib, re, unicodedata
+import numpy as np
 
 LATIN = ("tr", "en", "de", "fr", "es", "it")
 # the same place, but the raw data has the name (or the population) of an office
@@ -60,6 +61,25 @@ Marsilya,Lizbon,Münih,Londra,Edinburg,Brüksel,Viyana,Prag,Stokholm,Meksika Şe
 FIX = {("VE", "Brazilya"): "Karakas!", ("BR", "Brezilya"): "Brasília", ("SS", "Cuba"): "Juba!", ("CO", "Ermenistan"): "!", ("IT", "Ceneviz"): "Cenova", ("GR", "Körfüz"): "Korfu", ("EG", "Uksur"): "Luksor", ("EG", "Azize Catherine"): "", ("ME", "Böğürtlen"): "!", ("IR", "Kudüs"): "Kuds!",
        ("SY", "Taş"): "!", ("UZ", "Şehri"): "!", ("TM", "dehnov"): "", ("IL", "Nâsıra"): "Nasıra", ("XW", "Halîl"): "El Halil", ("LB", "Sûr"): "Sur", ("DZ", "Ağustos"): "!", ("GR", "Ağustos"): "", ("ID", "Batam City"): "Batam", ("SM", "San Marino şehri"): "San Marino", ("SY", "Arappınarı"): "Kobani",
        ("US", "Vaşington"): "Washington", ("US", "Filadelfiya"): "Philadelphia", ("MA", "Merakeş"): "Marakeş", ("IS", "Reykavik"): "Reykjavik", ("CN", "Şanhay"): "Şanghay", ("UA", "Dinipro"): "Dnipro", ("TN", "Safakes"): "Sfaks"}
+
+
+# Villages that visitors look for and that are too small for the rules of town_table: "country name[/other name] lat lon". General knowledge, hand-made.
+VILLAGES = """
+CH Wengen 46.605 7.922;CH Mürren 46.559 7.893;CH Gimmelwald 46.547 7.894;CH Saas-Fee 46.109 7.927;CH Iseltwald 46.711 7.964;IT Monterosso al Mare 44.146 9.654;IT Riomaggiore 44.099 9.738;IT Corniglia 44.12 9.709;IT Portofino 44.303 9.21;IT Varenna 46.011 9.284;IT Civita di Bagnoregio 42.628 12.114;NL Kinderdijk 51.884 4.634;NL Marken 52.459 5.104
+FR Riquewihr 48.167 7.298;FR Étretat 49.707 0.205;FR Giverny 49.076 1.53;FR Roussillon 43.902 5.293;FR Les Baux-de-Provence 43.744 4.795;FR Rocamadour 44.799 1.618;GB Bibury 51.76 -1.832;GB Castle Combe 51.494 -2.229;GB Glencoe 56.682 -5.1;NO Reine 67.932 13.09;NO Flåm 60.863 7.113;BA Blagaj 43.257 17.889;ES Setenil de las Bodegas 36.863 -5.18;ES Arguineguín 27.76 -15.68;PT Azenhas do Mar 38.84 -9.46;GR Pythagoreio 37.69 26.94;GR Elounda 35.26 25.72
+TR Kalkan 36.265 29.415;TR Adrasan 36.33 30.433;TR Cunda/Alibey Adası 39.334 26.659;TR Assos/Behramkale 39.493 26.334;TR Ortahisar 38.621 34.865;TR Akyaka/Gökova 37.058 28.327;TR Gümüşlük 37.054 27.237;TR Yalıkavak 37.106 27.293;TR Türkbükü 37.13 27.376;TR Üçağız 36.198 29.848;TR Turunç 36.774 28.248;TR Selimiye 36.708 28.09;TR Bozburun 36.68 28.04;TR Faralya 36.49 29.13;TR Cumalıkızık 40.175 29.173;TR Sığacık 38.194 26.785;TR Ilıca 38.309 26.355;TR İçmeler 36.805 28.23;TR Ağva 41.136 29.855;TR Polonezköy 41.111 29.205
+TR Gölyazı 40.166 28.68;TR Ihlara 38.245 34.31;TR Ildır/Ildırı 38.383 26.476;TR Patara 36.265 29.318;TR Belek 36.862 31.055;TR Beldibi 36.7 30.56;TR Tekirova 36.5 30.525;TR Savaşan 37.27 37.83;TR Avşa/Avşa Adası 40.51 27.5;TR Olympos 36.397 30.473
+TH Ao Nang 8.035 98.823;ID Uluwatu -8.83 115.09;ID Nusa Dua -8.8 115.23;PE Aguas Calientes/Machu Picchu Pueblo -13.155 -72.525;US Springdale 37.19 -112.999;NP Sauraha 27.58 84.49;BZ Placencia 16.52 -88.37;BZ Caye Caulker 17.74 -88.02;LK Unawatuna 6.01 80.248;IN Anjuna 15.58 73.74
+"""
+
+
+def visited(names, lon, lat, ok):
+    """row of the table (or None) -> (country, name, other names, lat, lon) for every village of the list"""
+    out = []
+    for x in VILLAGES.strip().replace("\n", ";").split(";"):
+        cc, *n, la, lo = x.split(" "); n = " ".join(n).split("/"); la, lo = float(la), float(lo); near = [i for i in np.flatnonzero(ok & (abs(lat - la) < .06) & (abs(lon - lo) < .08)) if fold(names[int(i)].as_py() or "") in [fold(v) for v in n]]
+        out.append((min(near, key=lambda i: abs(lat[i] - la) + abs(lon[i] - lo)) if near else None, (cc, n[0], n[1:], la, lo)))
+    return out
 
 
 def key(s):

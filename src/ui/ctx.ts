@@ -1,6 +1,7 @@
 /** What every view shares: the app's actions, the current language, the state, and naming helpers. */
 import type { City, Lang, Mode, Place, PlaceCat, Quality, RouteOption, TransitLine, TransitPattern } from '../contracts';
 import { romanize } from '../core/romanize';
+import { hard, plain } from '../geo/places';
 import type { AppActions, AreaInfo, Endpoint, UiInit } from './api';
 import type { Demo } from './cities';
 import { h, type Actions } from './dom';
@@ -34,10 +35,10 @@ export const MODE_KEY: Record<Mode | 'walk', TextKey> = { walk: 'mWalk', bus: 'm
 /** used when a line has no colour of its own in the data */
 const MODE_COLOR: Record<Mode, string> = { bus: '#1746cc', trolleybus: '#0c717b', tram: '#00218e', metro: '#0b1b4d', rail: '#46557a', funicular: '#7d5a26', monorail: '#5d4a86', ferry: '#0c717b', taxi: '#f0ae30' };
 
-type Named = { name: string; names?: Partial<Record<Lang, string>> };
+type Named = { name: string; names?: Partial<Record<Lang, string>>; cat?: PlaceCat; country?: string };
 /** scripts a reader of that language can read; everybody else gets the English name when there is one */
 const READS: Partial<Record<Lang, RegExp>> = { ja: /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u, zh: /\p{Script=Han}/u, ru: /\p{Script=Cyrillic}/u, ar: /\p{Script=Arabic}/u }, FOREIGN = /(?!\p{Script=Latin})\p{L}/u;
-export const nameOf = (c: Ctx, o: Named) => { const l = c.i.lang; return o.names?.[l] ?? (o.names?.en && FOREIGN.test(o.name) && !READS[l]?.test(o.name) ? o.names.en : o.name); };
+export const nameOf = (c: Ctx, o: Named) => { const l = c.i.lang, t = o.names?.[l]; return t !== undefined ? plain(t, o.name, o.names?.en) : (o.names?.en && (FOREIGN.test(o.name) || hard(o)) && !READS[l]?.test(o.name) ? o.names.en : o.name); };
 /** a region or another name from the data that has no translation: spelled in Latin letters where a rule knows how, left out where nobody could read it */
 export const legible = (c: Ctx, s: string | undefined, country?: string) => (!s || !FOREIGN.test(s) || READS[c.i.lang]?.test(s) ? s : romanize(s, country) ?? undefined);
 /** the name written on signs there, when it differs from the one shown */
@@ -52,7 +53,8 @@ export const stopName = (c: Ctx, idx: number | undefined, fallback = '') => { co
 /** what the vehicle shows as its destination, for eyes that may not read the local script */
 export function headSign(c: Ctx, p: TransitPattern | undefined): string { return p?.headsign && headOf(c, p) !== p.headsign ? p.headsign : ''; }
 export function headOf(c: Ctx, p: TransitPattern | undefined): string {
-  const h = p?.headsign; if (!h) return ''; const S = c.act.transit().stops, i = [...p.stops].reverse().find((q) => S[q]?.name === h); return nameOf(c, i !== undefined ? S[i]! : { name: h, names: { en: romanize(h, c.s.area?.country) ?? undefined } });
+  const h = p?.headsign; if (!h) return ''; const S = c.act.transit().stops, i = [...p.stops].reverse().find((q) => S[q]?.name === h); const en = i === undefined && FOREIGN.test(h) ? romanize(h, c.s.area?.country) ?? S[p.stops[p.stops.length - 1]!]?.names?.en /* no rule for the script: where it ends */ : undefined;
+  return nameOf(c, i !== undefined ? S[i]! : { name: h, names: { en } });
 }
 export function endName(c: Ctx, e: Endpoint | null): string {
   if (!e) return ''; if (e.kind === 'place') return nameOf(c, e.place); if (e.kind === 'stop') return stopName(c, e.stop, e.name);

@@ -7,6 +7,7 @@ import { VEHICLES } from '../../contracts';
 import { clamp, lerp, smooth, type PathPoint, type Polyline3 } from '../../core/math';
 import { C, Kit, Part, type P3 } from '../kit';
 import type { V2, VehicleOptions } from './base';
+import { foam } from './boats';
 import { ModelVehicle, sprung, type Bone, type Model, type Place, type Sign } from './rig';
 import { end, hang, IN, onWall, pole, seat, sides, V, wall, type Form, type Hole } from './parts';
 
@@ -70,7 +71,7 @@ export function build(): Model {
 /** foam behind the ship: a ribbon that lies on the path it came along */
 class Wake {
   readonly mesh: THREE.Mesh; private pos: THREE.BufferAttribute; private col: THREE.BufferAttribute; private p: PathPoint = { x: 0, y: 0, z: 0, heading: 0, pitch: 0 }; static readonly N = 26;
-  constructor() { const n = Wake.N, ix: number[] = []; for (let i = 0; i < n; i++) for (const o of [0, 2]) { const a = i * 4 + o; ix.push(a, a + 4, a + 1, a + 1, a + 4, a + 5); } const g = new THREE.BufferGeometry(); g.setAttribute('position', (this.pos = new THREE.BufferAttribute(new Float32Array((n + 1) * 12), 3))); g.setAttribute('color', (this.col = new THREE.BufferAttribute(new Float32Array((n + 1) * 16), 4))); g.setIndex(ix); this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; this.mesh.visible = false; }
+  constructor() { const n = Wake.N, ix: number[] = []; for (let i = 0; i < n; i++) for (const o of [0, 2]) { const a = i * 4 + o; ix.push(a, a + 4, a + 1, a + 1, a + 4, a + 5); } const g = new THREE.BufferGeometry(); g.setAttribute('position', (this.pos = new THREE.BufferAttribute(new Float32Array((n + 1) * 12), 3))); g.setAttribute('color', (this.col = new THREE.BufferAttribute(new Float32Array((n + 1) * 16), 4))); g.setIndex(ix); const m = new THREE.InstancedMesh(g, foam(), 1); m.setMatrixAt(0, m.matrix); this.mesh = m; /* one of many: the program of the boats draws it too */ this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; this.mesh.visible = false; }
   follow(path: Polyline3, s: number, k: number, inv: THREE.Matrix4) {
     this.mesh.visible = k > 0.03; if (!this.mesh.visible) return; const v = new THREE.Vector3(), n = Wake.N; for (let i = 0; i <= n; i++) { const t = i / n, back = -22 + t * 100, q = this.p; path.smoothAt(Math.max(0, s - back), 34, q); const c = Math.cos(q.heading), h = Math.sin(q.heading), w = (back < 24 ? 5.6 : 5.6 + (back - 24) * 0.16) * (back < -14 ? 0.8 : 1), f = 0.7 + t * 3.2; [-w - f, -w + 0.3, w - 0.3, w + f].forEach((x, j) => { v.set(q.x + c * x, q.y + 0.07, q.z + h * x).applyMatrix4(inv); this.pos.setXYZ(i * 4 + j, v.x, v.y, v.z); this.col.setXYZW(i * 4 + j, 1, 1, 1, (j === 1 || j === 2 ? 0.75 : 0) * k * (1 - t) * Math.min(1, t * 6)); }); } this.pos.needsUpdate = this.col.needsUpdate = true;
   }

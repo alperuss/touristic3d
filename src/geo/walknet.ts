@@ -39,12 +39,13 @@ export function buildWalk(ctx: BlockContext, decks: DeckLike | null): NetPart {
   const streets: Street[] = [], arms = new Map<string, { street: RoadEdge[]; foot: RoadEdge[] }>();
   const at = (k: string) => { let a = arms.get(k); if (!a) arms.set(k, (a = { street: [], foot: [] })); return a; };
   const car: RoadEdge[] = [], foot: RoadEdge[] = [], under: RoadEdge[] = [];
+  const spans = new Set(ctx.edges.filter((e) => e.bridge && e.name && isFootClass(e.cls)).map((e) => e.name)); // their ramps lead over vaults that are mapped as houses (Brooklyn Bridge), but not through them
   for (const e of ctx.edges) {
     if (e.kind !== 'road') continue;
     if (isStreet(e)) { if (!(e.level < 0 && e.tunnel)) { car.push(e); at(e.a).street.push(e); if (e.b !== e.a) at(e.b).street.push(e); else at(e.a).street.push(e); } continue; }
     if (!e.foot || e.sub === 'cycle_crossing') continue;
     if (e.level < 0 && (isUnder(e) || isFootClass(e.cls))) { if (isFootClass(e.cls)) under.push(e); continue; }
-    if (isFootClass(e.cls) && !e.bridge && !e.tunnel && !e.covered && (e.level > 0 ? walls.insideLength(e.pts) > 3 || e.level > 1 : walls.insideLength(e.pts) > 15)) continue; // corridors inside stations and malls
+    if (isFootClass(e.cls) && !e.bridge && !e.tunnel && !e.covered && !(e.name && spans.has(e.name)) && (e.level > 0 ? walls.insideLength(e.pts) > 3 || e.level > 1 : walls.insideLength(e.pts) > 15)) continue; // corridors inside stations and malls
     foot.push(e);
   }
   const carGrid = new HitGrid(ctx.rect, 16), footGrid = new HitGrid(ctx.rect, 16); car.forEach((e, i) => carGrid.addLine(e.pts, i));

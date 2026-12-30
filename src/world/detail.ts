@@ -6,7 +6,7 @@ const c = new THREE.Vector3(), p = new THREE.Vector3();
 /** texel of the shadow map in metres */
 const texel = (s: THREE.Camera, light: number) => ((s as THREE.OrthographicCamera).right * 2) / light;
 /** how much coarser everything may be than on a big screen (small screens and the low levels save here) */
-export const detail = { k: 1, shadow: 2048, /** centre and radius of the shadow map on the ground */ x: 0, y: 0, z: 0, r: 90 };
+export const detail = { k: 1, /** 1 = as far as the level allows; less when pictures get too heavy (app/pace.ts, Guard) */ reach: 1, shadow: 2048, /** centre and radius of the shadow map on the ground */ x: 0, y: 0, z: 0, r: 90 };
 /** farther than this from `p` nothing throws a shadow into the picture; half a radius more for long shadows from outside */
 export const shadowReach = (p: { x: number; y: number; z: number }) => Math.hypot(p.x - detail.x, p.y - detail.y, p.z - detail.z) + detail.r * 1.5;
 /** how many of the ascending distances lie within `r` */

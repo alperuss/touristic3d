@@ -25,7 +25,7 @@ export const enum BType { Generic, Residential, House, Commercial, Office, Hotel
 export const enum Roof { Flat, Hipped, Gabled, Pyramidal, Dome, Skillion, Mansard, Round, Onion, Cone }
 /** per ring-edge flags (edge i goes from ring vertex i to i+1) */
 export const enum Edge { Street = 1, Party = 2 /* touches a neighbour: blind wall */, Shop = 4, Main = 8 }
-export const enum BFlag { Hidden = 1 /* a landmark model stands here, or the outline is described by parts */, Part = 2, HeightKnown = 4, Historic = 8, HasShops = 16, Monument = 32 /* famous or worth fine detail */, ColorKnown = 64 }
+export const enum BFlag { Hidden = 1 /* a landmark model stands here, or the outline is described by parts */, Part = 2, HeightKnown = 4, Historic = 8, HasShops = 16, Monument = 32 /* famous or worth fine detail */, ColorKnown = 64, Plain = 128 /* unusual shape (glass pyramid, stadium, tank): a calm mass without windows */ }
 
 export const enum Mat { Base, Asphalt, Sidewalk, Cobble, Plaza, Grass, Wood, Cemetery, Sand, TramBed, Ballast, Pitch, Quay, Playground, Dirt, Rock, Farmland, Snow, Count }
 export const enum Mark { Dashed, Solid, DoubleSolid, StopLine, BusBox, EdgeSolid }
@@ -148,9 +148,9 @@ export interface VehicleSpec {
 }
 export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
   bus:       { length: 12.0, width: 2.55, height: 3.1, floor: 0.34, sections: [[-6, 6]], doors: [{ z: -4.75, w: 1.2, board: true, alight: false }, { z: 0.25, w: 1.25, board: false, alight: true }, { z: 4.0, w: 1.2, board: false, alight: true }], bothSides: false, reader: [0.62, 1.15, -4.35], ride: { pos: [0.85, 0.34, 1.75], heading: 0, sit: true }, fpsEye: [0.8, 1.62, 1.6], maxSpeed: 12.5, accel: 0.95, cap: 28 },
-  tram:      { length: 30.0, width: 2.65, height: 3.4, floor: 0.35, sections: [[-15, -9.6], [-9.6, -3.2], [-3.2, 3.2], [3.2, 9.6], [9.6, 15]], doors: [{ z: -11.6, w: 1.3, board: true, alight: true }, { z: -6.4, w: 1.4, board: true, alight: true }, { z: 0, w: 1.4, board: true, alight: true }, { z: 6.4, w: 1.4, board: true, alight: true }, { z: 11.6, w: 1.3, board: true, alight: true }], bothSides: true, reader: null, ride: { pos: [0.85, 0.35, -1.9], heading: Math.PI / 2, sit: false }, fpsEye: [0.75, 1.95, -1.15], maxSpeed: 13, accel: 0.9, cap: 60 },
+  tram:      { length: 30.0, width: 2.65, height: 3.4, floor: 0.35, sections: [[-15, -9.6], [-9.6, -3.2], [-3.2, 3.2], [3.2, 9.6], [9.6, 15]], doors: [{ z: -11.6, w: 1.3, board: true, alight: true }, { z: -6.4, w: 1.4, board: true, alight: true }, { z: 0, w: 1.4, board: true, alight: true }, { z: 6.4, w: 1.4, board: true, alight: true }, { z: 11.6, w: 1.3, board: true, alight: true }], bothSides: true, reader: null, ride: { pos: [0.85, 0.35, -1.9], heading: Math.PI / 2, sit: false }, fpsEye: [0.1, 1.95, -1.3], maxSpeed: 13, accel: 0.9, cap: 60 },
   train:     { length: 104.0, width: 2.9, height: 3.9, floor: 1.1, sections: [[-52, -26.2], [-25.8, -0.2], [0.2, 25.8], [26.2, 52]], doors: [-46, -39, -32, -20, -13, -6, 6, 13, 20, 32, 39, 46].map((z) => ({ z, w: 1.4, board: true, alight: true })), bothSides: true, reader: null, ride: { pos: [1.0, 1.1, -16.4], heading: 0, sit: true }, fpsEye: [0.95, 2.35, -16.6], maxSpeed: 30, accel: 0.7, cap: 90 },
-  metro:     { length: 86.0, width: 3.0, height: 3.6, floor: 1.05, sections: [[-43, -21.7], [-21.5, -0.1], [0.1, 21.5], [21.7, 43]], doors: [-37.5, -32, -26.8, -16, -10.7, -5.4, 5.4, 10.7, 16, 26.8, 32, 37.5].map((z) => ({ z, w: 1.4, board: true, alight: true })), bothSides: true, reader: null, ride: { pos: [0.95, 1.05, -8], heading: Math.PI / 2, sit: false }, fpsEye: [0.8, 2.65, -8], maxSpeed: 20, accel: 1.0, cap: 80 },
+  metro:     { length: 86.0, width: 3.0, height: 3.6, floor: 1.05, sections: [[-43, -21.7], [-21.5, -0.1], [0.1, 21.5], [21.7, 43]], doors: [-37.5, -32, -26.8, -16, -10.7, -5.4, 5.4, 10.7, 16, 26.8, 32, 37.5].map((z) => ({ z, w: 1.4, board: true, alight: true })), bothSides: true, reader: null, ride: { pos: [0.95, 1.05, -8], heading: Math.PI / 2, sit: false }, fpsEye: [0.1, 2.65, -7.4], maxSpeed: 20, accel: 1.0, cap: 80 },
   funicular: { length: 32.0, width: 2.9, height: 3.5, floor: 1.0, sections: [[-16, 0], [0, 16]], doors: [-12, -4.2, 4.2, 12].map((z) => ({ z, w: 1.5, board: true, alight: true })), bothSides: true, reader: null, ride: { pos: [0.8, 1.0, -8], heading: 0, sit: false }, fpsEye: [0.4, 2.6, -14.4], maxSpeed: 9, accel: 0.8, cap: 40 },
   taxi:      { length: 4.6, width: 1.85, height: 1.5, floor: 0.32, sections: [[-2.3, 2.3]], doors: [{ z: 0.75, w: 0.95, board: true, alight: true }], bothSides: false, reader: null, ride: { pos: [0.42, 0.14, 0.95], heading: 0, sit: true }, fpsEye: [0.42, 1.18, 0.6], maxSpeed: 15, accel: 1.4, cap: 0 },
   ferry:     { length: 58.0, width: 11.5, height: 12.5, floor: 1.6, sections: [[-29, 29]], doors: [{ z: -2, w: 3.2, board: true, alight: true }], bothSides: true, reader: null, ride: { pos: [4.35, 4.7, 9], heading: Math.PI / 2, sit: true }, fpsEye: [4.3, 5.95, 9], maxSpeed: 6.6, accel: 0.12, cap: 70 },
@@ -224,6 +224,7 @@ export interface RouteOption {
   modes: Mode[];
   gap?: number;                        // metres between the end of the last leg and the destination where no street goes any further (a summit, the middle of a lake)
   lift?: string;                       // the gap is a ride in this cable car (its name, may be empty): the trip ends at its valley station
+  rough?: boolean;                     // found with estimated walks: the exact ones follow in a moment
 }
 
 export type CameraMode = 'tps' | 'fps' | 'bird' | 'cinema' | 'free';

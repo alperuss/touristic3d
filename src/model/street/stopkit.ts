@@ -81,7 +81,7 @@ function platform(k: K, o: PlatformOpt) {
   }
   // name boards, repeated so that one is always in view from the train
   for (const t of o.tram ? [0.12, 0.88] : [0.08, 0.3, 0.5, 0.7, 0.92]) if (!o.open?.some((x) => Math.abs(at(t, W).p[0] - x) < 3.4)) put(t, W - 0.3, () => { const w = o.tram ? 2 : 3.2, h = w / 8 + 0.04; for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) k.box(0.06, 2.1, 0.06, x, 0, 0, STEEL, side); k.box(w, h, 0.06, 0, 2.1, 0, BLUE, { grad: 0 }); k.sign(Sign.Name, w - 0.06, 0, 2.1 + h / 2, 0.03, 0.06); if (o.tram) { k.box(1.26, 0.44, 0.05, 0, 1.6, 0, WHITE, { grad: 0 }); k.sign(Sign.Lines, 1.23, 0, 1.82, 0.025, 0.05); } });
-  if (!k.mid) for (const t of o.tram ? [0.02, 0.98] : [0.02, 0.18, 0.82, 0.98]) put(t, W - 0.25, () => { k.box(0.08, 4.2, 0.08, 0, 0, 0, STEEL, side).box(0.18, 0.06, 1, 0, 4.17, 0.4, STEEL, { grad: 0 }); k.at(0, 4.165, 0.45, Math.PI / 2, () => k.strip(0.8, 0, 0, 0, 0.12)); k.light(0, 0, 0.45, 4.1, 6); });
+  const lamps = Math.min(12, Math.round(L / 15)); if (!k.mid) for (const t of o.tram ? [0.02, 0.98] : o.canopy > 0 || lamps < 4 ? [0.02, 0.18, 0.82, 0.98] : Array.from({ length: lamps }, (_, i) => (i + 0.5) / lamps) /* no roof of its own, or only that of the map: a lamp every 15 m */) put(t, W - 0.25, () => { k.box(0.08, 4.2, 0.08, 0, 0, 0, STEEL, side).box(0.18, 0.06, 1, 0, 4.17, 0.4, STEEL, { grad: 0 }); k.at(0, 4.165, 0.45, Math.PI / 2, () => k.strip(0.8, 0, 0, 0, 0.12)); k.light(0, 0, 0.45, 4.1, o.tram ? 6 : 8); });
 }
 
 /** posts with two bars from a to q */

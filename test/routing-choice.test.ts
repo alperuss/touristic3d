@@ -58,6 +58,16 @@ const walk = gridWalk(), transit = fakeTransit(), at = (x: number, z: number, na
 /** the nearest node of the grid, from outside as well */
 const snap = (x: number, z: number, max: number) => { const X = Math.min(3000, Math.max(0, x)), Z = Math.min(500, Math.max(-500, z)); return Math.hypot(X - x, Z - z) <= max ? walk.nearest(X, Z, 60) : -1; };
 const make = (o: Partial<RouterDeps> = {}, t: TransitData = transit) => new Router({ walk, transit: t, nearest: snap, ...o }), kerb = (x: number, z: number): Kerb => ({ x, y: 0, z, d: 0, nodes: [walk.nearest(x, z, 60)] });
+describe('streets that are not loaded', () => {
+  const list = (known: (x: number) => boolean) => make({ known: (x) => known(x), nearest: (x, z, m) => (known(x) ? snap(x, z, m) : -1), kerbs: (e) => (known(e.x) ? [kerb(e.x, e.z)] : []) }).options(at(20, 40, 'Hotel'), at(2950, -60, 'Tower')), exact = make().options(at(20, 40, 'Hotel'), at(2950, -60, 'Tower')), id = (l: typeof exact) => l.map((r) => r.option.id);
+  it('gives about the same answer from the distances alone', () => {
+    const rough = list(() => false), a = rough.find((r) => r.option.modes.includes('metro'))!, b = exact.find((r) => r.option.id === a.option.id)!; expect(b).toBeDefined(); expect(a.option.duration / b.option.duration).toBeGreaterThan(0.75); expect(a.option.duration / b.option.duration).toBeLessThan(1.25);
+    expect(rough.some((r) => r.option.modes.includes('taxi'))).toBe(true); expect(rough.every((r) => r.option.legs.every((l) => l.kind === 'ride' || l.path!.length === 6))).toBe(true);
+  });
+  it('measures the walks where they are known', () => { const half = list((x) => x < 1000); expect(id(half)).toContain(id(exact)[0]); const l = half.find((r) => r.option.id === id(exact)[0])!.option.legs, q = exact[0].option.legs; if (q[0].kind === 'walk') expect(l[0].duration).toBeCloseTo(q[0].duration, 0); });
+  it('takes a trip over to other streets', () => { const r = make(), it0 = list(() => false)[0].itinerary; expect(it0.ends).toEqual([-1, -1]); const it1 = r.anchor(it0, at(20, 40), at(2950, -60)); expect(it1.ends.every((n) => n >= 0)).toBe(true); expect(r.realize(it1, at(20, 40), at(2950, -60), true)!.legs.length).toBeGreaterThan(0); });
+  it('finds the same in pieces', async () => { expect(id(await make().calmly(at(20, 40), at(2950, -60), 6, false, async () => {}))).toEqual(id(exact)); });
+});
 describe('ends without a street', () => {
   it('serves an island from the nearest street and says how much is missing', () => {
     const o = make().options(at(20, 40), at(2850, -1100, 'Island'));

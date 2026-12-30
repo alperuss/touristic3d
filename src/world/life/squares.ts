@@ -1,6 +1,7 @@
 /** People who fill the open squares: some stroll across, some stand together and talk. Paths of the map only cross a square, real life does not keep to them. */
 import { Mat, type CellData } from '../../contracts';
 import { damp, angleDelta, rng } from '../../core/math';
+import type { Room } from './room';
 
 interface Folk { x: number; y: number; z: number; h: number; tx: number; tz: number; v: number; ph: number; pause: number }
 export interface SquareGround { ground(x: number, z: number): number; blocked(x: number, z: number): boolean }
@@ -43,14 +44,14 @@ export class Squares {
     const p = folk(px, pz, this.r() * 6.28, this.r() < 0.15 ? 4 + this.r() * 12 : 0); if (this.aim(p, true)) { p.h = Math.atan2(p.tx - p.x, -(p.tz - p.z)); this.list.push(p); if (this.r() < 0.35) { const c = Math.cos(p.h) * 0.75, s = Math.sin(p.h) * 0.75; this.list.push({ ...p, x: p.x + c, z: p.z + s, tx: p.tx + c, tz: p.tz + s, ph: this.r() }); } }
   }
   /** moves everybody and hands them to `put`; returns how many there are. `busy` 0..3 near sights */
-  update(dt: number, x: number, z: number, R: number, max: number, busy: number, avoid: { x: number; z: number } | undefined, put: (x: number, y: number, z: number, h: number, v: number, ph: number) => void): number {
+  update(dt: number, x: number, z: number, R: number, max: number, busy: number, room: Room | undefined, put: (x: number, y: number, z: number, h: number, v: number, ph: number) => void): number {
     const want = Math.min(max, Math.round((this.area(x, z, R) / 150) * Math.min(1.6, 0.5 + busy * 0.45))), fill = this.list.length < want * 0.5; for (let k = 0; k < (fill ? 60 : 3) && this.list.length < want; k++) this.spawn(x, z, R, fill ? 4 : R * 0.4);
     const keep: Folk[] = [];
     for (const p of this.list) {
       if (Math.hypot(p.x - x, p.z - z) > R * 1.2 || (keep.length >= max)) continue; let v = 0;
       if (p.pause > 0) p.pause -= dt;
       else { const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz); if (d < 0.4) { if (this.r() < 0.2) p.pause = 3 + this.r() * 9; else if (!this.aim(p, false) && !this.aim(p, true)) continue; } else { const s = Math.min(d, p.v * dt); p.x += (dx / d) * s; p.z += (dz / d) * s; v = p.v; p.h += angleDelta(p.h, Math.atan2(dx, -dz)) * damp(5, dt); p.y += (this.world.ground(p.x, p.z) - p.y) * damp(9, dt); } }
-      if (avoid) { const dx = p.x - avoid.x, dz = p.z - avoid.z, d = Math.hypot(dx, dz); if (d < 0.8 && d > 0.01) { p.x += (dx / d) * (0.8 - d); p.z += (dz / d) * (0.8 - d); } }
+      room?.push(p, p.ph);
       put(p.x, p.y, p.z, p.h, v, p.ph); keep.push(p);
     }
     this.list = keep; return keep.length;

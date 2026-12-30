@@ -2,6 +2,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Mode, TransitData, TransitLine } from '../src/contracts';
+import { pinyin } from '../src/core/pinyin';
 import { Frame, makeArea } from '../src/geo/frame';
 import { dwellSeconds, inkOn, isTour, legSeconds, TransitWorld } from '../src/geo/transit';
 
@@ -99,6 +100,21 @@ describe('transit dataset', () => {
   it('knows the boats of a large port', async () => { const n = (await near(14.255, 40.7, 40000)).lines.filter((l) => l.mode === 'ferry').map((l) => l.name).join(' # '); for (const w of [/Capri/, /Ischia/, /Procida/, /Sorrento/]) expect(n).toMatch(w); });
 
   it('is empty in the middle of the ocean', async () => { expect(await near(-140, 40)).toEqual({ stops: [], lines: [] }); });
+});
+
+describe('names of stops for people who cannot read the signs', () => {
+  it('Chinese names in pinyin', async () => {
+    const p = pinyin(await readFile(`${DIR}pinyin.txt`, 'utf8'));
+    for (const [han, latin] of [['左家庄', 'Zuojiazhuang'], ['北京西站', 'Beijing Xizhan'], ['重庆北站', 'Chongqing Beizhan'], ['西安', "Xi'an"], ['六里桥东', 'Liuliqiao Dong'], ['人民医院', 'Renmin Yiyuan'], ['招商银行', 'Zhaoshang Yinhang'], ['地铁2号线', 'Ditie 2 Haoxian'], ['旅游中心(南门)', 'Luyou Zhongxin (Nanmen)']]) expect(p(han)).toBe(latin);
+    expect(p('Central')).toBeNull(); expect(p('สาทร')).toBeNull();
+  });
+  it('hardly a stop or line of Beijing, Cairo or Jerusalem stays in foreign letters', async () => {
+    const odd = /(?!\p{Script=Latin})\p{L}/u, bad = (o: { name: string; en?: string }) => odd.test(o.en ?? o.name);
+    for (const [lon, lat, cc] of [[116.4, 39.91, 'CN'], [31.236, 30.045, 'EG'], [35.23, 31.777, 'IL']] as [number, number, string][]) {
+      const a = makeArea(lon, lat, 0, cc), d = await world.load(a, new Frame(a), { x0: -4000, z0: -4000, x1: 4000, z1: 4000 }); expect(d.stops.length).toBeGreaterThan(20);
+      expect(d.stops.filter((s) => s.name && bad({ name: s.name, en: s.names?.en })).length / d.stops.length, cc).toBeLessThan(0.02); expect(d.lines.filter((l) => bad({ name: l.name, en: l.nameEn })).length / d.lines.length, `lines ${cc}`).toBeLessThan(0.05);
+    }
+  });
 });
 
 describe('motion and colours', () => {

@@ -4,15 +4,15 @@ import { listen, reason, recall, verdict, whenBack } from './app/gpu';
 import { watch } from './app/version';
 import { packIndex } from './geo/pack';
 import type { SourceDef } from './geo/worker';
-import { createUi } from './ui';
+import { createUi, loadLang, startLang } from './ui';
 
 const page = window as unknown as { app?: App; T3D_TILES?: string; T3D_OLD?: boolean /* index.html has told the visitor already */; T3D_UP?: () => void };
 const q = new URLSearchParams(location.search), root = document.getElementById('ui')!;
-const { start, lang, tiles = page.T3D_TILES } = readAddress(location.href);
+const { start, lang: asked, tiles = page.T3D_TILES } = readAddress(location.href), lang = asked ?? startLang();
 const pack = import.meta.env.VITE_PACK as string | undefined; // a preview with a few cities inside, see tools/pack-cities.mts
 const source: SourceDef | undefined = pack ? { kind: 'pack', base: new URL(pack, document.baseURI).href } : tiles ? { kind: 'folder', base: new URL(tiles, location.href).href } : undefined;
 if (!page.T3D_OLD) {
-  watch(); const index = source?.kind === 'pack' ? await packIndex(source.base) : undefined;
+  watch(); const index = source?.kind === 'pack' ? await packIndex(source.base) : undefined; await loadLang(lang);
   const boot = () => {
     const canvas = document.getElementById('view') as HTMLCanvasElement; listen(canvas); // the browser says here why it refuses
     try {

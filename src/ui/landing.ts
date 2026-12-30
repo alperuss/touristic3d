@@ -1,6 +1,6 @@
 /** Start page over the little 3D scene: city search, popular cities, "use my location", the building progress and blocking problems. */
 import type { City } from '../contracts';
-import type { LoadStage, Problem } from './api';
+import type { Insets, LoadStage, Problem } from './api';
 import { DEMOS, POPULAR, type Demo } from './cities';
 import { cityName, legible, nameOf, type Ctx } from './ctx';
 import { catIcon } from './icons';
@@ -35,8 +35,7 @@ export class Landing {
     let hover = 0; const point = (e: Event) => { const p = payloadAt<City>(e.target, 'city') ?? payloadAt<Demo>(e.target, 'demo')?.city; if (!p) return; clearTimeout(hover); hover = window.setTimeout(() => { if (this.state === 'search') this.c.act.prime?.(p); }, 120); }; for (const t of ['pointerover', 'pointerdown', 'focusin']) this.el.addEventListener(t, point); this.el.addEventListener('pointerout', () => clearTimeout(hover));
     // phones: see .typing in landing.css. It ends a little later than the focus, or the answers would jump away under the finger
     let gone = 0; this.el.addEventListener('focusin', (e) => { if ((e.target as Element).id !== 't3-city') return; clearTimeout(gone); this.el.classList.add('typing'); }); this.el.addEventListener('focusout', () => { clearTimeout(gone); gone = window.setTimeout(() => { if (!this.q.trim() && document.activeElement?.id !== 't3-city') this.el.classList.remove('typing'); }, 250); });
-    this.render();
-  }
+  } // drawn by the first relabel()
 
   // --- states ---
   search() { this.el.classList.remove('typing'); this.eager = false; this.state = 'search'; this.trouble = null; this.q = ''; this.list = []; this.status = 'idle'; this.render(); this.focus(); }
@@ -53,6 +52,13 @@ export class Landing {
   story(n: number, k: number) {
     const v = Math.round(k * 200) / 200, key = `${n}|${v}`; if (key === this.told) return; const was = parseInt(this.told); this.told = key; this.el.classList.add('live');
     const l = this.line.children; if (n !== was) for (let j = 0; j < l.length; j++) { l[j].className = j === n ? 'step now' : 'step'; (l[j] as HTMLElement).style.setProperty('--k', j < n ? '1' : '0'); } (l[n] as HTMLElement | undefined)?.style.setProperty('--k', String(v));
+  }
+  /** the graphics card is away: the still picture stands in for the scene */
+  dark() { this.el.classList.remove('live'); this.told = ''; }
+  /** what the words cover of the scene: a column at the side, on phones the lower part. The row of trips may reach out of it */
+  words(): Insets {
+    const v: Insets = { top: 0, right: 0, bottom: 0, left: 0 }, R = this.el.getBoundingClientRect(), box = [...this.body.children].filter((e) => !e.classList.contains('trips') && !(e as HTMLElement).hidden).map((e) => { if (e.tagName !== 'H1') return e.getBoundingClientRect(); const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); /* the letters, not the line */ }).filter((b) => b.width); if (!box.length || !R.width) return v;
+    if (R.width < 720) v.bottom = R.bottom - Math.min(...box.map((b) => b.top)) + 8; else { if (this.c.i.rtl) v.right = R.right - Math.min(...box.map((b) => b.left)) + 10; else v.left = Math.max(...box.map((b) => b.right)) - R.left + 10; (this.el.querySelector('.fade') as HTMLElement).style.setProperty('--w', `${Math.round(v.left || v.right)}px`); } return v;
   }
   get building() { return this.state === 'build'; }
   get idle() { return this.state === 'search'; }

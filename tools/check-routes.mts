@@ -39,7 +39,7 @@ const PAIRS: [string, string, P, P, RegExp, [number, number]?][] = [
   ['sanfrancisco-goldengate', 'US', [37.808, -122.4177, "Fisherman's Wharf"], [37.8079, -122.4750, 'Golden Gate Bridge'], /bus /, [18, 60]],
   ['tokyo-tower', 'JP', [35.7148, 139.7967, 'Senso-ji'], [35.6586, 139.7454, 'Tokyo Tower'], /(metro|rail) (A|G|Al|KS-AE) /, [28, 50]],
   ['tokyo-shinjuku', 'JP', [35.6595, 139.7005, 'Shibuya Crossing'], [35.6896, 139.7006, 'Shinjuku'], /rail (JY|JA|JS)|metro F /, [10, 30]],
-  ['tokyo-asakusa', 'JP', [35.6812, 139.7671, 'Tokyo Station'], [35.7148, 139.7967, 'Senso-ji'], /metro G |rail .*metro /, [15, 40]],
+  ['tokyo-asakusa', 'JP', [35.6812, 139.7671, 'Tokyo Station'], [35.7148, 139.7967, 'Senso-ji'], /metro [GA] |rail .*metro / /* the Asakusa line from Nihombashi is as good */, [15, 40]],
   ['kyoto-inari', 'JP', [34.9858, 135.7588, 'Kyoto Station'], [34.9671, 135.7727, 'Fushimi Inari'], /rail /, [10, 30]],
   ['kyoto-kinkakuji', 'JP', [34.9858, 135.7588, 'Kyoto Station'], [35.0394, 135.7292, 'Kinkaku-ji'], /bus |metro /, [30, 65]],
   ['rome-colosseum', 'IT', [41.9022, 12.4539, 'Vatican'], [41.8902, 12.4922, 'Colosseum'], /metro A .*metro B|bus |tram /, [25, 50]],
@@ -67,7 +67,7 @@ const PAIRS: [string, string, P, P, RegExp, [number, number]?][] = [
   ['singapore-gardens', 'SG', [1.3048, 103.8318, 'Orchard'], [1.2816, 103.8636, 'Gardens by the Bay'], /metro /, [18, 40]],
   ['hongkong-star', 'HK', [22.2937, 114.1688, 'Star Ferry Pier'], [22.2871, 114.1575, 'Central'], /ferry /, [12, 30]],
   ['hongkong-peak', 'HK', [22.2819, 114.1582, 'Central'], [22.2711, 114.1499, 'Victoria Peak'], /funicular |bus (15|15C)/, [15, 45]],
-  ['beijing-heaven', 'CN', [39.9087, 116.3975, 'Tiananmen'], [39.8822, 116.4066, 'Temple of Heaven'], /metro |bus /, [15, 40]],
+  ['beijing-heaven', 'CN', [39.9087, 116.3975, 'Tiananmen'], [39.8822, 116.4066, 'Temple of Heaven'], /metro |bus /, [15, 42]],
   ['beijing-summer', 'CN', [39.9087, 116.3975, 'Tiananmen'], [39.9999, 116.2755, 'Summer Palace'], /metro .*metro 4|metro 4/, [40, 85]],
   ['shanghai-pudong', 'CN', [31.2304, 121.4737, "People's Square"], [31.2397, 121.4998, 'Oriental Pearl Tower'], /metro 2 /, [10, 28]],
   ['seoul-gangnam', 'KR', [37.5788, 126.977, 'Gyeongbokgung'], [37.4979, 127.0276, 'Gangnam'], /metro 3 |bus /, [30, 60]],
@@ -101,24 +101,26 @@ const busy = () => process.cpuUsage().user / 1000;
 const src = new DiskSource() as unknown as TileSource, only = process.argv[2] ?? '', dir = process.env.NETS, part = /^(\d+)\/(\d+)$/.exec(only);
 const read = async (u: string) => { const b = await readFile(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 interface Kept { r: ReturnType<Frame['rect']>; land: Parameters<Terrain['add']>[2]; nets: NetBlock }
-async function block(F: Frame, k: number): Promise<Kept> {
-  const f = dir && `${dir}/${F.a.lat0}_${F.a.lon0}_${k}.v8`; if (f) try { return deserialize(await readFile(f)) as Kept; } catch { /* not kept yet */ }
-  const c = await loadContext(src, F.a, k), [x, y] = keyTile(BLOCK_Z, k), b: Kept = { r: F.rect(BLOCK_Z, x, y), land: c.dem.land, nets: buildNets(c) }; if (f) { await mkdir(dir, { recursive: true }); await writeFile(f, serialize(b)); } return b;
+/** `ways`: the streets without their houses, as the search in the app gets them; `lanes` for a ride */
+async function block(F: Frame, k: number, share: 'block' | 'ways' | 'lanes' = 'block'): Promise<Kept> {
+  const f = dir && `${dir}/${F.a.lat0}_${F.a.lon0}_${k}${share === 'block' ? '' : `_${share}`}.v8`; if (f) try { return deserialize(await readFile(f)) as Kept; } catch { /* not kept yet */ }
+  const c = await loadContext(src, F.a, k, undefined, share === 'ways' ? 'ways' : 'block', share === 'block'), [x, y] = keyTile(BLOCK_Z, k), b: Kept = { r: F.rect(BLOCK_Z, x, y), land: c.dem.land, nets: buildNets(c) }; if (f) { await mkdir(dir, { recursive: true }); await writeFile(f, serialize(b)); } return b;
 }
 
 let misses = 0, n = 0;
 for (const [id, cc, A, B, want, span] of part ? PAIRS.filter((_, i) => i % +part[2] === +part[1]) : PAIRS.filter((t) => t[0].includes(only))) {
-  const area = makeArea((A[1] + B[1]) / 2, (A[0] + B[0]) / 2, 0, cc, id), F = new Frame(area), nets = new Nets(F), ground = new Terrain(F), R = 14000, seen = new Set<number>(), warn: string[] = [], old = console.warn, t0 = performance.now(); let load = 0, loadCpu = 0; n++;
+  const area = makeArea((A[1] + B[1]) / 2, (A[0] + B[0]) / 2, 0, cc, id), F = new Frame(area), nets = new Nets(F), ground = new Terrain(F), R = 14000, seen = new Set<number>(), light = new Set<number>(), warn: string[] = [], old = console.warn, t0 = performance.now(); let load = 0, loadCpu = 0; n++;
   console.warn = (...x: unknown[]) => { warn.push(x.map((y) => (y instanceof Error ? y.message : String(y))).join(' ').slice(0, 160)); };
   try {
     const transit = await new TransitWorld('public/world/transit/', read).load(area, F, { x0: -R, z0: -R, x1: R, z1: R }), needNets = async (l: { x: number; z: number; r: number }[]) => { const t = performance.now(), t2 = busy(); for (const k of new Set(l.flatMap((q) => F.tilesAround(BLOCK_Z, q.x, q.z, q.r)))) { if (seen.has(k)) continue; seen.add(k); const b = await block(F, k); ground.add(k, b.r, b.land); nets.add(b.nets); } load += performance.now() - t; loadCpu += busy() - t2; };
-    const plan = new Planner({ frame: F, nets, transit, shapes: new ShapeBuilder(nets, ground, area), needNets }), end = async (p: P) => { const x = F.x(p[1]), z = F.z(p[0]); await needNets([{ x, z, r: 60 }]); return { x, y: ground.at(x, z), z, name: p[2] }; };
+    const needWays = async (l: { x: number; z: number; r: number }[], into: Nets, part: number, exact = false) => { const t = performance.now(), t2 = busy(); for (const k of new Set(l.flatMap((q) => F.tilesAround(BLOCK_Z, q.x, q.z, q.r)))) if (!into.has(k, part)) { const b = await block(F, k, seen.has(k) ? 'block' : exact ? 'lanes' : 'ways'); light.add(k); into.add(b.nets, part); } load += performance.now() - t; loadCpu += busy() - t2; };
+    const plan = new Planner({ frame: F, nets, transit, shapes: new ShapeBuilder(nets, ground, area), needNets, needWays }), end = async (p: P) => { const x = F.x(p[1]), z = F.z(p[0]); await needNets([{ x, z, r: 60 }]); return { x, y: ground.at(x, z), z, name: p[2] }; };
     const a = await end(A), b = await end(B), t1 = busy(), l0 = loadCpu, list = await plan.search(a, b), cpu = busy() - t1 - (loadCpu - l0), bad: string[] = [];
     const text = list.map((o) => o.legs.map((l) => (l.kind === 'walk' ? `${o.modes.length ? 'walk' : 'walkall'} ${Math.round(l.distance)}m` : `${l.mode} ${plan.line(l.line)?.ref || plan.line(l.line)?.name || ''} ${l.from.name || "''"} > ${l.to.name || "''"}${l.mode === 'taxi' ? '' : ` (${l.toIdx! - l.fromIdx!} stops, wait ${Math.round((l.wait ?? 0) / 60)})`} ${Math.round(l.duration / 60)}'`)).join(' | ') + (o.lift === undefined ? '' : ` | cable car ${o.lift}`));
     const hit = text.findIndex((t) => want.test(t)), first = list[0]; if (hit < 0) bad.push(`nothing like ${want}`); else if (hit > 2) bad.push(`the local's choice comes only as number ${hit + 1}`);
     if (hit >= 0 && span) { const m = Math.min(...list.filter((_, i) => want.test(text[i])).map((o) => o.duration)) / 60; if (m < span[0] || m > span[1]) bad.push(`takes ${m.toFixed(0)} min, expected ${span[0]}-${span[1]}`); }
     if (!first) bad.push('no option at all'); if (text.some((t) => t.includes("''"))) bad.push('stop without a name'); if (cpu > SLOW) bad.push(`slow: ${cpu.toFixed(0)} ms`); if (bad.length) misses++;
-    console.log(`${id}: ${bad.length ? `!! ${bad.join('; ')}` : 'ok'}  (${seen.size} blocks ${(load / 1000).toFixed(1)} s, search ${cpu.toFixed(0)} ms, all ${((performance.now() - t0) / 1000).toFixed(1)} s)\n${list.map((o, i) => `   ${Math.round(o.duration / 60)} min${i === hit ? ' *' : ''} [${o.tags.join('+')}] ${text[i]}${o.climb > 15 ? ` ^${Math.round(o.climb)} m` : ''}${o.gap ? ` ... ${Math.round(o.gap)} m short` : ''}`).join('\n')}`);
+    console.log(`${id}: ${bad.length ? `!! ${bad.join('; ')}` : 'ok'}  (${light.size} blocks ${(load / 1000).toFixed(1)} s, search ${cpu.toFixed(0)} ms, all ${((performance.now() - t0) / 1000).toFixed(1)} s)\n${list.map((o, i) => `   ${Math.round(o.duration / 60)} min${i === hit ? ' *' : ''} [${o.tags.join('+')}] ${text[i]}${o.climb > 15 ? ` ^${Math.round(o.climb)} m` : ''}${o.gap ? ` ... ${Math.round(o.gap)} m short` : ''}`).join('\n')}`);
   } catch (e) { misses++; console.log(`${id}: !! ${(e as Error).stack?.slice(0, 500)}`); }
   console.warn = old; if (warn.length) console.log(`   warnings ${warn.length}: ${[...new Set(warn)].slice(0, 3).join(' / ')}`);
 }

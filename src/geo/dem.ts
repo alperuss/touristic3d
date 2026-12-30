@@ -52,9 +52,21 @@ async function around(src: TileSource, bx: number, by: number): Promise<(Float32
  * and no quay becomes a cliff. The shift fades out over a degree and a half inland, where nobody sees the sea.
  */
 export function fromSea(h: Float32Array, z: number, x: number, y: number): Float32Array {
-  const n = 2 ** z, ramp = (v: number, a: number, b: number) => Math.min(1, Math.max(0, Math.min(v - a, b - v) / 1.5 + 1)), lon = (i: number) => ((x + i / 256) / n) * 360 - 180;
+  aboveSea(h, z, x, y); const n = 2 ** z, ramp = (v: number, a: number, b: number) => Math.min(1, Math.max(0, Math.min(v - a, b - v) / 1.5 + 1)), lon = (i: number) => ((x + i / 256) / n) * 360 - 180;
   if (lon(256) < 45 || lon(0) > 56) return h; const u = Float32Array.from({ length: 256 }, (_, i) => ramp(lon(i), 46.5, 54.5));
   for (let j = 0; j < 256; j++) { const k = 28 * ramp(latOfTile(y + j / 256, z), 36.3, 47.4); if (k) for (let i = 0; i < 256; i++) h[j * 256 + i] += k * u[i]; } return h;
+}
+/**
+ * North of 60 degrees the elevation tiles take their land from satellite pictures measured against the ideal ellipsoid, not the sea: all of
+ * Iceland stands on a cliff of 65 m, Helsinki on one of 17. Metres to take off; 0 where the tiles are right (Norway, Scotland, Alaska).
+ */
+export function lifted(lat: number, lon: number): number {
+  if (lat < 60) return 0; if (lon > -25.5 && lon < -12.5 && lat > 62.8 && lat < 67.5) return 65 - (lon + 22) * 0.57; if (lon > -8.5 && lon < -5.5 && lat < 63) return 55; if (lon > -56 && lon < -42 && lat < 76) return 27; if (lat > 74 && lat < 82 && lon > 8 && lon < 36) return 36;
+  if (lat > 68.8 && lon < 30 || lat > 71.5 || lon < 12.3 + Math.max(0, lat - 62) * 0.9 || lon > 60) return 0; return lon > 31 ? 14 : 17.5 + (25 - lon) * 0.8;
+}
+/** the sea in those tiles is at 0 already: what lies between it and the lifted shore becomes a low beach */
+function aboveSea(h: Float32Array, z: number, x: number, y: number): void {
+  const n = 2 ** z; if (latOfTile(y, z) < 60) return; for (let j = 0; j < 256; j++) { const lat = latOfTile(y + j / 256, z); if (lat < 60) return; for (let i = 0; i < 256; i++) { const k = j * 256 + i; if (h[k] <= 2) continue; const d = lifted(lat, ((x + i / 256) / n) * 360 - 180); if (d) h[k] = Math.max(2, h[k] - d); } }
 }
 async function heights(b: ArrayBuffer): Promise<Float32Array> {
   const { data, ch } = await decodePng(b), out = new Float32Array(65536);
