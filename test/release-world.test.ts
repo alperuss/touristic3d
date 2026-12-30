@@ -9,9 +9,9 @@ import { buildDem, demTile } from '../src/geo/dem';
 import { Frame, keyTile, makeArea } from '../src/geo/frame';
 import type { Feat, TileSource } from '../src/geo/tiles';
 import { BlockPool } from '../src/world/blocks';
-import { Backdrop } from '../src/world/ground/Backdrop';
-import { Bridges } from '../src/world/ground/Bridges';
-import { Water } from '../src/world/ground/Water';
+import { Backdrop } from '../src/model/land';
+import { Bridges } from '../src/model/land';
+import { Water } from '../src/model/land';
 
 /** a height tile of the public model (terrarium), `h` in metres per pixel */
 function png(h: (i: number, j: number) => number): ArrayBuffer {
@@ -77,7 +77,7 @@ describe('a block that leaves and comes back while it is being made', () => {
     const w = new Water(), b = pond(), first = w.add(b); w.remove(b.key); const second = w.add(b); await Promise.all([first, second]); expect(w.object.children.length).toBe(1); w.remove(b.key); expect(w.object.children.length).toBe(0);
   });
   it('has one set of bridges, and none when it has left', async () => {
-    const w = new Bridges('DE', 50), b = pond(), first = w.add(b); w.remove(b.key); const second = w.add(b); await Promise.all([first, second]); expect(w.object.children.length).toBe(1); w.remove(b.key); expect(w.object.children.length).toBe(0);
+    const w = new Bridges('DE', 50), b = { ...pond(), bridges: [{ id: 'a', kind: 'road' as const, width: 9, thickness: 1, pts: [-60, 9, 0, 0, 10, 0, 60, 9, 0], overWater: false, span: 30, sidewalk: 1.5 }] }, first = w.add(b); w.remove(b.key); const second = w.add(b); await Promise.all([first, second]); expect(w.object.children.length).toBe(1); w.remove(b.key); expect(w.object.children.length).toBe(0);
   });
   it('has the far land once', async () => {
     const wait: (() => void)[] = [], dem = png(() => 20), s = { vector: async () => null, dem: () => new Promise((r) => wait.push(() => r(dem.slice(0)))) } as unknown as TileSource, area: AreaDef = makeArea(10, 50, 0, 'DE'), b = new Backdrop(area, s);

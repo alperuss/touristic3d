@@ -2,16 +2,17 @@ import { describe, expect, it } from 'vitest';
 import earcut from 'earcut';
 import { DataUtils } from 'three';
 import { synthCell } from '../dev/ground-synth';
-import { CELL_Z, GRID, Mat } from '../src/contracts';
+import { CELL_Z, GRID, Mat, type BridgeDef } from '../src/contracts';
 import { makeArea, Frame, keyTile, tileKey } from '../src/geo/frame';
 import { superOf } from '../src/model/land/bridge';
 import { thin, type Station } from '../src/model/land/stations';
 import { buildCell, buildSheet, single } from '../src/model/land/cell';
+import { Decks } from '../src/model/land/family';
 import { FarLand, snowLine } from '../src/model/land/far';
 import { lookOf } from '../src/model/land/palette';
 import { partition } from '../src/model/land/partition';
 import { half, Pen, type LandMesh } from '../src/model/land/pen';
-import { cellInput } from '../src/model/land/surface';
+import { cellInput, type BlockInput } from '../src/model/land/surface';
 
 const look = lookOf('TR', 41, 29), area = (m: LandMesh, up = 0.3) => { let s = 0; const P = m.position, I = m.index; for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], y = (P[b + 2] - P[a + 2]) * (P[c] - P[a]) - (P[b] - P[a]) * (P[c + 2] - P[a + 2]); if (m.normal[I[i] * 4 + 1] > up * 127) s += y / 2; } return s; };
 describe('pen', () => {
@@ -60,4 +61,12 @@ it('two crossings on the same metres are painted once, the two halves around an 
 it('a straight line keeps its ends only, a bend and a hump stay', () => {
   const st = (f: (i: number) => [number, number]) => Array.from({ length: 21 }, (_, i) => ({ s: i * 5, x: i * 5, z: f(i)[0], y: f(i)[1] }) as Station), far = () => 1000;
   expect(thin(st(() => [0, 3]), 0.05, 0.03, far)).toEqual([0, 20]); expect(thin(st(() => [0, 3]), 0.05, 0.03, () => 26)).toEqual([0, 5, 10, 15, 20]); expect(thin(st((i) => [i === 7 ? 1 : 0, 0]), 0.05, 0.03, far)).toContain(7); expect(thin(st((i) => [0, i === 9 ? 0.5 : 0]), 0.05, 0.03, far)).toContain(9);
+});
+
+describe('decks side by side', () => {
+  const cell = (x: number, z: number) => ({ cx: x, cz: z, w: 400, d: 400, height: new Float32Array(625).fill(2), ground: { v: new Float32Array(), index: new Uint32Array(), range: new Uint32Array(19) }, water: { v: new Float32Array(), index: new Uint32Array() } });
+  const block: BlockInput = { cx: 0, cz: 0, w: 1600, d: 1600, cells: Array.from({ length: 16 }, (_, i) => cell((i % 4) * 400 - 600, (i >> 2) * 400 - 600)) };
+  const deck = (id: string, z: number, width: number, kind: BridgeDef['kind'] = 'road'): BridgeDef => ({ id, kind, width, thickness: 1, pts: [-60, 9, z, 0, 10, z, 60, 9, z], overWater: false, span: 30, sidewalk: kind === 'road' ? 1.5 : 0 }), pair = [deck('a', 0, 9), deck('b', 6.3, 3, 'foot'), deck('far', 80, 9)];
+  it('are one bridge', () => { const [a, b, far] = new Decks({ ...block, bridges: pair }).list; expect(b.lead).toBe(a); expect(a.members).toEqual([b]); expect(far.lead).toBe(far); expect(a.R * 2).toBeCloseTo(4.5 + 7.8, 1); });
+  it('have no railing between them', () => { const D = new Decks({ ...block, bridges: pair }), [a] = D.list, q = a.st[1], s = q.lz > 0 ? 1 : -1; expect(D.joined(a, q, s)).toBe(true); expect(D.joined(a, q, -s)).toBe(false); });
 });

@@ -7,10 +7,10 @@ import { createStage } from './stage';
 import { synthCell } from './ground-synth';
 import type { AreaDef, BlockData, CellData } from '../src/contracts';
 import type { TileSource } from '../src/geo/tiles';
-import { Water, type BlockPart } from '../src/world/ground/Water';
-import { GroundLayer } from '../src/world/ground/GroundLayer';
-import { Bridges } from '../src/world/ground/Bridges';
-import { Backdrop } from '../src/world/ground/Backdrop';
+import { Water, type BlockPart } from '../src/model/land';
+import { GroundLayer } from '../src/model/land';
+import { Bridges } from '../src/model/land';
+import { Backdrop } from '../src/model/land';
 
 const S = createStage({ cam: [8, 1.7, 14], look: [0, 0.6, 0], ground: false }), q = S.q, num = (k: string, d: number) => Number(q.get(k) ?? d), country = q.get('country') ?? 'TR', lat = num('lat', 41), lon = num('lon', 28.977);
 const stat: Record<string, unknown> = {}; (window as never as { stat: unknown }).stat = stat;
@@ -24,7 +24,7 @@ else {
 }
 const layer = new GroundLayer(country, lat), cam = S.camera.position, tgt = S.controls.target;
 const cellAt = (x: number, z: number) => cells.find((c) => Math.abs(x - c.cx) <= c.w / 2 && Math.abs(z - c.cz) <= c.d / 2);
-const { Lattice } = await import('../src/world/ground/mesh'), yAt = (x: number, z: number) => { const c = cellAt(x, z); return c ? new Lattice(c.height, 25, 25, c.w, c.d).y(x - c.cx, z - c.cz) : 0; };
+const { Lattice } = await import('../src/model/land/lattice'), yAt = (x: number, z: number) => { const c = cellAt(x, z); return c ? new Lattice(c.height, 25, 25, c.w, c.d).y(x - c.cx, z - c.cz) : 0; };
 const g0 = yAt(cam.x, cam.z); cam.y += g0; tgt.y += yAt(tgt.x, tgt.z); S.controls.update(); stat.groundY = g0;
 let tris = 0, ms = 0;
 for (const c of cells) {

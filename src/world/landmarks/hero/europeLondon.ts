@@ -1,4 +1,4 @@
-/** Tower Bridge and the Palace of Westminster. The deck of the bridge belongs to world/ground/Bridges, the clock tower of the palace to classics.ts. */
+/** Tower Bridge and the Palace of Westminster. The deck of the bridge belongs to model/land/Bridges, the clock tower of the palace to classics.ts. */
 import { type Builder, K, type Op, type P2, PI, rect, tint } from '../shrines/kit';
 import { cornice, row, stringc } from '../shrines/parts';
 import { pinnacle } from '../shrines/church';

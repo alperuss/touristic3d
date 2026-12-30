@@ -5,7 +5,9 @@
  */
 import { smoothstep } from '../../core/math';
 import { add, dot, type V3 } from './sdf';
-import type { Weights } from './mesh';
+
+/** bone, weight, bone, weight ... */
+export type Weights = number[];
 
 export const enum B {
   Hips, Spine1, Spine2, Spine3, Neck, Head, EyeR, EyeL, Lids, Pack, Cam, Phone, Card,
