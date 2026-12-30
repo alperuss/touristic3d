@@ -10,7 +10,7 @@ import type { BridgeDef, RailDef } from '../contracts';
 import type { BlockContext } from './context';
 import { arc, hyp, inRings, lengths, ribbon } from './polyops';
 import { SegGrid, isFootClass, type RoadEdge } from './roads';
-import type { Feat } from './tiles';
+import { area2, type Feat } from './tiles';
 
 /** where an edge runs */
 export const enum Place { Land, Deck, Under /* not visible from the street */ }
@@ -51,6 +51,11 @@ export function placeEdges(ctx: BlockContext): Map<string, Place> {
       p = deck ? Place.Deck : car ? (high && !land ? Place.Under : Place.Land) : high || !land || inside > len * 0.5 ? Place.Under : Place.Land;
     }
     for (const e of part) out.set(e.id, p);
+  }
+  // a short stretch without tags between two decks of the same street is a gap in the map, not a landing
+  for (const [k0, l0] of at) for (const d of l0) {
+    if (d.kind !== 'road' || out.get(d.id) !== Place.Deck) continue; const run: RoadEdge[] = []; let k = k0, len = 0;
+    while (len < 120) { const e = at.get(k)!.find((o) => o !== d && !run.includes(o) && o.kind === 'road' && (o.id.slice(0, 36) === d.id.slice(0, 36) || (!!d.name && o.name === d.name)) && o.cls !== 'steps' && !o.tunnel); if (!e) break; if (out.get(e.id) === Place.Deck) { for (const o of run) out.set(o.id, Place.Deck); break; } if (out.get(e.id) !== Place.Land || at.get(k)!.some((o) => o !== e && o !== d && !run.includes(o) && o.kind === 'road' && out.get(o.id) === Place.Land)) break; run.push(e); len += e.len; k = e.a === k ? e.b : e.a; }
   }
   return out;
 }
@@ -93,9 +98,13 @@ interface Group {
   n: number; d: number; h: Float64Array /* heights at stations i*d */; off: number;
   L: Float32Array; R: Float32Array; cL: Float32Array; cR: Float32Array; // deck edge and kerb, left and right of the centre line
   ramp: [number, number]; // length of the approach on land that was added at each end
+  /** water span of a bridge that goes on beyond the block border, along pts */
+  over?: [number, number]; great?: ReturnType<typeof great>; exact?: boolean /* pylons are mapped */; tower?: { top: number; stone: boolean };
   hold: Hold[]; joins: { s: number; g: Group; t: number }[];
   need: Float64Array; easy: Float64Array /* wishes that only gentle slopes may fulfil */; ground: Float64Array;
 }
+/** height of a deck of this level over the land; upper railway levels are lower than two road storeys */
+const storey = (fam: Fam, lv: number) => (fam === 'rail' ? 5.6 + 3.6 * (lv - 1) : 5.6 * lv);
 const BIN = 3, famOf = (e: RoadEdge): Fam => (e.kind === 'rail' ? 'rail' : isFootClass(e.cls) ? 'foot' : 'car'), TRAM = new Set(['tram', 'light_rail']);
 const RANK: Record<string, number> = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2, residential: 1, unclassified: 1, living_street: 1 };
 /** steepest slope a deck may take to clear an obstacle / to give ships room */
@@ -210,7 +219,7 @@ function buildDecks(ctx: BlockContext): DeckIndex {
   const link = (g: Group) => {
     g.hold = []; g.joins = []; const done = new Set<string>();
     for (const l of g.lines) for (const p of l.pieces) for (const k of [p.e.a, p.e.b]) {
-      if (done.has(k)) continue; done.add(k); const [x, z] = posOf(p.e, k), q = project(g.pts, g.cum, x, z); if (landed(k, l.fam === 'rail').length) g.hold.push({ s: q.s, y: ctx.y(x, z) + 0.03 });
+      if (done.has(k)) continue; done.add(k); const [x, z] = posOf(p.e, k), q = project(g.pts, g.cum, x, z); if (landed(k, l.fam === 'rail').length) { g.hold.push({ s: q.s, y: ctx.y(x, z) + 0.03 }); }
       for (const o of onDeck.get(k)!) if (o !== g && at.get(k)!.some((e) => same(e, p.e))) { const t = project(o.pts, o.cum, x, z); g.joins.push({ s: q.s, g: o, t: t.s }); }
     }
   };
@@ -266,16 +275,22 @@ function buildDecks(ctx: BlockContext): DeckIndex {
   for (const g of groups) for (const j of g.joins) { const [x, z] = arc(g.cum, g.pts, j.s); j.t = project(j.g.pts, j.g.cum, x, z).s; }
 
   // --- stations and wishes ---------------------------------------------------------------
-  let total = 0; const hints = HINTS.get(ctx) ?? [], spanOf = new Map<Group, number>(), canals: { g: Group; s0: number; s1: number }[] = [];
+  let total = 0; const hints = HINTS.get(ctx) ?? [], spanOf = new Map<Group, number>(), reach = new Map<Group, [number, number]>(), canals: { g: Group; s0: number; s1: number }[] = [];
   for (const g of groups) {
     g.n = Math.max(3, Math.ceil(g.len / 5) + 1); g.d = g.len / (g.n - 1); g.off = total; total += g.n; g.need = new Float64Array(g.n).fill(-Infinity); g.easy = new Float64Array(g.n).fill(-Infinity); g.ground = new Float64Array(g.n); g.h = new Float64Array(g.n);
+    g.great = great(ctx, g);
     const lv = Math.min(3, g.level), long = g.len - g.ramp[0] - g.ramp[1] > 90 && g.fam !== 'foot' && g.main.pieces.some((p) => p.e.level > 0);
-    for (let i = 0; i < g.n; i++) { const [x, z] = arc(g.cum, g.pts, i * g.d); g.ground[i] = ctx.y(x, z); if (!wet.poly(x, z)) g.need[i] = g.ground[i] + 0.05; if (long) g.easy[i] = g.ground[i] + 5.6 * lv; }
+    for (let i = 0; i < g.n; i++) { const [x, z] = arc(g.cum, g.pts, i * g.d); g.ground[i] = ctx.y(x, z); if (!wet.poly(x, z)) g.need[i] = g.ground[i] + 0.05; if (long) g.easy[i] = g.ground[i] + storey(g.fam, lv); }
     // water: ships and boats want to pass
     const m = Math.max(1, Math.round(g.len / 2)), st = g.len / m; let run = -1; for (let i = 0; i <= m + 1; i++) {
-      const p = i <= m ? arc(g.cum, g.pts, i * st) : null, w = p !== null && wet.water(p[0], p[1]); if (w && run < 0) run = i; if (w || run < 0) continue; const s0 = run * st, s1 = (i - 1) * st, W = s1 - s0 + 2, mid = arc(g.cum, g.pts, (s0 + s1) / 2), poly = wet.poly(mid[0], mid[1]), y = poly ? ctx.waterY(mid[0], mid[1]) : ctx.y(mid[0], mid[1]) - 0.8; if (W < 30) canals.push({ g, s0: s0 - st, s1: s1 + st }); run = -1; spanOf.set(g, Math.max(spanOf.get(g) ?? 0, W));
-      const c = W < 8 ? 0.8 : W < 30 ? (g.fam === 'foot' ? 2 : 2.4) : Math.min(65, Math.max(4, 0.085 * W)); for (let k = Math.max(0, Math.ceil(s0 / g.d)); k * g.d <= s1; k++) { const u = (2 * (k * g.d - s0)) / Math.max(1, s1 - s0) - 1, v = y + thick(g) + c * (1 - 0.3 * u * u); if (W < 30) g.need[k] = Math.max(g.need[k], Math.min(v, g.ground[k] + thick(g) + (W < 8 ? 1 : 1.6)), g.ground[k] + (g.steep ? 0 : 0.4 * (1 - u * u))); /* a canal bridge starts from the banks, whatever the noisy water level says */ else g.easy[k] = Math.max(g.easy[k], v); if (W >= 30) g.need[k] = Math.max(g.need[k], y + thick(g) + 0.7); }
+      const p = i <= m ? arc(g.cum, g.pts, i * st) : null, w = p !== null && wet.water(p[0], p[1]); if (w && run < 0) run = i; if (w || run < 0) continue; const s0 = run * st, s1 = (i - 1) * st, W = s1 - s0 + 2, mid = arc(g.cum, g.pts, (s0 + s1) / 2), poly = wet.poly(mid[0], mid[1]), y = poly ? ctx.waterY(mid[0], mid[1]) : ctx.y(mid[0], mid[1]) - 0.8; if (W < 30) canals.push({ g, s0: s0 - st, s1: s1 + st }); run = -1; if (W > (spanOf.get(g) ?? 0)) { spanOf.set(g, W); reach.set(g, [s0 - 1, s1 + 1]); }
+      const c = W < 8 ? 0.8 : W < 30 ? (g.fam === 'foot' ? 2 : 2.4) : g.great ? g.great.h - thick(g) : Math.min(65, Math.max(4, 0.085 * W)); for (let k = Math.max(0, Math.ceil(s0 / g.d)); k * g.d <= s1; k++) { const u = (2 * (k * g.d - s0)) / Math.max(1, s1 - s0) - 1, v = y + thick(g) + c * (1 - 0.3 * u * u); if (W < 30) g.need[k] = Math.max(g.need[k], Math.min(v, g.ground[k] + thick(g) + (W < 8 ? 1 : 1.6)), g.ground[k] + (g.steep ? 0 : 0.4 * (1 - u * u))); /* a canal bridge starts from the banks, whatever the noisy water level says */ else g.easy[k] = Math.max(g.easy[k], v); if (W >= 30) g.need[k] = Math.max(g.need[k], y + thick(g) + 0.7); }
     }
+  }
+  // a viaduct that ends in a tunnel runs level into the hillside: it neither climbs the slope above its mouth nor hangs loose
+  for (const g of groups) if (g.fam === 'rail') for (const side of [0, 1] as const) {
+    const k = endOf(g.main, side), [x, z] = posOf(g.main.pieces[side ? g.main.pieces.length - 1 : 0].e, k), i0 = side ? g.n - 1 : 0, e = [...g.easy].filter(Number.isFinite).sort((a, b) => a - b); if (!inside(x, z) || !e.length || g.hold.some((h) => Math.abs(h.s - i0 * g.d) < 40) || Math.abs(project(g.pts, g.cum, x, z).s - i0 * g.d) > 8 || !at.get(k)!.some((q) => q.kind === 'rail' && place.get(q.id) === Place.Under)) continue;
+    const y = Math.min(g.ground[i0], e[e.length >> 1]); g.hold.push({ s: i0 * g.d, y }); for (let n = 0, i = i0; n * g.d < 220 && i >= 0 && i < g.n && g.ground[i] > y - 1; n++, i += side ? -1 : 1) g.need[i] = -Infinity;
   }
   for (const o of over) for (let i = Math.max(0, Math.floor((o.s - o.w) / o.g.d)); i <= Math.min(o.g.n - 1, Math.ceil((o.s + o.w) / o.g.d)); i++) o.g.need[i] = Math.max(o.g.need[i], o.y);
   // the line crosses the block border: both blocks have to come to the same height from what both can see
@@ -283,7 +298,10 @@ function buildDecks(ctx: BlockContext): DeckIndex {
     const ax = g.pts[i - 2], az = g.pts[i - 1], dx = g.pts[i] - ax, dz = g.pts[i + 1] - az; for (const [t, q] of [[(R.x0 - ax) / dx, 0], [(R.x1 - ax) / dx, 0], [(R.z0 - az) / dz, 1], [(R.z1 - az) / dz, 1]]) {
       if (!(t >= 0 && t < 1)) continue; const x = ax + dx * t, z = az + dz * t; if (q ? x < R.x0 - 1 || x > R.x1 + 1 : z < R.z0 - 1 || z > R.z1 + 1) continue; const s = g.cum[i / 2 - 1] + t * (g.cum[i / 2] - g.cum[i / 2 - 1]), hint = hints.find((h) => hyp(h.x - x, h.z - z) < 25); if (hint) { g.hold.push({ s, y: hint.y, rim: true }); continue; }
       // only what is the same in both blocks: the edge itself, not the average of the group
-      const here = pieceAt(g, x, z), V = 27, near = g.hold.filter((h) => Math.abs(h.s - s) < V), lv = Math.min(3, Math.max(1, here.level)), wetHere = wet.poly(x, z); let y = ctx.y(x, z) + (here.level > 0 || wetHere ? (g.fam === 'foot' ? 3.2 : 5.6 * lv) : 0.05); if (wetHere) y = canals.some((c) => c.g === g && s >= c.s0 && s <= c.s1) ? ctx.y(x, z) + thick(g) + 0.8 : Math.max(ctx.y(x, z) + 0.2, ctx.waterY(x, z) + (g.fam === 'foot' ? 5 : 8));
+      const here = pieceAt(g, x, z), V = 27, near = g.hold.filter((h) => Math.abs(h.s - s) < V), lv = Math.min(3, Math.max(1, here.level)), wetHere = wet.poly(x, z); let y = ctx.y(x, z) + (here.level > 0 || wetHere ? (g.fam === 'foot' ? 3.2 : storey(g.fam, lv)) : 0.05); if (wetHere) y = canals.some((c) => c.g === g && s >= c.s0 && s <= c.s1) ? ctx.y(x, z) + thick(g) + 0.8 : Math.max(ctx.y(x, z) + 0.2, ctx.waterY(x, z) + (g.fam === 'foot' ? 5 : 8));
+      if (wetHere && !canals.some((c) => c.g === g && s >= c.s0 && s <= c.s1)) { // the bridge goes on: how far the water reaches on both sides tells how high it stands and where its towers are
+        const l = hyp(dx, dz) || 1, [a, b] = crossing(ctx, x, z, dx / l, dz / l), W = a + b, form = formOf(ctx, g, s); if (g.great) y = ctx.waterY(x, z) + g.great.h; else if (W > 150 && (form ? form !== 'beam' : W > 350 && (g.fam !== 'car' || (RANK[here.cls] ?? 0) > 2))) { y = Math.max(y, ctx.waterY(x, z) + thick(g) + Math.min(65, 0.085 * W)); g.over = [s - a, s + b]; }
+      }
       for (const o of over) if (o.g === g && Math.abs(o.s - s) < V) y = Math.max(y, ctx.y(x, z) + o.c) /* the land beyond the border is not known here */; for (const h of near) y = Math.min(y, h.y + steepest(g) * 0.7 * Math.abs(h.s - s)); g.hold.push({ s, y, rim: true });
     }
   }
@@ -291,7 +309,7 @@ function buildDecks(ctx: BlockContext): DeckIndex {
   const held = new Set<Group>(), comp = (g0: Group) => { const l = [g0]; held.add(g0); for (let i = 0; i < l.length; i++) for (const j of l[i].joins) if (!held.has(j.g)) { held.add(j.g); l.push(j.g); } return l; };
   const top = new Map<Group, number>(); for (const g0 of groups) {
     if (held.has(g0)) continue; const c = comp(g0); if (c.some((g) => g.hold.length)) continue; const st = stairs.filter((s) => c.some((g) => ([0, 1] as const).some((k) => onDeck.get(endOf(s, k))?.includes(g))));
-    for (const g of c) { const est = st.length ? st.reduce((a, s) => a + 0.5 * s.len, 0) / st.length : 0, base = Math.max(...g.ground); top.set(g, base + (st.length ? Math.min(6, Math.max(2.5, est)) : g.fam === 'foot' ? 0.1 : 5.6 * Math.min(3, g.level))); if (!st.length && g.fam === 'foot') for (const s of [0, g.len]) g.hold.push({ s, y: g.ground[s ? g.n - 1 : 0] + 0.03 }); }
+    for (const g of c) { const est = st.length ? st.reduce((a, s) => a + 0.5 * s.len, 0) / st.length : 0, base = Math.max(...g.ground); top.set(g, base + (st.length ? Math.min(6, Math.max(2.5, est)) : g.fam === 'foot' ? 0.1 : storey(g.fam, Math.min(3, g.level)))); if (!st.length && g.fam === 'foot') for (const s of [0, g.len]) g.hold.push({ s, y: g.ground[s ? g.n - 1 : 0] + 0.03 }); }
   }
   // --- how high can every station get? shortest paths from all fixed points, slope as cost ---
   const cone = (f: (g: Group) => number): Float64Array => {
@@ -301,11 +319,13 @@ function buildDecks(ctx: BlockContext): DeckIndex {
     for (const s of stairs) { const e = ([0, 1] as const).map((k) => { const key = endOf(s, k), g = onDeck.get(key)?.[0], x = s.pts[k ? s.pts.length - 2 : 0], z = s.pts[k ? s.pts.length - 1 : 1]; return g ? { i: st(g, project(g.pts, g.cum, x, z).s), y: 0 } : { i: -1, y: ctx.y(x, z) }; }); if (e[0].i >= 0 && e[1].i >= 0) add(e[0].i, e[1].i, 0.62 * s.len); else for (const [a, b] of [e, [e[1], e[0]]]) if (a.i >= 0 && b.i < 0) push(a.i, b.y + 0.62 * s.len); }
     for (let i = heap.pop(); i >= 0; i = heap.pop()) { const v = heap.last; if (v > o[i] + 1e-9) continue; const g = own[i], c = f(g) * g.d; if (i > g.off) push(i - 1, v + c); if (i < g.off + g.n - 1) push(i + 1, v + c); for (const [j, w] of links.get(i) ?? []) push(j, v + w); } return o;
   };
-  const hard = cone(steepest), soft = cone(gentle), solved = new Set<Group>();
+  const hard = cone(steepest), soft = cone((g) => ((spanOf.get(g) ?? 0) > 280 && g.fam !== 'rail' ? 0.05 : gentle(g))), solved = new Set<Group>();
   for (let round = 0; round < 3; round++) {
     const prev = new Map(groups.map((g) => [g, g.h.slice()])); solved.clear();
     for (const g of sorted) {
-      const n = g.n, w = new Float64Array(n), t = new Float64Array(n), lo = new Float64Array(n); for (let i = 0; i < n; i++) lo[i] = Math.max(Math.min(g.need[i], hard[g.off + i]), Math.min(g.easy[i], soft[g.off + i]));
+      const n = g.n, w = new Float64Array(n), t = new Float64Array(n), lo = new Float64Array(n); const wish = new Float64Array(n), R0 = reach.get(g); for (let i = 0; i < n; i++) wish[i] = Math.min(g.easy[i], soft[g.off + i]);
+      if (R0) { const a = Math.max(0, Math.ceil(R0[0] / g.d)), b = Math.min(n - 1, Math.floor(R0[1] / g.d)), m = (a + b) >> 1; for (let i = m + 1; i <= b; i++) wish[i] = Math.min(wish[i], wish[i - 1]); for (let i = m - 1; i >= a; i--) wish[i] = Math.min(wish[i], wish[i + 1]); } // over water a deck rises to its middle and falls again, stairs along it make no waves
+      for (let i = 0; i < n; i++) lo[i] = Math.max(Math.min(g.need[i], hard[g.off + i]), wish[i]);
       if (round) for (const o of groups) { if (o === g || o.level >= g.level || o.weight < 1) continue; for (let i = 0; i < n; i++) { const [x, z] = arc(g.cum, g.pts, i * g.d); if (!nearBox(o, x, z)) continue; const q = project(o.pts, o.cum, x, z), b = Math.min(o.L.length - 1, Math.floor(q.s / BIN)); if (q.o > 0 ? q.d > o.L[b] + 2 : q.d > o.R[b] + 2) continue; const f = Math.min(o.n - 1.001, q.s / o.d), k = Math.floor(f), v = prev.get(o)!, y = v[k] + (v[k + 1] - v[k]) * (f - k) + (o.fam === 'rail' ? 5.5 : o.fam === 'car' ? 5 : 2.5) + thick(g); lo[i] = Math.max(lo[i], Math.min(y, hard[g.off + i])); } }
       const tgt = top.get(g); for (let i = 0; i < n; i++) if (tgt !== undefined) { w[i] = 2e-3; t[i] = Math.min(tgt, hard[g.off + i]); }
       const hold = (s: number, y: number, k: number) => { const f = Math.min(n - 1.000001, Math.max(0, s / g.d)), i = Math.floor(f), a = f - i; for (const [q, c] of [[i, 1 - a], [i + 1, a]]) if (c > 0.02) { const W = k * c; t[q] = (t[q] * w[q] + y * W) / (w[q] + W); w[q] += W; } };
@@ -326,6 +346,13 @@ function buildDecks(ctx: BlockContext): DeckIndex {
   const names = ctx.infra.filter((f) => f.name && (f.sub === 'bridge' || f.cls === 'bridge' || f.cls === 'viaduct')), bridges: BridgeDef[] = [];
   // a footway that goes straight up is a lift, not a deck
   const lift = (g: Group) => g.fam === 'foot' && !g.steep && g.len < 9 && Math.abs(g.h[g.n - 1] - g.h[0]) > 0.7 * g.len;
+  // pylons are mapped as buildings: they tell where the main span begins and ends
+  const towers = ctx.buildings.map((b) => pylonOf(ctx, b)).filter((t) => !!t);
+  for (const g of groups) if (g.great) { g.over = g.great.over; g.exact = true; } else if ((spanOf.get(g) ?? 0) > 60) {
+    const o = (g.over ??= reach.get(g)!), near = g.fam === 'foot' ? [] : towers.map((t) => ({ t: t!, q: project(g.pts, g.cum, t!.x, t!.z) })).filter(({ q, t }) => q.s > 1 && q.s < g.len - 1 && q.d < Math.max(g.L[Math.min(g.L.length - 1, Math.floor(q.s / BIN))] || 0, g.R[Math.min(g.R.length - 1, Math.floor(q.s / BIN))] || 0) + 6 + t.half * 0.5).sort((a, b) => a.q.s - b.q.s); if (!near.length) continue;
+    const a = near[0].q.s, b = near[near.length - 1].q.s, c = (o[0] + o[1]) / 2; g.exact = true; g.tower = { top: near[0].t.y + near[0].t.h, stone: near[0].t.half > 13 };
+    g.over = b - a > 60 ? [a, b] : a < c ? [a, o[1] - Math.max(0, a - o[0])] : [o[0] + Math.max(0, o[1] - a), a];
+  }
   for (const g of groups) if (!lift(g)) emit(ctx, g, names, wet, spanOf.get(g) ?? 0, bridges, low);
   for (const s of stairs) if (Math.abs(s.y[0] - s.y[1]) > 0.5) { const p: number[] = []; for (let i = 0; i < s.cum.length; i++) p.push(s.pts[i * 2], s.y[0] + ((s.y[1] - s.y[0]) * s.cum[i]) / s.len, s.pts[i * 2 + 1]); bridges.push({ id: `steps:${s.id}`, name: s.name, kind: 'foot', width: Math.max(1.6, s.hw * 2), thickness: 0.3, pts: p, overWater: false, span: s.len, sidewalk: 0 }); }
   return { place, bridges, rails: railsOf(ctx, place, y), y, low };
@@ -352,6 +379,37 @@ class Heap {
   pop(): number { const n = this.v.length; if (!n) return -1; const r = this.k[0]; this.last = this.v[0]; const v = this.v.pop()!, k = this.k.pop()!; if (n > 1) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n - 1) break; if (c + 1 < n - 1 && this.v[c + 1] < this.v[c]) c++; if (this.v[c] >= v) break; this.v[i] = this.v[c]; this.k[i] = this.k[c]; i = c; } this.v[i] = v; this.k[i] = k; } return r; }
 }
 
+/** water in front of and behind a point on a line: both blocks at a border come to the same answer */
+function crossing(ctx: BlockContext, x: number, z: number, tx: number, tz: number): [number, number] {
+  const F = 1500, near = (ctx.shores ?? []).filter((p) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; const r = p[0]; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); b = Math.min(b, r[i + 1]); d = Math.max(d, r[i + 1]); } return Math.max(a, Math.min(x - F * tx, x + F * tx)) <= Math.min(c, Math.max(x - F * tx, x + F * tx)) && Math.max(b, Math.min(z - F * tz, z + F * tz)) <= Math.min(d, Math.max(z - F * tz, z + F * tz)); });
+  const go = (k: number) => { let s = 0, last = 0; for (; s < F && s - last < 45 /* piers and islets of the bridge itself */; s += 6) if (near.some((p) => inRings(p, x + tx * k * s, z + tz * k * s))) last = s; return last; }; return [go(-1), go(1)];
+}
+/** buildings that are parts of a bridge: tall slim ones are its pylons (their height and place are known), low ones its piers and anchorages */
+export function bridgePart(ctx: BlockContext, b: BlockContext['buildings'][number]): boolean {
+  if (b.f.cls === 'bridge_structure') return true; const h = Number(b.f.p.height ?? 0); if (h < 30 || b.f.cls || b.f.name) return false; const c = mean(b.rings[0]); if (h < 2.2 * Math.sqrt(Math.abs(area2(b.rings[0])))) return false; return ctx.infra.some((f) => f.type === 3 && f.cls === 'bridge' && inRings(f.parts, c[0], c[1]));
+}
+const mean = (r: number[]): [number, number] => { let x = 0, z = 0; for (let i = 0; i < r.length; i += 2) { x += r[i]; z += r[i + 1]; } return [(2 * x) / r.length, (2 * z) / r.length]; };
+function pylonOf(ctx: BlockContext, b: BlockContext['buildings'][number]): { x: number; z: number; y: number; h: number; half: number } | null {
+  const h = Number(b.f.p.height ?? 0); if (h < 30 || !bridgePart(ctx, b)) return null; const [x, z] = mean(b.rings[0]); return { x, z, y: ctx.y(x, z), h, half: Math.sqrt(Math.abs(area2(b.rings[0]))) / 2 };
+}
+const FORM: Record<string, BridgeDef['form']> = { beam: 'beam', arch: 'arch', humpback: 'arch', truss: 'truss', cantilever: 'truss', suspension: 'suspension', 'cable-stayed': 'stayed' };
+/** Great bridges are cut by block borders and seldom tagged in full: middle of the main span (lat, lon), its length, height of the deck over the water, colour of the steel. */
+const GREAT: [number, number, number, number, NonNullable<BridgeDef['form']>, number][] = [
+  [-33.85222, 151.21056, 503, 49, 'arch', 0x59646a], [37.81972, -122.47861, 1280, 67, 'suspension', 0xb2452f], [41.04556, 29.03444, 1074, 64, 'suspension', 0xb9bfc2], [41.09111, 29.06111, 1090, 64, 'suspension', 0xb9bfc2], [41.20278, 29.11167, 1408, 64, 'suspension', 0xc9ccca],
+  [38.6892, -9.1771, 1013, 70, 'suspension', 0xa8402f], [35.6365, 139.7636, 570, 52, 'suspension', 0xe2e4e2], [22.3514, 114.0744, 1377, 62, 'suspension', 0xc6cac9], [40.8517, -73.9527, 1067, 65, 'suspension', 0x9aa2a4], [40.6066, -74.0447, 1298, 69, 'suspension', 0x97a3a6],
+  [34.6162, 135.0216, 1991, 66, 'suspension', 0xa9b8b0], [53.7064, -0.45, 1410, 30, 'suspension', 0xcfcbc0], [47.49889, 19.04361, 202, 11, 'suspension', 0x7d8a80], [47.49028, 19.04889, 290, 12, 'suspension', 0xe8e8e4], [55.575, 12.8267, 490, 57, 'stayed', 0xc4c2ba], [-36.8292, 174.7458, 243, 43, 'truss', 0x8d989c],
+];
+/** the great bridge a deck belongs to: main span along pts and wanted height */
+function great(ctx: BlockContext, g: Group): { over: [number, number]; h: number; form: NonNullable<BridgeDef['form']>; paint: number } | null {
+  for (const [lat, lon, span, h, form, paint] of GREAT) { const x = ctx.frame.x(lon), z = ctx.frame.z(lat), n = g.cum.length; if (Math.abs(x - g.pts[0]) > 4000 || Math.abs(z - g.pts[1]) > 4000) continue; let q = project(g.pts, g.cum, x, z);
+    if (q.s < 0.5 || q.s > g.len - 0.5) { const e = q.s < 1 ? 0 : 1, i = e ? n - 1 : 0, j = e ? n - 2 : 1, dx = g.pts[i * 2] - g.pts[j * 2], dz = g.pts[i * 2 + 1] - g.pts[j * 2 + 1], l = hyp(dx, dz) || 1, a = ((x - g.pts[i * 2]) * dx + (z - g.pts[i * 2 + 1]) * dz) / l; q = { ...q, s: e ? g.len + a : -a, d: Math.abs((x - g.pts[i * 2]) * dz - (z - g.pts[i * 2 + 1]) * dx) / l }; if (a > span) continue; }
+    if (q.d < 90 && g.fam !== 'foot' || q.d < 45) return { over: [q.s - span / 2, q.s + span / 2], h, form, paint }; } return null;
+}
+/** structure of the mapped bridge outline below the deck */
+function formOf(ctx: BlockContext, g: Group, s0?: number): BridgeDef['form'] {
+  const S = g.over ? [0.5, 0.2, 0.8, 0.02, 0.98].map((t) => g.over![0] + (g.over![1] - g.over![0]) * t).filter((s) => s > 0 && s < g.len) : []; if (s0 !== undefined) S.unshift(s0, s0 - 20, s0 + 20);
+  for (const s of [...S, g.len * 0.5, g.len * 0.3, g.len * 0.7]) { const [x, z] = arc(g.cum, g.pts, Math.min(g.len, Math.max(0, s))); for (const f of ctx.infra) { if (f.type !== 3 || f.cls !== 'bridge' || !inRings(f.parts, x, z)) continue; const m = /"bridge:structure":\s*"([a-z-]+)"/.exec(String(f.p.source_tags ?? '')), k = m && FORM[m[1]]; if (k) return k; } } return undefined;
+}
 /** cuts a deck into pieces of constant width */
 function emit(ctx: BlockContext, g: Group, names: Feat[], wet: Wet, water: number, out: BridgeDef[], low: DeckIndex['low']) {
   const nb = g.L.length, runs: { a: number; b: number; L: number; R: number }[] = []; for (let i = 1; i < nb; i++) for (const k of ['L', 'R'] as const) if (Number.isNaN(g[k][i])) g[k][i] = g[k][i - 1]; for (let i = nb - 2; i >= 0; i--) for (const k of ['L', 'R'] as const) if (Number.isNaN(g[k][i])) g[k][i] = g[k][i + 1];
@@ -359,12 +417,15 @@ function emit(ctx: BlockContext, g: Group, names: Feat[], wet: Wet, water: numbe
   for (let i = 0; i < runs.length;) { const r = runs[i]; if (runs.length > 1 && (r.b - r.a) * BIN < 15) { const p = runs[i - 1], q = runs[i + 1], t = !p ? q : !q ? p : Math.abs(p.L + p.R - r.L - r.R) < Math.abs(q.L + q.R - r.L - r.R) ? p : q; t.a = Math.min(t.a, r.a); t.b = Math.max(t.b, r.b); t.L = Math.max(t.L, r.L); t.R = Math.max(t.R, r.R); runs.splice(i, 1); i = Math.max(0, i - 1); } else i++; }
   const mid = arc(g.cum, g.pts, g.len / 2), e = g.main.pieces.reduce((a, p) => (p.e.name && (!a.name || p.e.len > a.len) ? p.e : a), g.main.pieces[0].e), f = names.find((n) => (n.type === 3 ? inRings(n.parts, mid[0], mid[1]) : n.type === 2 ? n.parts.some((p) => project(p, lengths(p), mid[0], mid[1]).d < 12) : false)), kind = g.fam === 'car' ? 'road' : g.fam;
   let rise = 0, wetH = 0, isWet = false; for (let i = 0; i < g.n; i++) { const [x, z] = arc(g.cum, g.pts, i * g.d); rise = Math.max(rise, g.h[i] - g.ground[i]); if (wet.water(x, z)) { isWet = true; wetH = Math.max(wetH, g.h[i] - ctx.waterY(x, z)); } }
-  const span = isWet ? (wetH > 20 || water < 28 ? water : Math.min(water, Math.max(12, Math.min(60, 7 * wetH)))) : Math.min(g.len, Math.max(12, Math.min(40, 6 * rise)));
+  let form = g.great ? g.great.form : g.fam === 'rail' || isWet ? formOf(ctx, g) : undefined; if (form === 'arch' && !g.great && g.fam === 'rail' && g.level > 1) form = 'beam'; /* the arches carry the street below the railway */
+  const most = form === 'stayed' ? Math.max(60, 9 * wetH) : form === 'suspension' ? Math.max(70, 18 * wetH) : form === 'arch' && wetH > 11 ? 10 * wetH : form === 'truss' ? Math.max(30, 6 * wetH) : 0; // tall decks span far
+  const main: [number, number] | undefined = !g.over || !(g.exact || most > 0 || wetH > 20) ? undefined : ((c, l) => [c - l / 2, c + l / 2] as [number, number])((g.over[0] + g.over[1]) / 2, Math.min(g.over[1] - g.over[0], (!g.exact && most) || Infinity));
+  const span = main ? main[1] - main[0] : isWet && most ? Math.min(water, most) : isWet ? (wetH > 20 || water < 28 ? water : Math.min(water, Math.max(12, Math.min(60, 7 * wetH)))) : Math.min(g.len, Math.max(12, Math.min(40, 6 * rise)));
   for (const [k, r] of runs.entries()) {
     const s0 = k ? r.a * BIN : 0, s1 = k < runs.length - 1 ? r.b * BIN : g.len, o = (r.L - r.R) / 2, S = [s0]; for (let i = Math.floor(s0 / g.d) + 1; i * g.d < s1 - 0.3; i++) if (i * g.d > s0 + 0.3) S.push(i * g.d); for (let i = 1; i < g.cum.length - 1; i++) if (g.cum[i] > s0 + 0.3 && g.cum[i] < s1 - 0.3) S.push(g.cum[i]); S.push(s1); S.sort((a, b) => a - b);
     const p: number[] = []; let last = -1; for (const s of S) { if (s - last < 0.25 && s !== s1) continue; last = s; const [x, z] = arc(g.cum, g.pts, s), [nx, nz] = normal(g, s); p.push(x + nx * o, heightAt(g, s), z + nz * o); }
     let sw = Infinity, kerb = false; for (let i = r.a; i < r.b; i++) if (!Number.isNaN(g.cL[i])) { kerb = true; sw = Math.min(sw, (r.L - g.cL[i] + r.R - g.cR[i]) / 2); }
-    out.push({ id: runs.length > 1 ? `${g.id}~${k}` : g.id, name: f?.name ?? e.name, kind, width: r.L + r.R, thickness: Math.min(2.4, Math.max(g.fam === 'foot' ? 0.35 : 0.7, span / 24)), pts: thin(p), overWater: isWet, span, sidewalk: kerb && sw > 0.7 ? sw : 0 });
+    out.push({ id: runs.length > 1 ? `${g.id}~${k}` : g.id, name: f?.name ?? e.name, kind, width: r.L + r.R, thickness: Math.min(2.4, Math.max(g.fam === 'foot' ? 0.35 : 0.7, span / 24)), pts: thin(p), overWater: isWet, span, sidewalk: kerb && sw > 0.7 ? sw : 0, ...(form ? { form } : {}), ...(main ? { main: [main[0] - s0, main[1] - s0] as [number, number] } : {}), ...(g.tower ? { tower: g.tower } : {}), ...(g.great ? { paint: g.great.paint } : {}) });
   }
   // where the deck still lies on the land the street goes on below it
   const line = (p: number[], car: boolean, h: number) => { if (p.length >= 4) low.push({ p, car, h }); };

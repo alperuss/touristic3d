@@ -59,7 +59,7 @@ export interface CellData {
 }
 
 export type BridgeKind = 'road' | 'foot' | 'rail';
-export interface BridgeDef { id: string; name?: string; kind: BridgeKind; width: number; thickness: number; pts: number[] /* xyz.. deck surface centreline */; overWater: boolean; span: number /* longest free span, m */; sidewalk: number }
+export interface BridgeDef { id: string; name?: string; kind: BridgeKind; width: number; thickness: number; pts: number[] /* xyz.. deck surface centreline */; overWater: boolean; span: number /* longest free span, m */; sidewalk: number; form?: 'beam' | 'arch' | 'truss' | 'suspension' | 'stayed' /* structure, where the map knows it */; main?: [number, number] /* main span in metres along pts, may reach beyond both ends when the bridge goes on in the next block */; tower?: { top: number /* y */; stone: boolean } /* mapped pylons */; paint?: number /* colour of the steel */ }
 export interface RailDef { kind: 'tram' | 'rail' | 'subway' | 'funicular' | 'monorail'; pts: number[]; bridge: boolean }
 /** Worship buildings and towers that get a generated model instead of a box (mosque dome, church steeple, pagoda...). */
 export interface ShrineDef { kind: 'mosque' | 'church' | 'cathedral' | 'orthodox' | 'temple' | 'pagoda' | 'hindu' | 'synagogue'; x: number; y: number; z: number; heading: number; sx: number; sz: number; h: number; towers: { x: number; z: number; h: number }[]; seed: number; name?: string; id: string }
@@ -75,9 +75,11 @@ export interface NetPart {
   /** nodes lying on the block border, to be welded with the neighbour block */
   border: Uint32Array;
 }
-export interface DriveNet extends NetPart { oneway: Uint8Array /* 1 = a->b only (already oriented) */; half: Float32Array /* half carriageway width */; lanes: Uint8Array; speed: Uint8Array /* km/h */; bus: Uint8Array /* buses allowed even if cars are not */ }
+export interface DriveNet extends NetPart { oneway: Uint8Array /* 1 = a->b only (already oriented) */; half: Float32Array /* half carriageway width */; lanes: Uint8Array; speed: Uint8Array /* km/h */; bus: Uint8Array /* buses allowed even if cars are not */; under?: Uint8Array /* 1 = in a tunnel: nobody gets in or out of a taxi there */ }
 export interface RailNet extends NetPart { under: Uint8Array }
-export interface NetBlock { key: number; walk: NetPart; drive: DriveNet; rail: RailNet }
+export interface NetBlock { key: number; walk: NetPart; drive: DriveNet; rail: RailNet; lifts?: Lift[] }
+/** a cable car as far as the map tile shows it: x,z pairs */
+export interface Lift { name: string; pts: number[] }
 
 export interface BlockData { key: number; cells: CellData[]; nets: NetBlock; bridges: BridgeDef[]; rails: RailDef[]; shrines: ShrineDef[] }
 
@@ -219,6 +221,7 @@ export interface RouteOption {
   id: string; legs: Leg[]; duration: number; walk: number; transfers: number; climb: number; tags: RouteTag[];
   modes: Mode[];
   gap?: number;                        // metres between the end of the last leg and the destination where no street goes any further (a summit, the middle of a lake)
+  lift?: string;                       // the gap is a ride in this cable car (its name, may be empty): the trip ends at its valley station
 }
 
 export type CameraMode = 'tps' | 'fps' | 'bird' | 'cinema' | 'free';

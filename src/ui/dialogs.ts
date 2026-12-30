@@ -12,8 +12,9 @@ interface Source { name: string; text: TextKey; url: string; licence: string; li
 const ODBL = 'https://opendatacommons.org/licenses/odbl/1-0/', CC0 = 'https://creativecommons.org/publicdomain/zero/1.0/', BYSA = 'https://creativecommons.org/licenses/by-sa/4.0/';
 const MAP: Source[] = [
   { name: '© OpenStreetMap contributors', text: 'srcOsm', url: 'https://www.openstreetmap.org/copyright', licence: 'ODbL 1.0', licenceUrl: ODBL },
-  { name: 'Overture Maps Foundation, overturemaps.org', text: 'srcOverture', url: 'https://docs.overturemaps.org/attribution/', licence: 'ODbL 1.0, CDLA Permissive 2.0', licenceUrl: 'https://docs.overturemaps.org/attribution/' },
-  { name: 'Microsoft, Google Open Buildings, Esri Community Maps', text: 'srcFootprints', url: 'https://docs.overturemaps.org/attribution/', licence: 'ODbL 1.0, CC BY 4.0', licenceUrl: 'https://docs.overturemaps.org/attribution/' },
+  { name: 'Overture Maps Foundation, overturemaps.org', text: 'srcOverture', url: 'https://docs.overturemaps.org/attribution/', licence: 'ODbL 1.0, CDLA Permissive 2.0, Apache 2.0 (Foursquare), CC0 1.0', licenceUrl: 'https://docs.overturemaps.org/attribution/' },
+  { name: 'Microsoft ML Buildings, Google Open Buildings, Esri Community Maps, East Asian Buildings (Shi et al., doi:10.5281/zenodo.8174931), Instituto Geográfico Nacional (España), USGS', text: 'srcFootprints', url: 'https://docs.overturemaps.org/attribution/', licence: 'ODbL 1.0, CC BY 4.0', licenceUrl: 'https://docs.overturemaps.org/attribution/' },
+  { name: '© ESA WorldCover project 2020 / Contains modified Copernicus Sentinel data (2020) processed by ESA WorldCover consortium', text: 'srcCover', url: 'https://esa-worldcover.org/', licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/' },
 ];
 const SIGHTS: Source[] = [
   { name: 'Wikidata', text: 'srcWikidata', url: 'https://www.wikidata.org/', licence: 'CC0 1.0', licenceUrl: CC0 },

@@ -6,6 +6,7 @@ export interface FrameInfo {
   camera: THREE.PerspectiveCamera; focus: THREE.Vector3; // focus = what the camera looks at (traveller or map centre)
   hour: number; night: number;         // night 0..1
   mode: CameraMode; underground: boolean; quality: Quality;
+  /** the camera stands inside the outline of a house (a passage, an arcade): walls are open from there */ within?: boolean;
 }
 
 /** One kind of content, built cell by cell. World decides when; the layer decides how. */
@@ -18,6 +19,8 @@ export interface TileLayer {
   /** free geometry created by build (shared materials stay) */
   release(obj: THREE.Object3D): void;
   update?(f: FrameInfo): void;
+  /** the city is left: free workers, materials and models */
+  dispose?(): void;
 }
 /** Content that is not cut into cells (water, bridges, traffic...). */
 export interface WorldPart { readonly object: THREE.Object3D; update?(f: FrameInfo): void }

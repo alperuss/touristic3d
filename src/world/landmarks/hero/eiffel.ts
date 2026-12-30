@@ -31,6 +31,8 @@ export function eiffel(b: Builder) {
     // masonry feet, one under each chord, square to the slope
     b.as(K.Ashlar, 0xcfc4ae, () => { const p = C(5); for (const [x, , z] of p) { const kx = x > 50 ? 1 : -1, kz = z > 50 ? 1 : -1; b.loft([{ p: rect(7.2, 7.2, x + 0.8, z + 0.8), y: -3 }, { p: rect(7.2, 7.2, x + 0.8, z + 0.8), y: 1.6 }, { p: rect(3.6, 3.6, x, z), y: 5.2 }]); b.slab(rect(3.6, 3.6, x, z), 5.2); void kx; void kz; } if (near) { const o = 65.5, i = 34.2; b.mould([[i, o], [o, o], [o, i], [i, i]], true, [[0, -2], [0, 1.1], [-0.4, 1.25], [-0.4, 1.25]]); } });
   });
+  // the esplanade: the map only knows the lawn of the Champ de Mars here
+  b.as(K.Paving, 0xb9b0a0, () => { b.box(0, -1.4, 0, 138, 1.57, 138, 0); });
   // ---- arches under the first floor, following the slope of the faces
   const nA = near ? 40 : 10, Ri = 37.2, Ro = 40.6, cy = 1.5, zAt = (y: number) => O(y) - 0.3;
   for (let q = 0; q < 4; q++) b.at(0, 0, 0, (q * PI) / 2, () => {

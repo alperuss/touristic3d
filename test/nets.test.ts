@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_Z, Walk, type Mode, type TransitLine, type TransitPattern, type TransitStop } from '../src/contracts';
+import { BLOCK_Z, Walk, type Mode, type NetBlock, type TransitData, type TransitLine, type TransitPattern, type TransitStop } from '../src/contracts';
+import { Planner } from '../src/app/planner';
 import { angleDelta, Polyline3 } from '../src/core/math';
 import type { BlockContext } from '../src/geo/context';
 import { buildDrive } from '../src/geo/drivenet';
@@ -65,6 +66,21 @@ describe('walking', () => {
   });
   it('gives routers the same neighbours through the arrays and through each()', () => {
     const n = tr.nets.nearestWalk(-700, 0, 30)!.node, a: number[] = [], b: number[] = []; for (let h = W.head[n]; h >= 0; h = W.next[h]) a.push(W.to[h]); W.each(n, (_, v) => b.push(v)); expect(a).toEqual(b); expect(a.length).toBeGreaterThan(1);
+  });
+});
+describe('cable cars', () => {
+  // summit 700 m south of the last street, middle station on a hill without streets, valley station at a corner of the town; the tile border cuts the upper cable
+  const t = town('TR'), none = { node: new Float32Array(), a: new Uint32Array(), b: new Uint32Array(), kind: new Uint8Array(), len: new Float32Array(), geo: new Uint32Array(1), v: new Float32Array(), name: new Uint16Array(), names: [''], border: [] }, u = new Uint8Array();
+  const lifts = [{ name: 'Teleferik', pts: [310, 1010, 420, 700] }, { name: 'Teleferik', pts: [400, 760, 480, 620] }, { name: '', pts: [500, 600, 400, 310] }, { name: 'elsewhere', pts: [-900, 900, -900, 310] }];
+  t.nets.add({ key: tileKey(BLOCK_Z, TX, TY + 1), walk: none, drive: { ...none, oneway: u, half: new Float32Array(), lanes: u, speed: u, bus: u }, rail: { ...none, under: u }, lifts } as unknown as NetBlock);
+  it('are followed down to the valley, over a change and a tile border', () => {
+    const f = t.nets.liftFeet(300, 1020); expect(f.map((q) => [q.x, q.z])).toContainEqual([400, 310]); expect(f.every((q) => q.name === 'Teleferik')).toBe(true); expect(t.nets.liftFeet(-300, 0)).toEqual([]);
+  });
+  it('end a trip to a summit at the valley station', async () => {
+    const plan = new Planner({ frame: new Frame(t.area), nets: t.nets, shapes: t.shapes, transit: { stops: [], lines: [] } as unknown as TransitData, needNets: async () => {} }), from = { x: -650, y: 12, z: 10, name: 'A' };
+    const walk = (await plan.search(from, { x: 300, y: 220, z: 1020, name: 'Summit' })).find((o) => !o.modes.length)!, p = walk.legs[0].path!, n = p.length; expect(Math.hypot(p[n - 3] - 400, p[n - 1] - 310)).toBeLessThan(25); expect(walk.lift).toBe('Teleferik'); expect(walk.gap).toBeCloseTo(Math.hypot(100, 710), 0);
+    expect(walk.duration).toBeGreaterThan(walk.legs[0].duration + 300);
+    const low = (await plan.search(from, { x: 380, y: 9, z: 330, name: 'Shop at the station' })).find((o) => !o.modes.length)!; expect(low.lift).toBeUndefined();
   });
 });
 describe('driving', () => {

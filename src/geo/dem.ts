@@ -2,7 +2,7 @@
 import { levelGround, placeHeroes } from '../world/landmarks/hero/table';
 import { BLOCK_Z, CELLS, GRID, CELL_Z } from '../contracts';
 import { type Frame, type Rect, keyTile, tileKey } from './frame';
-import type { TileSource } from './tiles';
+import { decode, polygons, type TileSource } from './tiles';
 
 /** Minimal PNG reader (8 bit RGB/RGBA, not interlaced): exact bytes, no colour management, works in Node too. */
 export async function decodePng(buf: ArrayBuffer): Promise<{ w: number; h: number; ch: number; data: Uint8Array }> {
@@ -26,8 +26,11 @@ export async function decodePng(buf: ArrayBuffer): Promise<{ w: number; h: numbe
   }
   return { w, h, ch, data: out };
 }
+const decoded = new WeakMap<ArrayBuffer, Promise<Float32Array>>(); // nine blocks read the same tile
 export async function demTile(src: TileSource, z: number, x: number, y: number): Promise<Float32Array | null> {
-  const b = await src.dem(z, x, y); if (!b) return null;
+  const b = await src.dem(z, x, y); if (!b) return null; let p = decoded.get(b); if (!p) decoded.set(b, (p = heights(b))); return p;
+}
+async function heights(b: ArrayBuffer): Promise<Float32Array> {
   const { data, ch } = await decodePng(b), out = new Float32Array(65536);
   for (let i = 0; i < 65536; i++) out[i] = data[i * ch] * 256 + data[i * ch + 1] + data[i * ch + 2] / 256 - 32768;
   return out;
@@ -52,19 +55,23 @@ export function distance(mask: Uint8Array, n: number): { d: Float32Array; near: 
   for (let y = n - 1; y >= 0; y--) for (let x = n - 1; x >= 0; x--) { const i = y * n + x; if (x < n - 1) relax(i, i + 1, 1); if (y < n - 1) { relax(i, i + n, 1); if (x < n - 1) relax(i, i + n + 1, 1.414); if (x) relax(i, i + n - 1, 1.414); } }
   return { d, near };
 }
-/** even-odd scanline fill of rings (x,z metres) at pixel centres */
+/** even-odd scanline fill of rings (x,z metres) at pixel centres; every edge only visits the rows it crosses (towns have ten thousand houses, coasts ten thousand corners) */
+const rows: number[][] = [];
 export function rasterize(rings: number[][], n: number, x0: number, z0: number, sx: number, sz: number, out: Uint8Array, value: number) {
-  const hits: number[] = [];
-  for (let y = 0; y < n; y++) {
-    const zz = z0 + (y + 0.5) * sz; hits.length = 0;
-    for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const a = r[j + 1], b = r[i + 1]; if (a <= zz !== b <= zz) hits.push(r[j] + ((zz - a) / (b - a)) * (r[i] - r[j])); }
-    hits.sort((a, b) => a - b);
+  let lo = n, hi = -1; while (rows.length < n) rows.push([]);
+  for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const a = r[j + 1], b = r[i + 1]; if (a === b) continue; const y0 = Math.max(0, Math.floor(((a < b ? a : b) - z0) / sz - 1.5)), y1 = Math.min(n - 1, Math.ceil(((a < b ? b : a) - z0) / sz + 0.5));
+    for (let y = y0; y <= y1; y++) { const zz = z0 + (y + 0.5) * sz; if (a <= zz === b <= zz) continue; rows[y].push(r[j] + ((zz - a) / (b - a)) * (r[i] - r[j])); if (y < lo) lo = y; if (y > hi) hi = y; }
+  }
+  for (let y = lo; y <= hi; y++) {
+    const hits = rows[y]; if (!hits.length) continue; if (hits.length === 2) { if (hits[0] > hits[1]) { const t = hits[0]; hits[0] = hits[1]; hits[1] = t; } } else hits.sort((a, b) => a - b);
     for (let k = 0; k + 1 < hits.length; k += 2) { const a = Math.max(0, Math.ceil((hits[k] - x0) / sx - 0.5)), b = Math.min(n - 1, Math.floor((hits[k + 1] - x0) / sx - 0.5)); for (let x = a; x <= b; x++) out[y * n + x] = value; }
+    hits.length = 0;
   }
 }
 
 /** Land surface and water level of one block, sampled on the terrain node grid (CELLS*GRID+1 nodes per side). */
-export interface BlockDem { n: number; rect: Rect; land: Float32Array; water: Float32Array /* level, only meaningful near water */; pin: Uint8Array /* 1 = levelled under a landmark, stays */ }
+export interface BlockDem { n: number; rect: Rect; land: Float32Array; water: Float32Array /* level, only meaningful near water */; pin: Uint8Array /* 1 = levelled under a landmark, stays */; doubt: Float32Array /* metres of roofs that were taken off around here: how little the land height can be trusted */ }
 const N = CELLS * GRID + 1;
 /** Bilinear-free, two-triangle interpolation identical to the ground mesh. */
 export function sampleGrid(g: Float32Array, n: number, r: Rect, x: number, z: number): number {
@@ -84,6 +91,36 @@ function opened(h: Float32Array, ok: Uint8Array, n: number, r: number): Float32A
   }
   return a;
 }
+/**
+ * Coastal plains (Amsterdam, Venice, Copenhagen): the streets lie 1-2 m above the sea, the model shows 8-13 m of roofs between the canals.
+ * Where nothing around rises above some twenty metres the relief is pressed down; what is lost of a real rise of a few metres nobody misses.
+ */
+function plains(tiles: (Float32Array | null)[], L: Float32Array, S: number, M: number, sx: number): void {
+  const n = 96, c = new Float32Array(n * n); let low = false; tiles.forEach((t, k) => { if (!t) return; const X = (k % 3) * 32, Y = Math.floor(k / 3) * 32; for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) { let s = 0; for (let j = 0; j < 8; j += 2) for (let i = 0; i < 8; i += 2) s += Math.max(0, t[(y * 8 + j) * 256 + x * 8 + i]); c[(Y + y) * n + X + x] = s / 16; } });
+  const r = Math.min(24, Math.round(500 / (8 * sx))); let a = c, b = new Float32Array(n * n); for (let axis = 0; axis < 2; axis++) { const p = axis ? n : 1, q = axis ? 1 : n; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let m = 0; for (let k = Math.max(0, i - r); k <= Math.min(n - 1, i + r); k++) m = Math.max(m, a[j * q + k * p]); b[j * q + i * p] = m; } [a, b] = [b, axis ? b : new Float32Array(n * n)]; }
+  for (let i = 0; i < n * n; i++) { const t = Math.min(1, Math.max(0, (a[i] - 17) / 10)); a[i] = 1 - t * t * (3 - 2 * t); low ||= a[i] > 0; } if (!low) return; const P = blur(a, n, 2.2);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = y * S + x; if (!(L[i] > 1.4)) continue; const fx = (x - M + 256) / 8 - 0.5, fy = (y - M + 256) / 8 - 0.5, ix = fx | 0, iy = fy | 0, u = fx - ix, v = fy - iy, k = iy * n + ix, f = (P[k] * (1 - u) + P[k + 1] * u) * (1 - v) + (P[k + n] * (1 - u) + P[k + n + 1] * u) * v; L[i] = 1.4 + (L[i] - 1.4) * (1 - 0.8 * f); }
+}
+/**
+ * Among towers the whole model is roof: Hong Kong's waterfront streets lie 40-80 m up. Such quarters stand on low, often reclaimed land,
+ * so near the sea the land is held under a gentle rise from the shore, but only where many roofs were taken off AND tall buildings
+ * really stand (a rock or an old town on a hill keeps its height). Everything comes from whole tiles, so neighbouring blocks agree.
+ */
+async function lowShore(src: TileSource, frame: Frame, bx: number, by: number, M: number, S: number, sx: number, tiles: (Float32Array | null)[], v: Float32Array, off: Float32Array): Promise<void> {
+  const F = new Uint8Array(768 * 768), d = new Float32Array(S * S), sea = new Uint8Array(S * S); let any = false; // the sea is looked for on all nine tiles, else a block would not know of a shore that its neighbour sees
+  tiles.forEach((t, k) => { if (!t) return; const X = (k % 3) * 256, Y = Math.floor(k / 3) * 256; for (let i = 0; i < 65536; i++) if (t[i] < 0.5) { F[(Y + (i >> 8)) * 768 + X + (i & 255)] = 1; any = true; } }); if (!any) return;
+  { const D = distance(F, 768).d; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = (y - M + 256) * 768 + x - M + 256; d[y * S + x] = D[k]; sea[y * S + x] = F[k]; } }
+  const doubt = blur(off, S, 60 / sx), top = (m: number) => (m > 1000 ? 1e9 : 4 + 0.1 * Math.max(0, m - 330) + 0.25 * Math.max(0, m - 700)), ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  let n = 0; for (let i = 0; i < S * S; i++) if (doubt[i] > 2.5 && v[i] > top(d[i] * sx) + 1) n++; if (n * sx * sx < 5000) return;
+  const mass = new Float32Array(S * S);
+  await Promise.all([-1, 0, 1].flatMap((dy) => [-1, 0, 1].map(async (dx) => {
+    const b = await src.vector('buildings', BLOCK_Z, bx + dx, by + dy); if (!b) return; const r = frame.rect(BLOCK_Z, bx + dx, by + dy), g = new Uint8Array(65536);
+    for (const f of decode(b, frame, BLOCK_Z, bx + dx, by + dy, ['building']).building ?? []) if (f.type === 3) { const h = Math.min(60, Number(f.p.height ?? (Number(f.p.num_floors) || 3) * 3.2)); for (const p of polygons(f)) rasterize(p, 256, r.x0, r.z0, (r.x1 - r.x0) / 256, (r.z1 - r.z0) / 256, g, h); }
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const X = x + dx * 256 + M, Y = y + dy * 256 + M; if (X >= 0 && Y >= 0 && X < S && Y < S) mass[Y * S + X] = g[y * 256 + x]; }
+  })));
+  const m = blur(mass, S, 60 / sx), cut = new Float32Array(S * S); for (let i = 0; i < S * S; i++) { const t = top(d[i] * sx); if (v[i] > t) cut[i] = (t - v[i]) * ss(1.5, 5, doubt[i]) * ss(2.5, 6.5, m[i]); }
+  const soft = blur(cut, S, 45 / sx); for (let i = 0; i < S * S; i++) if (!sea[i]) v[i] = Math.max(v[i] + soft[i], Math.min(v[i], 3)); // no cliff where the towers end
+}
 export async function buildDem(src: TileSource, frame: Frame, key: number, sea: number[][][], inland: number[][][]): Promise<BlockDem> {
   const [bx, by] = keyTile(BLOCK_Z, key), rect = frame.rect(BLOCK_Z, bx, by), y0 = frame.a.y0, sx = (rect.x1 - rect.x0) / 256, sz = (rect.z1 - rect.z0) / 256, OPEN = 70 / sx; // metres -> pixels
   const M = Math.min(120, Math.max(40, Math.ceil(2 * OPEN + 78 / sx) + 5)), S = 256 + 2 * M; // the margin holds the reach of all filters, so neighbouring blocks agree
@@ -99,11 +136,12 @@ export async function buildDem(src: TileSource, frame: Frame, key: number, sea: 
   for (let i = 0; i < S * S; i++) { if (wet[i] === 2) anySea = true; else if (wet[i] === 1) anyInland = true; if (!wet[i] && !(h[i] < -30)) { land[i] = 1; w[i] = 1; v[i] = h[i]; any = true; } }
   // harbours and lakes carry depths (or plain rubbish, -1800 m in Sydney) in the source: water never lies below its lowest shores
   if (anyInland) { const q: number[] = []; for (let i = 0; i < S * S; i += 7) if (!wet[i] && h[i] > -500) q.push(h[i]); q.sort((a, b) => a - b); const p = q.length > 50 ? q[Math.floor(q.length * 0.05)] : NaN, low = p > 0.3 ? 0 : p - 1.5; if (low < 0.1) for (let i = 0; i < S * S; i++) if (h[i] < low) h[i] = low; }
-  if (any) { const o = opened(h, land, S, Math.round(OPEN)); for (let i = 0; i < S * S; i++) if (land[i] && o[i] > -1e8) v[i] = o[i]; }
+  const off = new Float32Array(S * S); if (any) { const o = opened(h, land, S, Math.round(OPEN)); for (let i = 0; i < S * S; i++) if (land[i] && o[i] > -1e8) { off[i] = Math.max(0, h[i] - o[i]); v[i] = o[i]; } await lowShore(src, frame, bx, by, M, S, sx, tiles, v, off); }
   const sig = 26 / sx, bw = blur(w, S, sig), bv = blur(v, S, sig), L = new Float32Array(S * S);
   const near = any ? distance(land, S).near : null;
   for (let i = 0; i < S * S; i++) L[i] = bw[i] > 0.03 ? bv[i] / bw[i] : NaN;
   for (let i = 0; i < S * S; i++) if (Number.isNaN(L[i])) L[i] = near && near[i] >= 0 && bw[near[i]] > 0.03 ? bv[near[i]] / bw[near[i]] : 1.5;
+  plains(tiles, L, S, M, sx);
   // inland water level: local minimum of the raw model, smoothed along the water
   const W = new Float32Array(S * S);
   if (anyInland) {
@@ -114,18 +152,18 @@ export async function buildDem(src: TileSource, frame: Frame, key: number, sea: 
     const a = blur(ww, S, sig * 1.6), b = blur(wv, S, sig * 1.6);
     const mask = new Uint8Array(S * S); for (let i = 0; i < S * S; i++) { W[i] = b[i] / a[i]; mask[i] = wet[i] === 1 ? 1 : 0; }
     const { d, near: nw } = distance(mask, S);
-    for (let i = 0; i < S * S; i++) { const lvl = W[nw[i] < 0 ? i : nw[i]], k = Math.min(1, (d[i] * sx) / 30); L[i] = Math.max(L[i], lvl + 0.55 - Math.max(0, d[i] * sx - 12) * 0.35 /* banks only: a pool on a hill must not lift the valley */); if (k < 1 && L[i] > lvl + 3) L[i] = lvl + 3 + (L[i] - lvl - 3) * (0.35 + 0.65 * k); }
+    for (let i = 0; i < S * S; i++) { const lvl = W[nw[i] < 0 ? i : nw[i]], k = Math.min(1, (d[i] * sx) / 30); L[i] = Math.max(L[i], lvl + 0.55 - Math.max(0, d[i] * sx - 12) * 0.35 /* banks only: a pool on a hill must not lift the valley */); const b = lvl < 1.2 ? 1.5 : 3 /* canals at sea level run just below their quays */; if (k < 1 && L[i] > lvl + b) L[i] = lvl + b + (L[i] - lvl - b) * (b < 2 ? k * k * (3 - 2 * k) : 0.35 + 0.65 * k); }
   }
   if (anySea) {
     const mask = new Uint8Array(S * S); for (let i = 0; i < S * S; i++) { mask[i] = wet[i] === 2 ? 1 : 0; if (mask[i]) W[i] = 0; }
     const { d } = distance(mask, S);
     for (let i = 0; i < S * S; i++) { const q = 1.5, t = Math.min(1, (d[i] * sx) / 60), k = t * t * (3 - 2 * t), hi = Math.max(L[i], q); L[i] = q + (hi - q) * (hi < 12 ? k : Math.max(k, Math.min(1, (hi - 12) / 10))); if (d[i] * sx < 40) W[i] = wet[i] === 1 ? W[i] : 0; }
   }
-  const LL = blur(L, S, 1), out = new Float32Array(N * N), wo = new Float32Array(N * N), pin = new Uint8Array(N * N), step = 256 / (N - 1);
+  const LL = blur(L, S, 1), DD = blur(off, S, 60 / sx), out = new Float32Array(N * N), wo = new Float32Array(N * N), doubt = new Float32Array(N * N), pin = new Uint8Array(N * N), step = 256 / (N - 1);
   const bil = (g: Float32Array, fx: number, fy: number) => { const x = Math.floor(fx), y = Math.floor(fy), a = fx - x, b = fy - y, i = y * S + x; return (g[i] * (1 - a) + g[i + 1] * a) * (1 - b) + (g[i + S] * (1 - a) + g[i + S + 1] * a) * b; };
-  const H = placeHeroes(frame).filter((p) => p.x > rect.x0 - 300 && p.x < rect.x1 + 300 && p.z > rect.z0 - 300 && p.z < rect.z1 + 300);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const fx = M + i * step - 0.5, fy = M + j * step - 0.5; out[j * N + i] = levelGround(H, rect.x0 + (i / (N - 1)) * (rect.x1 - rect.x0), rect.z0 + (j / (N - 1)) * (rect.z1 - rect.z0), bil(LL, fx, fy) - y0); wo[j * N + i] = bil(W, fx, fy) - y0; const x = rect.x0 + (i / (N - 1)) * (rect.x1 - rect.x0), z = rect.z0 + (j / (N - 1)) * (rect.z1 - rect.z0); if (H.some((p) => p.hero.flat && Math.hypot(p.x - x, p.z - z) < p.hero.soft)) pin[j * N + i] = 1; }
-  return { n: N, rect, land: out, water: wo, pin };
+  const H = placeHeroes(frame).filter((p) => { const r = Math.max(300, p.hero.soft); return p.x > rect.x0 - r && p.x < rect.x1 + r && p.z > rect.z0 - r && p.z < rect.z1 + r; });
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const fx = M + i * step - 0.5, fy = M + j * step - 0.5; out[j * N + i] = levelGround(H, rect.x0 + (i / (N - 1)) * (rect.x1 - rect.x0), rect.z0 + (j / (N - 1)) * (rect.z1 - rect.z0), bil(LL, fx, fy) - y0); wo[j * N + i] = bil(W, fx, fy) - y0; doubt[j * N + i] = bil(DD, fx, fy); const x = rect.x0 + (i / (N - 1)) * (rect.x1 - rect.x0), z = rect.z0 + (j / (N - 1)) * (rect.z1 - rect.z0); if (H.some((p) => p.hero.flat && Math.hypot(p.x - x, p.z - z) < p.hero.soft)) pin[j * N + i] = 1; }
+  return { n: N, rect, land: out, water: wo, pin, doubt };
 }
 
 /** Height field over all loaded blocks. */

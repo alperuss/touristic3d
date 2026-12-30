@@ -88,7 +88,7 @@ describe('motion and colours', () => {
   it('leaves out round trips for sightseers, not the lines of everyday life', () => {
     const l = (mode: Mode, name: string, ref = '') => ({ mode, name, ref });
     for (const q of [l('bus', 'Hop-on Hop-off Red Route'), l('bus', 'City Sightseeing Roma'), l('ferry', 'Harbour Cruise'), l('bus', 'Bus Turístic: ruta blava')]) expect(isTour(q)).toBe(true);
-    for (const q of [l('bus', 'Tour Eiffel - Gare de Lyon', '87'), l('bus', 'City Hall - Museum', '12'), l('ferry', 'Eminönü - Kadıköy'), l('tram', 'Tour de Ville', 'T2'), l('metro', 'Red Line')]) expect(isTour(q)).toBe(false);
+    for (const q of [l('bus', 'Tour Eiffel - Gare de Lyon', '87'), l('bus', 'City Hall - Museum', '12'), l('ferry', 'Eminönü - Kadıköy'), l('ferry', 'Statue Cruises-New York Ferry'), l('tram', 'Tour de Ville', 'T2'), l('metro', 'Red Line')]) expect(isTour(q)).toBe(false);
   });
   it('has Latin names for stops in alphabets that can be spelled by rule', async () => {
     const d = await world.load({ ...makeArea(23.7257, 37.9763), country: 'GR' }, new Frame(makeArea(23.7257, 37.9763)), { x0: -3000, z0: -3000, x1: 3000, z1: 3000 }), greek = d.stops.filter((s) => /\p{Script=Greek}/u.test(s.name)); expect(greek.length).toBeGreaterThan(100);

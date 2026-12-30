@@ -99,7 +99,7 @@ export function roofDetails(s: Shell, kit: Kit | null, cyl: Kit | null, plan: Ro
   if (kit && cyl && !mans) for (const g of plan.ridges) { const dx = g.b[0] - g.a[0], dy = g.b[1] - g.a[1], dz = g.b[2] - g.a[2], L = Math.hypot(dx, dy, dz), H = Math.hypot(dx, dz); if (L < 0.5 || H < 0.2 || !(plan.o.mat === RMat.Clay || plan.o.mat === RMat.Kawara || plan.o.mat === RMat.Slate)) continue; const nx = dx / H, nz = dz / H; // local z along the ridge
     kit.add(1, g.a[0], g.a[1] - 0.03, g.a[2], nz, -nx, 0.24, 0.1, L, K.Clay, mixHex(plan.o.rgb, 0, plan.o.mat === RMat.Clay ? 0.05 : 0.2), 0, -Math.asin(dy / L)); }
   const pw = (e: { x: number; z: number; tx: number; tz: number }, u: number, inset: number): [number, number] => [e.x + e.tx * u + e.tz * inset, e.z + e.tz * u - e.tx * inset]; // outward = (-tz, tx)
-  if (plan.rise > 1.6 && o.nf >= 2) {
+  if (plan.rise > 1.6 && o.nf >= 2 && q.win !== Win.Lattice /* temples have no attic windows */) {
     for (const e of plan.slopes) {
       const ang = Math.atan(e.k), l = o.layouts.get(e.ring * 65536 + e.src); if (e.fl & Edge.Party || !l || !l.n || e.L < 3) continue;
       const wantD = mans ? (l.street ? 1 : 0.35) : e.k > 0.75 && plan.rise > 2.6 ? (o.historic ? 0.6 : 0.32) : 0; if (r() < wantD) {

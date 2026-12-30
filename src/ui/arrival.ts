@@ -8,7 +8,7 @@ import { strip } from './strip';
 export class Arrival {
   readonly el = h('section', { class: 'arrive', tabindex: -1 }); private route: RouteOption | null = null;
   constructor(private readonly c: Ctx) {
-    c.on.on('wayBack', () => { const { from, to } = c.s; c.s.from = to; c.s.to = from; c.findRoutes(); }).on('another', () => { c.setEnd('from', c.s.to); c.setEnd('to', null); c.go('explore'); }).on('again', () => { if (this.route) c.start(this.route); });
+    c.on.on('wayBack', () => { const { from, to } = c.s; c.s.from = to; c.s.to = from; c.findRoutes(); }).on('another', () => { c.setEnd('from', c.s.to); c.setEnd('to', null); c.go('explore'); if (c.s.from?.kind === 'place') c.act.flyTo(c.s.from.place); }).on('again', () => { if (this.route) c.start(this.route); });
   }
   show(r: RouteOption) { this.route = r; this.render(); this.c.say(`${this.c.i.t('arrived')}: ${endName(this.c, this.c.s.to)}`); this.el.focus({ preventScroll: true }); }
   render() {

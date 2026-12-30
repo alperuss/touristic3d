@@ -7,12 +7,20 @@ import { palette, type GroundLook } from './look';
 import { GLSL_WATER, waterUniforms } from './water-material';
 
 const mean = (l: { hex: number; w: number }[] | undefined, skip: number) => { const s = [...(l ?? [])].sort((a, b) => b.w - a.w); return new THREE.Color(s.length ? s[skip % s.length].hex : 0x9a948b); };
+/** Three roof colours for a town whose shader gives them 42, 24 and 34 % of all roofs: the two commonest ones, and a third that brings the mean to that of the detailed houses, so that the loaded part of a town does not stand out */
+export function townRoofs(s: Pick<StyleProfile, 'pitched' | 'roofs' | 'flatRoofs'>): [THREE.Color, THREE.Color, THREE.Color] {
+  const flat = s.flatRoofs ?? s.roofs, part = (l: { hex: number; w: number }[], k: number) => { const t = l.reduce((a, q) => a + q.w, 0) || 1; return l.map((q) => ({ c: new THREE.Color(q.hex), w: (k * q.w) / t })); }, all = [...part(s.roofs, s.pitched), ...part(flat, 1 - s.pitched)].sort((a, b) => b.w - a.w);
+  const A = all[0]?.c ?? new THREE.Color(0x9a948b), B = all[1]?.c ?? A, m = all.reduce((o, q) => [o[0] + q.c.r * q.w, o[1] + q.c.g * q.w, o[2] + q.c.b * q.w], [0, 0, 0]), rest = (v: number, a: number, b: number) => Math.min(0.9, Math.max(0.03, (v - a * 0.42 - b * 0.24) / 0.34));
+  // between the real roofs there are walls, yards and shade: without them a far town looks painted (the green roofs of Seoul)
+  const dull = (c: THREE.Color) => { const l = c.r * 0.3 + c.g * 0.55 + c.b * 0.15; return c.lerp(new THREE.Color(l, l, l), 0.35); };
+  return [dull(A.clone()), dull(B.clone()), dull(new THREE.Color().setRGB(rest(m[0], A.r, B.r), rest(m[1], A.g, B.g), rest(m[2], A.b, B.b)))];
+}
 export function backdropUniforms(look: GroundLook, style: StyleProfile, lat: number) {
-  const P = palette(look), c = (m: number) => new THREE.Color(P[m]), roofs = style.pitched > 0.45 ? style.roofs : style.flatRoofs ?? style.roofs, snow = 5200 - Math.max(0, Math.abs(lat) - 25) * 105;
+  const P = palette(look), c = (m: number) => new THREE.Color(P[m]), [roofA, roofB, roofC] = townRoofs(style), snow = 5200 - Math.max(0, Math.abs(lat) - 25) * 105;
   return {
     ...waterUniforms(lat), uCover: { value: null as THREE.Texture | null }, uReach: { value: 24000 },
     uGrass: { value: c(Mat.Grass) }, uWood2: { value: c(Mat.Wood) }, uField: { value: c(Mat.Farmland) }, uBare: { value: c(Mat.Dirt).lerp(c(Mat.Rock), 0.5) }, uBase: { value: c(Mat.Base) }, uRoad: { value: c(Mat.Asphalt) },
-    uRoofA: { value: mean(roofs, 0) }, uRoofB: { value: mean(roofs, 1) }, uRoofC: { value: mean(style.flatRoofs ?? roofs, 0).lerp(new THREE.Color(0xb9b2a6), 0.4) }, uWallA: { value: mean(style.walls, 0) }, uWallB: { value: mean(style.walls, 1) }, uWallC: { value: mean(style.walls, 2) }, uSnow: { value: Math.max(500, snow) },
+    uRoofA: { value: roofA }, uRoofB: { value: roofB }, uRoofC: { value: roofC }, uWallA: { value: mean(style.walls, 0) }, uWallB: { value: mean(style.walls, 1) }, uWallC: { value: mean(style.walls, 2) }, uSnow: { value: Math.max(500, snow) },
   };
 }
 export type BackdropUniforms = ReturnType<typeof backdropUniforms>;

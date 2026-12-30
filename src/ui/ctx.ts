@@ -2,6 +2,7 @@
 import type { City, Lang, Mode, Place, PlaceCat, Quality, RouteOption, TransitLine, TransitPattern } from '../contracts';
 import { romanize } from '../core/romanize';
 import type { AppActions, AreaInfo, Endpoint, UiInit } from './api';
+import type { Demo } from './cities';
 import { h, type Actions } from './dom';
 import { icon, modeIcon, type IconName } from './icons';
 import type { I18n, TextKey } from './i18n';
@@ -10,6 +11,7 @@ export type Screen = 'landing' | 'explore' | 'routes' | 'journey' | 'arrived';
 export interface State {
   screen: Screen; area: AreaInfo | null; from: Endpoint | null; to: Endpoint | null;
   routes: RouteOption[]; route: RouteOption | null; hour: number; quality: Quality | 'auto'; labels: boolean; muted: boolean;
+  /** names given to the router for ends that have none of their own; shown in the current language instead */ said: string[];
 }
 export interface Ctx {
   readonly root: HTMLElement; readonly init: UiInit; readonly act: AppActions; readonly on: Actions; i: I18n; readonly s: State;
@@ -20,6 +22,7 @@ export interface Ctx {
   setEnd(field: 'from' | 'to', e: Endpoint | null): void;
   findRoutes(): void;
   openCity(target: City): void;
+  openDemo(demo: Demo): void;
   start(route: RouteOption, atLeg?: number): void;
   say(text: string): void;
   toast(text: string, ico?: IconName): void;
@@ -37,7 +40,7 @@ export const nameOf = (c: Ctx, o: Named) => { const l = c.i.lang; return o.names
 /** the name written on signs there, when it differs from the one shown */
 export const localName = (c: Ctx, o: Named) => (o.name !== nameOf(c, o) ? o.name : '');
 export const cityName = (c: Ctx, a: AreaInfo | null) => (a?.city ? nameOf(c, a.city) : a ? c.i.country(a.country) || c.i.t('openCountry') : '');
-export const stopName = (c: Ctx, idx: number | undefined, fallback = '') => { const s = idx === undefined ? undefined : c.act.transit().stops[idx]; return s ? nameOf(c, s) : fallback; };
+export const stopName = (c: Ctx, idx: number | undefined, fallback = '') => { const s = idx === undefined ? undefined : c.act.transit().stops[idx]; return (s && nameOf(c, s)) || fallback || c.i.t('stopPlain'); };
 /** what the vehicle shows as its destination, for eyes that may not read the local script */
 export function headOf(c: Ctx, p: TransitPattern | undefined): string {
   const h = p?.headsign; if (!h) return ''; const S = c.act.transit().stops, i = [...p.stops].reverse().find((q) => S[q]?.name === h); return nameOf(c, i !== undefined ? S[i]! : { name: h, names: { en: romanize(h, c.s.area?.country) ?? undefined } });
@@ -51,7 +54,7 @@ export const endIcon = (e: Endpoint): IconName => (e.kind === 'place' ? e.place.
 export function legEnd(c: Ctx, e: { name: string; stop?: number; place?: string }): string {
   if (e.stop !== undefined) return stopName(c, e.stop, e.name);
   if (e.place) { const p = c.s.area?.sights.find((x) => x.id === e.place); if (p) return nameOf(c, p); }
-  for (const q of [c.s.from, c.s.to]) if (q && q.kind === 'point' && !e.name) return endName(c, q);
+  for (const q of [c.s.from, c.s.to]) if (q && q.kind === 'point' && !q.label && (!e.name || c.s.said.includes(e.name))) return endName(c, q);
   return e.name;
 }
 

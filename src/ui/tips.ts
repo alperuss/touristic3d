@@ -20,7 +20,7 @@ function kindAt(l: Leg, s: number): Walk | -1 {
 
 export function tipFor(c: Ctx, p: Playback): Tip | null {
   const f = p.frame, legs = p.route.legs, l = legs[f.leg], next = legs[f.leg + 1], country = c.s.area?.country ?? '', left = driveLeft(country), mode = l?.mode; if (!l) return null;
-  const m = (x: Mode) => c.i.t(MODE_KEY[x]);
+  const m = (x: Mode) => { const t = c.i.t(MODE_KEY[x]); return c.i.lang === 'de' ? t : t[0].toLocaleLowerCase(c.i.locale) + t.slice(1); }; /* inside a sentence */
   switch (f.phase) {
     case 'crossing': return kindAt(l, (f.legS ?? 0) + 1.5) === Walk.Signal ? { key: 'tipSignal', icon: 'eye' } : { key: left ? 'tipLookRight' : 'tipLookLeft', icon: 'eye' };
     case 'walk': case 'stairs':

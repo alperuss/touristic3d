@@ -5,6 +5,7 @@ export const en = {
   north: 'N', south: 'S', east: 'E', west: 'W',
 
   // --- landing
+  tagline: 'See the way before you go', demoTitle: 'Or watch a trip right now',
   landTitle: 'Where are you going?',
   landSub: 'Pick a city, pick a sight, and walk the whole way in 3D before you leave: the pavement, the stop, the ride, the last corner.',
   cityLabel: 'City or town', cityPh: 'Search any city or town', cityNone: 'No town called “{q}” was found.', cityErr: 'City search is not reachable right now.',
@@ -23,7 +24,7 @@ export const en = {
   sightsIn: 'Must-see in {city}', sightsHere: 'Must-see around here', noSights: 'No well-known sights are recorded here. You can still search a street or choose a point on the map.',
   noSightsCat: 'Nothing of this kind here.', showWays: 'Show the ways', panelMore: 'Expand panel', panelLess: 'Collapse panel',
   takeMe: 'Take me there', startHere: 'Start here', lookAt: 'Look at it', localSigns: 'On local signs', rankIn: 'No. {n} in {city}', heightM: '{n} high', distFrom: '{d} from your start',
-  descLoading: 'Loading the description', descNone: 'There is no description in this language yet.', source: 'Source', linesHere: 'Lines at this stop',
+  descLoading: 'Loading the description', descNone: 'There is no description to show right now.', source: 'Source', linesHere: 'Lines at this stop',
 
   // --- category filter and categories
   cAll: 'All', gWorship: 'Worship', gHistory: 'History', gMuseum: 'Museums', gViews: 'Views', gNature: 'Nature', gCity: 'City life', gTravel: 'Stations', gOther: 'Other',
@@ -34,7 +35,8 @@ export const en = {
   // --- routes
   waysTitle: 'Ways to get there', searching: 'Looking for the best ways…', noRoutes: 'No way was found between these two points. Try a start closer to a street.',
   noTransit: 'There is no open public transport data for this area yet, so you see the walk and a taxi ride.',
-  fastest: 'Fastest', lessWalking: 'Little walking', fewestTransfers: 'Fewest changes', scenic: 'Scenic', walkOnly: 'On foot', rail: 'By rail', busTag: 'By bus', ferryTag: 'By boat', taxiTag: 'Taxi',
+  fewTransit: 'The public transport data for this city is still incomplete. You may find more lines on the spot than are shown here.', tripFailed: 'This trip could not be played. Try another way or another start.', stopPlain: 'Stop',
+  fastest: 'Fastest', lessWalking: 'Little walking', fewestTransfers: 'Fewest changes', scenic: 'Scenic', walkOnly: 'On foot', rail: 'By rail', busTag: 'By bus', ferryTag: 'By boat', taxiTag: 'Taxi', lastByCable: 'then by cable car, {d}',
   onFoot: '{d} on foot', uphill: '{n} uphill', transfersN: { one: '{n} change', other: '{n} changes' }, direct: 'Direct',
   playTrip: 'Play the trip', details: 'Details', wait: 'wait {t}', approx: 'approx.', circa: 'about', towards: 'towards {h}', walkTo: 'Walk to {n}', getOn: 'Get on at {n}', getOff: 'Get off at {n}', stopsN: { one: '{n} stop', other: '{n} stops' },
   via: 'via {s}', estimate: 'Times and intervals are estimates, not a live timetable.', start: 'Start', destination: 'Destination',
@@ -75,7 +77,7 @@ export const en = {
   abAff: 'Touristic3D is independent. It is not connected with any transport operator, city or sight; names and line numbers only help you to find your way.',
   abPrivacy: 'Your location is asked for only when you tap “Use my location”.',
   abMap: 'Map', abHeights: 'Heights', abSights: 'Sights and descriptions', abSoftware: 'Software', abFonts: 'Typefaces', abLicence: 'Licence', abDates: 'Data from {d}', abExtra: 'Further sources in this area',
-  srcOsm: 'Streets, buildings, land use, public transport lines and stops', srcOverture: 'Combined world map: buildings, streets, water, places', srcFootprints: 'Extra building outlines, part of Overture Maps', srcTerrain: 'Elevation tiles, compiled from many public surveys',
+  srcOsm: 'Streets, buildings, land use, public transport lines and stops', srcOverture: 'Combined world map: buildings, streets, water, places', srcFootprints: 'Extra building outlines, part of Overture Maps', srcCover: 'Forest, grassland, fields and desert beyond the mapped areas', srcTerrain: 'Elevation tiles, compiled from many public surveys',
   srcWikidata: 'Names and fame of the sights', srcWikipedia: 'Descriptions, loaded when you open a sight', srcFonts: 'Lettering of this app', srcLib: 'Open source libraries',
 
   // --- hints from the app

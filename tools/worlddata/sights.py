@@ -12,7 +12,7 @@ CATS = "mosque church temple palace castle museum tower monument market square b
 HUB = {"station", "airport", "pier"}
 EMBASSY = re.compile(r"büyükelçili|elçili|konsolos|embass|embaix|ambassa[dt]|botschaft|ambasciata|consul|konsulat|посольств|консульств|سفارت|سفارة|قنصلية|大使館|大使馆|領事館|领事馆|대사관|πρεσβεία|high commission|chanc[eo]ry", re.I)
 DOOR = re.compile(r"\s*[(-–]\s*(main )?(exit|entrance|entry|çıkış|giriş|eingang|ausgang|entrée|sortie|entrada|salida|ingresso|uscita|вход|выход|入口|出口)\)?$", re.I)
-NEVER = re.compile(r"^(entry|exit|entrance|main entrance)( only)?$|^street art$|^(ingresso|eingang|giriş|çıkış|entrée|entrada|church|mosque|temple|museum|viewpoint|bridge|park|castle|chapel|kirche|cami|風景)$|^smotrova", re.I)
+NEVER = re.compile(r"\b(nice|superbe?) (view|vue|viewspot)\b|^hot air balloons?$|^(entry|exit|entrance|main entrance)( only)?$|^street art$|^(ingresso|eingang|giriş|çıkış|entrée|entrada|church|mosque|temple|museum|viewpoint|bridge|park|castle|chapel|kirche|cami|風景)$|^smotrova", re.I)
 JUNK = re.compile(r"\bparking\b|otopark|駐車場|停车场|停車場|toilet|wc\b|playground|dog park|hundewiese|spielplatz|minimarket|supermarket|headquarters|kindergarten|\bschool\b|okulu\b|schule\b|公民館|hospital\b|hastanesi|lisesi|\bclinic\b|dormitor|yurdu\b|police station|fire station|consulting|insurance|sigorta|\bbank\b", re.I)
 PALACE = re.compile(r"palace|palais|palast|palazzo|palacio|palácio|palau|saray|sarayı|дворец|палац|pałac|palác|palota|قصر|कोठी|महल|\bmahal\b|宫|宮殿|궁|παλάτι|ανάκτορ|schloss|residenz|keraton|istana", re.I)
 BRIDGE = re.compile(r"bridge|köprü|\bpont\b|ponte\b|puente|brück|\bmost\b|мост|міст|міс[тц]|جسر|قنطرة|پل|橋|桥|大橋|대교|교$|สะพาน|γέφυρα|γεφύρι|\bhíd|\bbro\b|bron\b|bru\b|broen|silta|\btilt|\bpod\b|podul|\bbrug|\bjembatan|\bcầu\b|पुल|সেতু|setu\b|viadu|viadotto|acued|aqued|ura\b|хид|ხიდი|կամուրջ|גשר|pasarela|footbridge|walkway|high line", re.I)
@@ -24,6 +24,9 @@ WORDS = [(re.compile(r, re.I), c) for c, r in (
     ("theatre", r"theat|teatr|tiyatro|opera\b|театр"), ("monument", STATUE.pattern + r"|mausole|türbe|\btombs?\b|\bgrave|mezar|\bgrab|fountain|brunnen|çeşme|fontana|fontaine|fuente|\bgate\b|kapısı|\bporta\b|puerta|\bcross\b|kreuz|\bcruz\b|säule|碑$|фонтан|могила|ворота|ضريح|قبر|\bmural"), ("ruins", r"ruin|archaeolog|archeolog|arqueol|arkeoloji|antik kent|ancient|yacimiento|scavi|遺跡|遗址|آثار|ören ?yeri|pyramid|pirámide|petroglyph|dolmen|menhir|forum romanum"),
     ("viewpoint", r"view ?point|\bmirador|seyir|aussicht|lookout|skywalk|смотров|展望|observation deck|cable car|teleferi|seilbahn|glass bridge"), ("tower", r"tower\b|kulesi|turm\b|\btorre\b|\btour\b|wieża|\bvěž|башня|برج|塔$|lighthouse|windmill|mühle|değirmen|molino|moulin"), ("zoo", r"\bzoo\b|aquarium|akvaryum|safari|wildlife|animal|reptil|petting"),
     ("nature", r"waterfall|cascad|cascata|cachoeira|catarata|\bsalto\b|laguna|lagoon|\bplaya\b|\bpraia\b|\bdunas?\b|sinkhole|камень|\bcaves?\b|mağara|grott|gruta|cueva|canyon|gorge\b|valley|vadisi|\bfalls\b|şelale|island|\brocks?\b|\blake\b|gölü|hot spring|温泉|滝|\bspring\b|\btree\b|\boak\b|eiche|linde\b|водопад|пещера|родник|crater|dune|cliff|beach"), ("park", r"\bpark|garden|garten|jard[ií]n|giardin|bahçe|парк|公園|庭園|\bsad\b|campground|playland|\bmaze\b|labyrinth"), ("square", r"square\b|\bplaza\b|\bpiazza|\bplace d|meydanı|platz\b|площадь"), ("building", r"\bhouse\b|\bhaus\b|\bcasa\b|maison|konağı|hamam|sarnıc|cistern|\bhall\b|rathaus|\bvilla\b|дом\b|usadba|усадьба|mansion|\bmill\b|brewery|winery|factory|studio"))]
+# visitors' notes instead of names, animals and rides inside a park, chains and companies: no sight, and no business names in the data
+NOTE = re.compile(r"^(the |a |very |really |most |super |free )*(nice|good|great|best|beautiful|amazing|awesome|cool|lovely|pretty|secret|perfect|my|our|free|hidden|swimming|picnic|snorkell?ing|photo|selfie|güzel|harika|en iyi|bonita|hermosa|linda|bella|schöner?|belle|jolie)\b.*\b(views?|wiew|veiw|spots?|places?|points?|sunsets?|sunrise|trail|photos?|panorama|lookout|viewpoints?|viewspots?|manzara|vista|vue|aussicht|wifi|area|snorkell?ing)\b|\b(wiew|veiw|selfie|wi-?fi|spotting|spotters?|spotterska|road damage|geocach|graffiti|street art|lol|casino|haha|test)\b|^\W*$|:\)", re.I)
+BRAND = re.compile(r"tussaud|\bsea life\b|\bwild life sydney|ripley'?s|legoland|hard rock|starbucks|mcdonald|ice cream|escape (room|game)|paintball|laser ?(tag|game)|bowling|trampolin|\bkart(ing)?\b|night ?club|coca-?cola|heineken|guinness|carlsberg|\bikea\b|\b(inc|llc|ltd|gmbh|corp|s\.?r\.?l|s\.?p\.?a|a\.ş|co\.,? ?ltd|co\.)(\W|$)|& (associates|sons|co)\b|shopping (mall|cent|plaza)|outlet|einkaufs|centre commercial|centro commercial|centro comercial|alışveriş|\bavm\b|торговый|ショッピング|购物|購物", re.I)
 TKEYS = ("tourism", "historic", "heritage", "building", "amenity", "man_made", "leisure", "place", "museum", "castle_type", "religion", "tower:type", "height", "office", "shop", "natural", "wikipedia", "wikimedia_commons", "fee", "iata", "railway", "station", "memorial", "attraction", "military", "landuse", "waterway", "highway", "ele", "bridge", "disused", "abandoned", "status", "tunnel", "government", "highspeed", "usage", "tomb", "website", "opening_hours", "boundary", "denomination", "aeroway", "artwork_type", "train", "subway", "alt_name", "loc_name", "short_name", "official_name")
 SEE = {"attraction", "museum", "gallery", "theme_park", "zoo", "aquarium"}
 REL = {"muslim": "mosque", "christian": "church", "jewish": "temple", "buddhist": "temple", "shinto": "temple", "hindu": "temple", "taoist": "temple", "sikh": "temple", "jain": "temple", "chinese_folk": "temple", "confucian": "temple"}
@@ -35,7 +38,9 @@ def kind(typ, sub, cls, T, L, wd, name):
     """(category, extra fame) or None"""
     g = T.get; to, hi, bu, am, ma, le = g("tourism"), g("historic"), g("building"), g("amenity"), g("man_made"), g("leisure"); see = to in SEE
     if EMBASSY.search(name) or NEVER.search(name) or g("office") == "diplomatic" or am == "embassy" or g("disused") == "yes" and not hi: return None
-    if to in ("hotel", "hostel", "guest_house", "motel", "apartment", "camp_site", "information", "chalet", "caravan_site", "picnic_site", "alpine_hut", "wilderness_hut"): return ("hotel", -8) if to == "hotel" and wd and L >= 4 else None
+    if BRAND.search(name) or not wd and L < 3 and NOTE.search(name): return None
+    if g("attraction") and g("attraction") not in ("yes", "maze", "summer_toboggan", "historic", "winery", "museum", "train") and not wd: return None   # animals and rides
+    if to in ("hotel", "hostel", "guest_house", "motel", "apartment", "camp_site", "information", "chalet", "caravan_site", "picnic_site", "alpine_hut", "wilderness_hut"): return None   # businesses
     # where trips start
     if typ == "infrastructure":
         if cls in ("railway_station", "subway_station", "railway_halt"): return None if g("abandoned") or cls == "railway_halt" and not (L or wd) else ("station", 0)
@@ -45,6 +50,8 @@ def kind(typ, sub, cls, T, L, wd, name):
         if cls == "pier": return ("pier", 0) if L or wd or to else None
     if am in ("school", "hospital", "clinic", "kindergarten", "police", "fire_station", "fuel", "bank", "parking", "prison", "grave_yard", "doctors", "college", "restaurant", "cafe", "fast_food", "bar", "pharmacy", "post_office", "courthouse", "driving_school", "nursing_home") and not (see or hi): return None
     if g("military") and not (see or hi): return None
+    if to == "gallery" and not wd and L < 2: return None   # mostly shops
+    if g("office") in ("company", "insurance", "estate_agent", "lawyer", "it", "financial", "telecommunication", "coworking") and not (see or hi or g("heritage")): return None
     # what the mappers say it is
     c = None; x = 0
     if re.search("taj mahal|ताज महल", name, re.I): c = "monument"
@@ -61,7 +68,9 @@ def kind(typ, sub, cls, T, L, wd, name):
         c = "tower" if ma == "tower" else "monument"
         if hi == "memorial" and not see and (g("memorial") in ("plaque", "bench", "stolperstein", "blue_plaque", "ghost_bike", "stone", "bust") or not (wd or L)): return None
     elif am in ("theatre", "arts_centre", "concert_hall") or bu == "theatre": c = "theatre"
-    elif am == "marketplace" or g("shop") in ("mall", "department_store", "market"): c = "market"; x = -6 if g("shop") and not see else 0
+    elif am == "marketplace" or g("shop") in ("mall", "department_store", "market"):
+        if am != "marketplace" and not WORDS[2][0].search(name) and not (g("shop") == "mall" and (hi or g("heritage"))): return None
+        c = "market"; x = -6 if g("shop") and not see else 0
     elif le == "stadium" or bu == "stadium": c = "stadium"
     elif g("place") == "square" or cls == "plaza": c = "square"
     elif ma in ("tower", "lighthouse", "communications_tower", "obelisk", "windmill", "watermill", "water_tower", "campanile", "observatory") or bu == "tower": c = "tower"; x = 0 if see or ma not in ("water_tower", "communications_tower") else -4
@@ -112,7 +121,7 @@ def kind(typ, sub, cls, T, L, wd, name):
             elif see: c = "nature"
         elif typ == "building":
             c = BLD.get(cls) if cls != "train_station" else None
-            if c is None: c = "building" if see2 or wd and L >= 3 else None; x = (-10 if not see2 else 0) - (14 if cls == "train_station" else 0)
+            if c is None: c = "building" if see2 or wd and L >= 3 else None; x = (-10 if not see2 else 0) - (26 if cls == "train_station" else 0)
             if c and (am in ("university", "townhall", "courthouse", "library", "public_building", "conference_centre") or bu in ("university", "government", "office", "commercial", "public", "school", "hospital", "apartments", "residential", "house", "retail", "hotel", "industrial") or g("office") or am == "townhall"): x -= 5 if see2 else 8
         elif typ == "segment":
             if not (see2 or wd and L >= 3 or L >= 9 and cls in ("pedestrian", "living_street")): return None
@@ -168,12 +177,15 @@ def aliases(T, name, names):
     return out[:4]
 
 
-def score(L, noise, T, wd, extra, size, cat, cls):
+def score(L, noise, T, wd, extra, size, cat, cls, name=""):
+    """(fame, the part of it that comes from the number of translations)"""
     e = max(0, L - noise); to, hi, he = T.get("tourism"), T.get("historic"), str(T.get("heritage", ""))
-    f = 13 * math.log2(1 + e) + extra + (5 if wd else 0) + (3 if "wikipedia" in T else 0) + (2 if "wikimedia_commons" in T else 0)
+    t = 13 * math.log2(1 + e); f = t + extra + (5 if wd else 0) + (3 if "wikipedia" in T else 0) + (2 if "wikimedia_commons" in T else 0)
     f += 9 if to in ("attraction", "theme_park", "zoo", "aquarium") else 7 if to == "museum" else 4 if to in ("viewpoint", "gallery") else 0
     f += 10 if he == "1" else 3 if he else 0
     f += (4 if hi not in ("memorial", "yes", "wayside_cross", "building") else 2) if hi else 0
     if T.get("fee") == "yes": f += 3
     if cat in ("park", "square", "museum", "stadium", "zoo", "palace", "castle", "ruins"): f += min(5, max(0, 2.2 * math.log10(max(1, size) / 40)))
-    return f
+    if cat == "other" and not wd: f -= 7
+    if cat in ("other", "viewpoint") and not wd and name[:1].islower(): f -= 12
+    return f, t

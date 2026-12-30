@@ -75,14 +75,27 @@ const PAIRS: [string, string, P, P, RegExp, [number, number]?][] = [
   ['sydney-manly', 'AU', [-33.8568, 151.2153, 'Opera House'], [-33.7988, 151.2855, 'Manly Beach'], /ferry /, [35, 65]],
   ['melbourne-stkilda', 'AU', [-37.818, 144.9691, 'Federation Square'], [-37.8676, 144.974, 'St Kilda Beach'], /tram (16|96|3|3a) /, [22, 50]],
   ['auckland-devonport', 'NZ', [-36.8485, 174.7622, 'Sky Tower'], [-36.8288, 174.7965, 'Devonport'], /ferry /, [20, 50]],
-  ['rio-sugarloaf', 'BR', [-22.9868, -43.189, 'Copacabana'], [-22.9493, -43.1546, 'Sugarloaf'], /metro |bus /, [20, 60]],
+  ['rio-sugarloaf', 'BR', [-22.9868, -43.189, 'Copacabana'], [-22.9493, -43.1546, 'Sugarloaf'], /taxi/, [12, 35]], // the city buses of Rio are not in the source data; the taxi goes to the cable car
   ['rio-maracana', 'BR', [-22.9836, -43.2045, 'Ipanema'], [-22.9121, -43.2302, 'Maracana'], /metro /, [30, 70]],
   ['buenosaires-palermo', 'AR', [-34.6083, -58.3712, 'Plaza de Mayo'], [-34.5808, -58.4206, 'Plaza Italia'], /metro D /, [18, 45]],
   ['mexico-chapultepec', 'MX', [19.4326, -99.1332, 'Zocalo'], [19.4204, -99.1819, 'Chapultepec Castle'], /metro |bus /, [20, 60]],
+  // places that need more than a street: islands, summits, cable cars
+  ['istanbul-camlica', 'TR', [41.0172, 28.971, 'Eminonu'], [41.0277, 29.069, 'Camlica Tower'], /metro M5 |bus 11/, [35, 75]],
+  ['istanbul-buyukada', 'TR', [41.037, 28.985, 'Taksim'], [40.8745, 29.129, 'Buyukada'], /ferry /, [70, 140]],
+  ['newyork-liberty', 'US', [40.758, -73.9855, 'Times Square'], [40.6892, -74.0445, 'Statue of Liberty'], /metro .*ferry SC-NY/, [50, 90]],
+  ['sanfrancisco-alcatraz', 'US', [37.788, -122.4075, 'Union Square'], [37.8267, -122.423, 'Alcatraz'], /ferry /, [40, 80]],
+  ['losangeles-griffith', 'US', [34.1016, -118.3269, 'Hollywood Boulevard'], [34.1184, -118.3004, 'Griffith Observatory'], /bus /, [25, 60]],
+  ['venice-burano', 'IT', [45.4341, 12.3388, 'Piazza San Marco'], [45.4853, 12.4167, 'Burano'], /ferry 12/, [50, 90]],
+  ['athens-lycabettus', 'GR', [37.9755, 23.7348, 'Syntagma'], [37.9819, 23.743, 'Lycabettus'], /funicular /, [15, 40]],
+  ['dubrovnik-srd', 'HR', [42.641, 18.108, 'Old Town'], [42.65, 18.111, 'Srd'], /walkall .*cable car/, [12, 30]],
+  ['capetown-summit', 'ZA', [-33.9036, 18.4205, 'V&A Waterfront'], [-33.9576, 18.403, 'Table Mountain summit'], /taxi .*cable car/, [25, 60]],
+  ['zermatt-gornergrat', 'CH', [46.024, 7.749, 'Zermatt'], [45.9836, 7.7845, 'Gornergrat'], /rail /, [20, 55]],
   ['toronto-casaloma', 'CA', [43.6426, -79.3871, 'CN Tower'], [43.678, -79.4094, 'Casa Loma'], /metro 1 /, [22, 50]],
 ];
 /** a door-to-door search may cost this much once the streets are there */
 const SLOW = 1000;
+/** milliseconds of work of this process: other programs on the machine do not count */
+const busy = () => process.cpuUsage().user / 1000;
 
 const src = new DiskSource() as unknown as TileSource, only = process.argv[2] ?? '', dir = process.env.NETS, part = /^(\d+)\/(\d+)$/.exec(only);
 const read = async (u: string) => { const b = await readFile(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
@@ -94,13 +107,13 @@ async function block(F: Frame, k: number): Promise<Kept> {
 
 let misses = 0, n = 0;
 for (const [id, cc, A, B, want, span] of part ? PAIRS.filter((_, i) => i % +part[2] === +part[1]) : PAIRS.filter((t) => t[0].includes(only))) {
-  const area = makeArea((A[1] + B[1]) / 2, (A[0] + B[0]) / 2, 0, cc, id), F = new Frame(area), nets = new Nets(F), ground = new Terrain(F), R = 14000, seen = new Set<number>(), warn: string[] = [], old = console.warn, t0 = performance.now(); let load = 0; n++;
+  const area = makeArea((A[1] + B[1]) / 2, (A[0] + B[0]) / 2, 0, cc, id), F = new Frame(area), nets = new Nets(F), ground = new Terrain(F), R = 14000, seen = new Set<number>(), warn: string[] = [], old = console.warn, t0 = performance.now(); let load = 0, loadCpu = 0; n++;
   console.warn = (...x: unknown[]) => { warn.push(x.map((y) => (y instanceof Error ? y.message : String(y))).join(' ').slice(0, 160)); };
   try {
-    const transit = await new TransitWorld('public/world/transit/', read).load(area, F, { x0: -R, z0: -R, x1: R, z1: R }), needNets = async (l: { x: number; z: number; r: number }[]) => { const t = performance.now(); for (const k of new Set(l.flatMap((q) => F.tilesAround(BLOCK_Z, q.x, q.z, q.r)))) { if (seen.has(k)) continue; seen.add(k); const b = await block(F, k); ground.add(k, b.r, b.land); nets.add(b.nets); } load += performance.now() - t; };
+    const transit = await new TransitWorld('public/world/transit/', read).load(area, F, { x0: -R, z0: -R, x1: R, z1: R }), needNets = async (l: { x: number; z: number; r: number }[]) => { const t = performance.now(), t2 = busy(); for (const k of new Set(l.flatMap((q) => F.tilesAround(BLOCK_Z, q.x, q.z, q.r)))) { if (seen.has(k)) continue; seen.add(k); const b = await block(F, k); ground.add(k, b.r, b.land); nets.add(b.nets); } load += performance.now() - t; loadCpu += busy() - t2; };
     const plan = new Planner({ frame: F, nets, transit, shapes: new ShapeBuilder(nets, ground, area), needNets }), end = async (p: P) => { const x = F.x(p[1]), z = F.z(p[0]); await needNets([{ x, z, r: 60 }]); return { x, y: ground.at(x, z), z, name: p[2] }; };
-    const a = await end(A), b = await end(B), t1 = performance.now(), l0 = load, list = await plan.search(a, b), cpu = performance.now() - t1 - (load - l0), bad: string[] = [];
-    const text = list.map((o) => o.legs.map((l) => (l.kind === 'walk' ? `${o.modes.length ? 'walk' : 'walkall'} ${Math.round(l.distance)}m` : `${l.mode} ${plan.line(l.line)?.ref || plan.line(l.line)?.name || ''} ${l.from.name || "''"} > ${l.to.name || "''"}${l.mode === 'taxi' ? '' : ` (${l.toIdx! - l.fromIdx!} stops, wait ${Math.round((l.wait ?? 0) / 60)})`} ${Math.round(l.duration / 60)}'`)).join(' | '));
+    const a = await end(A), b = await end(B), t1 = busy(), l0 = loadCpu, list = await plan.search(a, b), cpu = busy() - t1 - (loadCpu - l0), bad: string[] = [];
+    const text = list.map((o) => o.legs.map((l) => (l.kind === 'walk' ? `${o.modes.length ? 'walk' : 'walkall'} ${Math.round(l.distance)}m` : `${l.mode} ${plan.line(l.line)?.ref || plan.line(l.line)?.name || ''} ${l.from.name || "''"} > ${l.to.name || "''"}${l.mode === 'taxi' ? '' : ` (${l.toIdx! - l.fromIdx!} stops, wait ${Math.round((l.wait ?? 0) / 60)})`} ${Math.round(l.duration / 60)}'`)).join(' | ') + (o.lift === undefined ? '' : ` | cable car ${o.lift}`));
     const hit = text.findIndex((t) => want.test(t)), first = list[0]; if (hit < 0) bad.push(`nothing like ${want}`); else if (hit > 2) bad.push(`the local's choice comes only as number ${hit + 1}`);
     if (hit >= 0 && span) { const m = Math.min(...list.filter((_, i) => want.test(text[i])).map((o) => o.duration)) / 60; if (m < span[0] || m > span[1]) bad.push(`takes ${m.toFixed(0)} min, expected ${span[0]}-${span[1]}`); }
     if (!first) bad.push('no option at all'); if (text.some((t) => t.includes("''"))) bad.push('stop without a name'); if (cpu > SLOW) bad.push(`slow: ${cpu.toFixed(0)} ms`); if (bad.length) misses++;

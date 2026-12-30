@@ -6,7 +6,7 @@ import { FACADE, NOISE, OPENINGS, PALETTES, SURFACES } from './glsl';
 
 const vecs = (n: number) => Array.from({ length: n }, () => new THREE.Vector3(0.5, 0.5, 0.5));
 /** regional look (set by setLook) and uKit = centre x,z of the relief and its radius for important and for small parts */
-export const looks = { uSign: { value: null as THREE.Texture | null }, uAspect: { value: new Float32Array(32) }, uTrim: { value: vecs(16) }, uShut: { value: vecs(8) }, uDoor: { value: vecs(8) }, uAwn: { value: vecs(8) }, uKit: { value: new THREE.Vector4(0, 0, 0, 0) } };
+export const looks = { uSign: { value: null as THREE.Texture | null }, uAspect: { value: new Float32Array(32) }, uTrim: { value: vecs(16) }, uShut: { value: vecs(8) }, uDoor: { value: vecs(8) }, uAwn: { value: vecs(8) }, uKit: { value: new THREE.Vector4(0, 0, 0, 0) }, /** 1 = the camera is inside a house */ uWithin: { value: 0 } };
 export function setLook(p: Palette, sign: THREE.Texture, aspect: Float32Array) {
   const c = new THREE.Color(), put = (u: { value: THREE.Vector3[] }, l: number[]) => u.value.forEach((v, i) => { c.set(l[i % l.length]); v.set(c.r, c.g, c.b); }); put(looks.uTrim, p.trim); put(looks.uShut, p.shut); put(looks.uDoor, p.door); put(looks.uAwn, p.awn); looks.uSign.value = sign; looks.uAspect.value.set(aspect);
 }
@@ -43,7 +43,7 @@ export const shell = lit(extend(new THREE.MeshStandardMaterial({ roughness: 1, m
 
 // --- instanced boxes and cylinders ----------------------------------------------------------
 const KIT_VERT = /* glsl */`
-attribute vec3 iPos; attribute vec4 iRot; attribute vec4 iSize; attribute vec4 iCol;
+attribute vec3 iPos; attribute vec4 iRot; attribute vec4 iSize; attribute vec4 iCol; uniform float uWithin;
 vec3 kitTurn( vec3 q ){ q = vec3( q.x, q.y * iRot.z - q.z * iRot.w, q.y * iRot.w + q.z * iRot.z ); return vec3( iRot.x * q.x - iRot.y * q.z, q.y, iRot.y * q.x + iRot.x * q.z ); }
 vec3 kitPos( vec3 p ){ return iPos + kitTurn( p * iSize.xyz * 0.004 ); }
 `;
@@ -106,7 +106,7 @@ function kitMaterial(cyl: boolean): THREE.MeshStandardMaterial {
   return lit(extend(m, {
     key: `bld-kit-${cyl ? 'cyl' : 'box'}`, cutaway: true, uniforms: looks as unknown as Record<string, THREE.IUniform>,
     vertexPars: `${KIT_VERT}\nvarying vec3 vL; flat varying vec3 vS; flat varying vec4 vC; flat varying int vK; varying vec3 vLn; flat varying vec4 vR;`,
-    normal: `objectNormal = kitTurn( normal );`, vertex: `transformed = kitPos( position ); vS = iSize.xyz * 0.004; vL = position * vS; vC = iCol; vK = int( iSize.w + 0.5 ); vLn = normal; vR = iRot;`,
+    normal: `objectNormal = kitTurn( normal );`, vertex: `transformed = kitPos( position ); /* walls are open from inside: their sills and cornices would hang in the air */ if( uWithin > 0.5 && dot( cameraPosition - ( modelMatrix * vec4( iPos, 1.0 ) ).xyz, kitTurn( vec3( 0.0, 0.0, 1.0 ) ) ) < 0.0 ) transformed = iPos; vS = iSize.xyz * 0.004; vL = position * vS; vC = iCol; vK = int( iSize.w + 0.5 ); vLn = normal; vR = iRot;`,
     fragmentPars: `${PALETTES}\n${NOISE}\nstruct Surf { vec3 alb; vec2 bump; vec3 n; float rough; float metal; vec3 emit; float sun; float ao; float env; };\n${KIT_FRAG}`,
     color: `kitShade( ${cyl} ); diffuseColor = vec4( bS.alb, bA );`, rough: `roughnessFactor = bS.rough; metalnessFactor = bS.metal;`, normalFrag: NORMAL, emissive: `totalEmissiveRadiance += bS.emit;`,
   }));
@@ -115,7 +115,7 @@ export const kitBox = kitMaterial(false), kitCyl = kitMaterial(true);
 /** railings use alpha to coverage, which needs a multisampled target; without one they are dithered */
 export function setMsaa(on: boolean) { if (kitBox.alphaToCoverage === on) return; kitBox.alphaToCoverage = on; if (on) kitBox.defines!.KIT_A2C = ''; else delete kitBox.defines!.KIT_A2C; kitBox.needsUpdate = true; }
 /** shadow pass of the relief; thin railings and glass do not cast */
-export const kitDepth = (() => { const m = new THREE.MeshDepthMaterial(); m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${KIT_VERT}`).replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed = kitPos( position ); if( iSize.w > 4.5 && iSize.w < 5.5 || iSize.w > 16.5 && iSize.w < 17.5 ) transformed = iPos;`); }; m.customProgramCacheKey = () => 'bld-kit-depth'; return m; })();
+export const kitDepth = (() => { const m = new THREE.MeshDepthMaterial(); m.onBeforeCompile = (s) => { s.uniforms.uWithin = looks.uWithin; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${KIT_VERT}`).replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed = kitPos( position ); if( uWithin > 0.5 || iSize.w > 4.5 && iSize.w < 5.5 || iSize.w > 16.5 && iSize.w < 17.5 ) transformed = iPos;`); }; m.customProgramCacheKey = () => 'bld-kit-depth'; return m; })();
 
 export const unitBox = (() => { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0.5); g.deleteAttribute('uv'); return g; })();
 export const unitCyl = (() => { const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 12, 1); g.translate(0, 0.5, 0.5); g.deleteAttribute('uv'); return g; })();

@@ -42,7 +42,9 @@ npm run dev
 | Kaynak | Kullanım | Lisans |
 |---|---|---|
 | © OpenStreetMap katkıcıları | sokaklar, binalar, duraklar, hatlar | ODbL 1.0 |
-| Overture Maps Foundation | dünya haritası karoları | ODbL 1.0, CDLA Permissive 2.0 |
+| Overture Maps Foundation | dünya haritası karoları | ODbL 1.0, CDLA Permissive 2.0, Apache 2.0, CC0 1.0 |
+| Microsoft, Google, Esri, East Asian Buildings (doi:10.5281/zenodo.8174931), IGN España | ek bina çizimleri (Overture içinde) | ODbL 1.0, CC BY 4.0 |
+| ESA WorldCover 2020 | arazi örtüsü (Overture içinde) | CC BY 4.0 |
 | Terrain Tiles (AWS Open Data) | yükseklik | kaynak listesi uygulamadaki "Lisanslar" sayfasında |
 | Wikidata | gezi yerlerinin adları ve bilinirliği | CC0 1.0 |
 | Wikipedia | yer açıklamaları (açılınca yüklenir) | CC BY-SA 4.0 |

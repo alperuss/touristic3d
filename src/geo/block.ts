@@ -7,6 +7,7 @@ import { decksOf, type DeckIndex } from './decks';
 import { cellHeights } from './dem';
 import { buildDrive } from './drivenet';
 import { buildGround, type GroundCell } from './ground';
+import { liftsOf } from './netpart';
 import { buildRail } from './railnet';
 import { buildScenery } from './scenery';
 import type { TileSource } from './tiles';
@@ -27,7 +28,7 @@ export function buildNets(ctx: BlockContext): NetBlock {
   return {
     key: ctx.key, walk: guard('walk', () => buildWalk(ctx, decks), emptyPart),
     drive: guard('drive', () => buildDrive(ctx, decks), () => ({ ...emptyPart(), oneway: u8(), half: new Float32Array(), lanes: u8(), speed: u8(), bus: u8() })),
-    rail: guard('rail', () => buildRail(ctx, decks), () => ({ ...emptyPart(), under: u8() })),
+    rail: guard('rail', () => buildRail(ctx, decks), () => ({ ...emptyPart(), under: u8() })), lifts: liftsOf(ctx),
   };
 }
 /** `laps` collects milliseconds per builder, for profiling */

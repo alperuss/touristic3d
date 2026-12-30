@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { chunks } from '../chunks';
 import type { BlockData } from '../../contracts';
 import { blockInput } from './block-surface';
 import { geometryOf, run } from './client';
@@ -19,15 +20,15 @@ export class Bridges implements BlockPart {
   async add(b: BlockData): Promise<void> {
     if (this.blocks.has(b.key)) return; this.blocks.set(b.key, null); const n = b.nets, walk = n?.walk ?? null, drive = n?.drive ?? null;
     const d = await run('lines', { ...blockInput(b, blockBox(b)), rails: b.rails, bridges: b.bridges, walk: walk && { a: walk.a, kind: walk.kind, geo: walk.geo, v: walk.v }, drive: drive && { a: drive.a, kind: drive.kind, geo: drive.geo, v: drive.v, half: drive.half, lanes: drive.lanes, oneway: drive.oneway }, roads: drive && { a: drive.a, kind: drive.kind, geo: drive.geo, v: drive.v, half: drive.half } }, this.look, this.old);
-    if (!this.blocks.has(b.key)) return; const g = new THREE.Group(), q = blockBox(b); g.name = `lines ${b.key}`; g.userData = { w: q.w, d: q.d }; g.position.set(q.cx, 0, q.cz);
-    const put = (m: MeshData | null, mat: THREE.Material, name: string, cast: boolean) => { if (!m) return; const o = new THREE.Mesh(geometryOf(m), mat); o.name = name; o.receiveShadow = true; o.castShadow = cast; g.add(o); return o; };
+    if (!this.blocks.has(b.key)) return; const g = new THREE.Group(), q = blockBox(b); g.name = `lines ${b.key}`; g.position.set(q.cx, 0, q.cz);
+    const put = (m: MeshData | null, mat: THREE.Material, name: string, cast: boolean, more?: (o: THREE.Mesh) => void) => { if (m) for (const q of chunks(geometryOf(m), name === 'wear' ? 460 : 850, name === 'wear' ? 3000 : 8000)) { const o = new THREE.Mesh(q, mat); o.name = name; o.receiveShadow = true; o.castShadow = cast; more?.(o); g.add(o); } }, solid = (o: THREE.Mesh) => { o.customDepthMaterial = structureDepth(); }, flat = (o: THREE.Mesh) => { o.renderOrder = -11; };
     put(d.details.ground, this.ground, 'tracks', false); put(d.bridges.ground, this.ground, 'decks', true);
-    for (const m of [put(d.details.solid, structureMaterial(), 'rails', true), put(d.bridges.solid, structureMaterial(), 'bridge-parts', true)]) if (m) m.customDepthMaterial = structureDepth();
-    for (const w of [put(d.details.decal, this.decals, 'wear', false), put(d.bridges.decal, this.decals, 'lane lines', false)]) if (w) w.renderOrder = -11; this.blocks.set(b.key, g); this.object.add(g);
+    put(d.details.solid, structureMaterial(), 'rails', true, solid); put(d.bridges.solid, structureMaterial(), 'bridge-parts', true, solid);
+    put(d.details.decal, this.decals, 'wear', false, flat); put(d.bridges.decal, this.decals, 'lane lines', false, flat); this.blocks.set(b.key, g); this.object.add(g);
   }
   /** paint and wear only exist near the eye, rails up to a kilometre or two */
   update(f: { camera: THREE.Camera }) {
-    const c = f.camera.position; for (const g of this.blocks.values()) { if (!g) continue; const q = g.userData as { w: number; d: number }, r = Math.hypot(Math.max(Math.abs(c.x - g.position.x) - q.w / 2, 0), Math.max(Math.abs(c.z - g.position.z) - q.d / 2, 0), Math.max(c.y - 300, 0)); for (const m of g.children) m.visible = r < (m.name === 'wear' ? 450 : m.name === 'lane lines' ? 900 : m.name === 'rails' ? 1300 : Infinity); }
+    const c = f.camera.position, dy = Math.max(c.y - 300, 0); for (const g of this.blocks.values()) if (g) for (const m of g.children as THREE.Mesh[]) { const far = m.name === 'wear' ? 450 : m.name === 'lane lines' ? 900 : m.name === 'rails' ? 1300 : 0; if (!far) continue; const b = m.geometry.boundingSphere ?? (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere!); m.visible = Math.hypot(c.x - g.position.x - b.center.x, c.z - g.position.z - b.center.z, dy) - b.radius < far; }
   }
   remove(key: number) { const g = this.blocks.get(key); if (g) { for (const m of g.children) (m as THREE.Mesh).geometry.dispose(); this.object.remove(g); } this.blocks.delete(key); }
   addBlock(b: BlockData) { return this.add(b); }

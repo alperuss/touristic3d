@@ -28,7 +28,7 @@
 .t3 .land-body { position: relative; z-index: 1; width: min(760px, 100%); padding: clamp(14px, 4.4cqh, 44px) calc(34px + var(--sr)) 0 calc(34px + var(--sl)); }
 .t3 .land h1 { font: 900 clamp(46px, 12.4cqh, 106px)/.86 var(--display); text-transform: uppercase; letter-spacing: -.005em; text-wrap: balance; }
 .t3 .land h1.small { font-size: clamp(38px, 9.4cqh, 78px); }
-.t3:is(:lang(ja), :lang(zh), :lang(ar)) .land h1 { font-size: clamp(34px, 8cqh, 64px); line-height: 1.15; font-weight: 800; }
+.t3:is(:lang(ja), :lang(zh), :lang(ar)) .land h1 { font-size: clamp(32px, 8cqh, 64px); line-height: 1.15; font-weight: 800; } .t3:is(:lang(ja), :lang(zh), :lang(ar)) { font-synthesis: weight; /* most systems have one weight of these scripts */ word-break: auto-phrase; } .t3:is(:lang(ja), :lang(zh)) .land h1 { text-wrap: wrap; }
 .t3 .land .lead { margin-top: 12px; max-width: 54ch; font-size: 16px; line-height: 1.42; font-weight: 500; text-wrap: pretty; }
 .t3 .combo { position: relative; display: flex; gap: 10px; margin-top: 16px; } .t3 .combo .btn { flex: none; min-height: 58px; } .t3 .combo .opts { inset-inline-end: 0; }
 .t3 .field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 18px; border-radius: 8px; background: var(--paper); color: var(--deep); }
@@ -47,6 +47,18 @@
 .t3 .tag::before { content: ''; position: absolute; inset-inline-start: 11px; top: calc(50% - 4.5px); width: 9px; height: 9px; border-radius: 50%; background: var(--cobalt); }
 .t3 .tag:hover { background: var(--coral); color: #fff; } .t3 .tag:focus-visible { outline: 0; background: var(--coral-d); color: #fff; }
 .t3:is(:lang(ja), :lang(zh), :lang(ar)) .tag { font-size: 15px; }
+
+/* example trips: tickets that play at one tap */
+.t3 .demos { margin-top: 14px; } .t3 .demos h2 { font: 650 15px/1.3 var(--text); }
+.t3 .demo-l { display: flex; gap: 8px; margin-top: 7px; }
+.t3 .demo { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 7px 10px 7px 8px; border-radius: 8px; background: var(--paper); color: var(--deep); text-align: start; box-shadow: 0 3px 0 rgb(20 32 46 / .28); }
+.t3 .demo-i { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 6px; background: var(--deep); color: var(--paper); }
+.t3 .demo-t { flex: 1; min-width: 0; } .t3 .demo-t small { display: block; font-size: 12.5px; line-height: 1.25; color: var(--ink-2); }
+.t3 .demo-t b { display: block; font: 750 18px/1.12 var(--display); } .t3 .demo-t :is(b span, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .t3 .demo-t b .ic { display: inline-block; vertical-align: -1px; margin-inline-end: 4px; }
+.t3 .demo-p { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--coral-d); color: #fff; }
+.t3 .demo:hover { background: #fff; } .t3 .demo:hover .demo-p { background: var(--deep); } .t3 .demo:focus-visible { outline: 4px solid var(--coral); outline-offset: 0; }
+.t3:is(:lang(ja), :lang(zh), :lang(ar)) .demo-t b { font-size: 14.5px; line-height: 1.25; }
+.t3 .land .way { font-size: 18px; font-weight: 650; }
 
 /* the sign above the carriage door: progress as stations of a line */
 .t3 .strip-sign { margin-top: 20px; max-width: 640px; padding: 16px 22px 14px; border-radius: 8px; background: var(--paper); color: var(--ink); }
@@ -71,10 +83,15 @@
   .t3 .land h1 { font-size: clamp(42px, 15.6vw, 76px); } .t3 .land h1.small { font-size: clamp(36px, 12vw, 58px); }
   .t3 .land .lead { font-size: 15px; margin-top: 10px; }
   .t3 .combo { margin-top: 14px; flex-wrap: wrap; } .t3 .field { flex: 1 0 100%; } .t3 .combo .btn { flex: 1; min-height: 46px; } .t3 .combo .opts { inset-block-start: 60px; } .t3 .field { height: 54px; padding: 0 14px; } .t3 .field input { font-size: 17px; }
+  .t3 .demos { margin-top: 12px; } .t3 .demo-l { overflow-x: auto; margin: 6px -18px 0; padding: 1px 18px 5px; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 18px; } .t3 .demo { flex: 0 0 min(276px, 78vw); scroll-snap-align: start; min-height: 58px; }
   .t3 .tags { flex-wrap: nowrap; overflow-x: auto; margin: 12px -18px 0; padding: 3px 18px; scrollbar-width: none; } .t3 .tag { flex: none; min-height: 44px; }
   .t3 .strip-sign { padding: 14px 12px; } .t3 .strip-sign li span { display: none; } .t3 .strip-sign li::before { margin-bottom: 0; } .t3 .strip-head { padding: 0 6px; }
   .t3 .rib.near { transform: translateX(calc(var(--rh) * -2.95)); }
 }
+/* one row of cities where the words would grow over the skyline */
+@media (min-width: 720px) and (max-height: 860px) { .t3 .land-body .tags { max-height: 38px; overflow: hidden; } }
+@media (max-width: 719px), (max-height: 520px) { .t3 .psky .clouds { display: none; } } /* they would drift behind the words */
+@media (max-width: 719px) { .t3:is(:lang(ja), :lang(zh), :lang(ar)) .land h1 { font-size: clamp(32px, 11.5vw, 64px); } }
 @media (max-width: 719px) and (max-height: 700px) { .t3 .land .land-body:has(.combo) .lead { display: none; } }
-@media (max-height: 520px) and (min-width: 720px) { .t3 .land-body:has(.combo) .lead, .t3 .land-body .tags { display: none; } .t3 .land-body { width: 60%; } .t3 .land-top { padding-top: 18px; } }
+@media (max-height: 520px) and (min-width: 720px) { .t3 .land-body:has(.combo) .lead, .t3 .land-body .tags { display: none; } .t3 .land-body { width: 72%; } .t3 .land-body:has(.combo) { padding-top: 6px; } .t3 .land h1 { font-size: 40px; } .t3 .demos, .t3 .combo { margin-top: 10px; } .t3 .demo { min-height: 52px; padding: 4px 8px 4px 12px; } .t3 .demo-i { display: none; } .t3 .combo .btn, .t3 .field { min-height: 48px; height: 48px; } .t3 .land-top { padding-top: 18px; } }
 @media (prefers-reduced-motion: reduce) { .t3 .poster.run .train { left: 7%; } }

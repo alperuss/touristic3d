@@ -31,6 +31,8 @@ function hide(b: Batch) {
   for (let i = 0; i < b.n; i++) { const x = b.mat[i * 16 + 12], z = b.mat[i * 16 + 14]; for (const q of near) if (Math.abs(q.x - x) < m && Math.abs(q.z - z) < m && inClearing(q, x, z)) { (b.hidden ??= new Uint8Array(b.n))[i] = 1; break; } }
 }
 
+/** frees a geometry that borrows its vertices from a model: only its own attributes go, the model stays on the graphics card */
+export function freeShared(g: THREE.BufferGeometry, own: string[]) { for (const k of Object.keys(g.attributes)) if (!own.includes(k)) g.deleteAttribute(k); g.setIndex(null); g.dispose(); }
 interface Slot { mesh: THREE.InstancedMesh; fx: THREE.InstancedBufferAttribute; cap: number; n: number }
 
 export class Pool {
@@ -48,7 +50,8 @@ export class Pool {
     mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = this.o.cast?.(key, lod) ?? true; if (this.o.depth[lod]) mesh.customDepthMaterial = this.o.depth[lod]; mesh.count = 0; mesh.name = `${this.o.name}:${key}:${lod}`;
     if (s) this.drop(s); this.object.add(mesh); s = { mesh, fx, cap, n: 0 }; this.slots.set(id, s); return s;
   }
-  private drop(s: Slot) { this.object.remove(s.mesh); s.mesh.dispose(); s.mesh.geometry.deleteAttribute('iFx'); }
+  private drop(s: Slot) { this.object.remove(s.mesh); s.mesh.dispose(); freeShared(s.mesh.geometry, ['iFx']); }
+  dispose() { for (const s of this.slots.values()) this.drop(s); this.slots.clear(); this.batches.clear(); this.object.removeFromParent(); for (const m of [...this.o.mat, ...this.o.depth]) m?.dispose(); }
 
   /** @returns true when the instances were redistributed */
   update(cam: THREE.Vector3, scale: number, force = false): boolean {

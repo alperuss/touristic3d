@@ -99,6 +99,7 @@
 .t3 .credit > * { padding: 0 8px; }
 .t3 .credit a { text-decoration: none; } .t3 .credit a:hover { text-decoration: underline; }
 .t3 .credit button { border-inline-start: 1px solid var(--rule); font-size: 11.5px; line-height: var(--credit); font-weight: 600; color: var(--deep); position: relative; }
+.t3 .credit button { display: inline-flex; align-items: center; gap: 4px; } .t3 .credit button .ic { display: none; } @media (max-width: 440px) { .t3 .credit button .ic { display: block; } .t3 .credit button span { display: none; } }
 .t3 .credit button::after { content: ''; position: absolute; inset: -12px 0 0; }
 .t3 .credit button:hover { text-decoration: underline; }
 .t3 .stream { position: absolute; z-index: 5; inset: auto 0 0; height: 3px; overflow: hidden; opacity: 0; transition: opacity .3s; }
@@ -112,6 +113,6 @@
 }
 @media (max-width: 719px) { .t3 { --gap: 8px; --credit: 20px; } }
 @media (max-width: 380px) { .t3 .credit { font-size: 10.5px; } .t3 .credit > *, .t3 .credit button { padding: 0 5px; font-size: 10.5px; } }
-@media (max-width: 440px) { .t3 .credit > * { flex: none; } .t3 .credit > :last-child { flex: 0 1 auto; min-width: 0; } .t3 .credit > :last-child > *, .t3 .credit > button { overflow: hidden; text-overflow: ellipsis; } .t3 .credit button { letter-spacing: -.01em; } }
+@media (max-width: 440px) { .t3 .credit > * { flex: none; } .t3 .credit > :last-child { flex: 0 1 auto; min-width: 44px; } .t3 .credit button { justify-content: center; letter-spacing: -.01em; } }
 @media (prefers-reduced-motion: reduce) { .t3 *, .t3 *::before { transition-duration: 0s !important; animation: none !important; } .t3 .stream::before { width: 100%; } }
 @media (forced-colors: active) { .t3 :is(.btn, .sq, .chip, .tag, .panel, .deck, .plate) { border: 1px solid; } }

@@ -37,6 +37,12 @@ export class Decks {
     let lo = -k.W, hi = k.W; for (const m of k.members) { const h = this.hit(q.x, q.z, m); if (!h || Math.abs(h.y - q.y) > dy || Math.abs(h.o) > k.W + m.W + 9) continue; lo = Math.min(lo, h.o - m.W); hi = Math.max(hi, h.o + m.W); }
     return { c: (lo + hi) / 2, R: (hi - lo) / 2 };
   }
+  /** one set of towers and cables for all decks that cross side by side: middle and half width for the widest of them, null for the others */
+  crown(k: Deck): { c: number; R: number } | null {
+    const m = k.d.main; if (!m) return { c: k.c, R: k.R }; const run = (x: Deck) => x.d.id.split('~')[0], rank = (x: Deck) => (x.d.kind === 'road' ? 200 : x.d.kind === 'rail' ? 100 : 0) + x.d.width, s = Math.min(k.L, Math.max(0, (m[0] + m[1]) / 2)), q = k.st.reduce((a, b) => (Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a)); let lo = -k.W, hi = k.W;
+    for (const o of this.list) { if (o === k || !o.d.main || run(o) === run(k)) continue; const h = this.hit(q.x, q.z, o); if (!h || Math.abs(h.o) > k.W + o.W + 14 || Math.abs(h.y - q.y) > 10 || Math.abs(h.tx * q.tx + h.tz * q.tz) < 0.9) continue; const d = rank(o) - rank(k); if (d > 0.5 || (d > -0.5 && run(o) < run(k))) return null; lo = Math.min(lo, h.o - o.W); hi = Math.max(hi, h.o + o.W); }
+    return { c: (lo + hi) / 2, R: (hi - lo) / 2 };
+  }
   /** is the edge of `k` at this side joined by another deck, so that no railing may stand there? */
   joined(k: Deck, q: Station, side: number): boolean { const x = q.x + q.lx * side * (k.W + 0.45), z = q.z + q.lz * side * (k.W + 0.45), h = this.hit(x, z, null, k, q.y, 1.6); return !!h && Math.abs(h.o) < h.deck.W + 0.5; }
 }

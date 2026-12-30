@@ -114,7 +114,7 @@ const train = () => {
 function sky(): string {
   let beams = ''; const cx = 1010, cy = 372, N = 26; for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2, b = a + Math.PI / N; beams += `M${cx} ${cy}L${n(cx + Math.cos(a) * 2200)} ${n(cy + Math.sin(a) * 2200)}L${n(cx + Math.cos(b) * 2200)} ${n(cy + Math.sin(b) * 2200)}z`; }
   const cloud = (x: number, y: number, s: number) => `<g transform="translate(${x} ${y}) scale(${s})">${rect(0, 20, 190, 12, P, 6) + rect(34, 6, 96, 12, P, 6) + rect(-46, 34, 150, 9, P, 4.500)}</g>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 700" preserveAspectRatio="xMidYMax slice">${rect(0, 0, 1440, 700, C) + path('#2556a9', beams)}<circle cx="${cx}" cy="${cy}" r="196" fill="${O}"/><circle cx="${cx}" cy="${cy}" r="164" fill="${R}"/>${cloud(1130, 150, 1) + cloud(760, 270, 0.720)}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 700" preserveAspectRatio="xMidYMax slice">${rect(0, 0, 1440, 700, C) + path('#2556a9', beams)}<circle cx="${cx}" cy="${cy}" r="196" fill="${O}"/><circle cx="${cx}" cy="${cy}" r="164" fill="${R}"/><g class="clouds">${cloud(1130, 150, 1) + cloud(760, 270, 0.720)}</g></svg>`;
 }
 
 /** Builds the poster. CSS class "run" on the element starts the journey past the skyline. */

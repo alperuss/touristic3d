@@ -3,6 +3,8 @@ export const ja: Dict = {
   close: '閉じる', back: '戻る', cancel: 'キャンセル', retry: 'もう一度試す', settings: '設定', about: 'このアプリとライセンス', skip: '検索へ移動',
   north: '北', south: '南', east: '東', west: '西',
 
+  tagline: '出発前に、道を見よう', demoTitle: '今すぐ旅を見てみる',
+
   landTitle: 'どこへ行きますか？',
   landSub: '街と行き先を選ぶと、出発前に道のりを3Dで体験できます。歩道、停留所、乗り物、そして最後の曲がり角まで。',
   cityLabel: '都市・町', cityPh: '世界の都市や町を検索', cityNone: '「{q}」という場所は見つかりませんでした。', cityErr: '現在、都市の検索に接続できません。',
@@ -20,7 +22,7 @@ export const ja: Dict = {
   sightsIn: '{city}の必見スポット', sightsHere: '周辺の必見スポット', noSights: 'この辺りには有名な見どころの登録がありません。通りを検索するか、地図から地点を選べます。',
   noSightsCat: 'この種類の場所はありません。', showWays: '行き方を見る', panelMore: 'パネルを広げる', panelLess: 'パネルをたたむ',
   takeMe: 'ここへ行く', startHere: 'ここから出発', lookAt: '近くで見る', localSigns: '現地の表記', rankIn: '{city}で{n}番目に有名', heightM: '高さ{n}', distFrom: '出発地から{d}',
-  descLoading: '説明を読み込んでいます', descNone: 'この言語の説明はまだありません。', source: '出典', linesHere: 'この停留所の路線',
+  descLoading: '説明を読み込んでいます', descNone: '今は表示できる説明がありません。', source: '出典', linesHere: 'この停留所の路線',
 
   cAll: 'すべて', gWorship: '寺社・教会', gHistory: '歴史', gMuseum: '博物館', gViews: '眺望', gNature: '自然', gCity: '街歩き', gTravel: '駅', gOther: 'その他',
   mosque: 'モスク', church: '教会', temple: '寺院', palace: '宮殿', castle: '城', museum: '博物館', tower: 'タワー', monument: '記念碑', market: '市場', square: '広場',
@@ -29,7 +31,8 @@ export const ja: Dict = {
 
   waysTitle: '行き方', searching: '最適な行き方を探しています…', noRoutes: 'この2地点を結ぶ道が見つかりません。通りに近い出発地をお試しください。',
   noTransit: 'この地域には公共交通のオープンデータがまだないため、徒歩とタクシーを表示しています。',
-  fastest: '最速', lessWalking: '歩きが少ない', fewestTransfers: '乗り換えが少ない', scenic: '景色がよい', walkOnly: '徒歩', rail: '鉄道', busTag: 'バス', ferryTag: '船', taxiTag: 'タクシー',
+  fewTransit: 'この街の公共交通データはまだ不完全です。現地にはここに出ていない路線もあるかもしれません。', tripFailed: 'この旅は再生できませんでした。別の行き方か別の出発地をお試しください。', stopPlain: '停留所',
+  fastest: '最速', lessWalking: '歩きが少ない', fewestTransfers: '乗り換えが少ない', scenic: '景色がよい', walkOnly: '徒歩', rail: '鉄道', busTag: 'バス', ferryTag: '船', taxiTag: 'タクシー', lastByCable: '最後はロープウェイ、{d}',
   onFoot: '徒歩{d}', uphill: '上り{n}', transfersN: { other: '乗り換え{n}回' }, direct: '直通',
   playTrip: '旅を再生する', details: '詳細', wait: '待ち時間 {t}', approx: '目安', circa: '約', towards: '{h}方面', walkTo: '{n}まで歩く', getOn: '{n}で乗車', getOff: '{n}で下車', stopsN: { other: '{n}駅' },
   via: '{s}経由', estimate: '所要時間と運行間隔は目安です。リアルタイムの時刻表ではありません。', start: '出発', destination: '到着',
@@ -64,7 +67,7 @@ export const ja: Dict = {
   abAff: 'Touristic3Dは独立したアプリで、交通事業者、都市、観光施設とは関係ありません。名称と路線番号は道案内のためにだけ使っています。',
   abPrivacy: '現在地は「現在地を使う」をタップしたときだけお尋ねします。',
   abMap: '地図', abHeights: '標高', abSights: '見どころと説明', abSoftware: 'ソフトウェア', abFonts: '書体', abLicence: 'ライセンス', abDates: 'データの日付：{d}', abExtra: 'この地域のその他の出典',
-  srcOsm: '道路、建物、土地利用、路線と停留所', srcOverture: '統合された世界地図：建物、道路、水域、場所', srcFootprints: 'Overture Mapsに含まれる追加の建物輪郭', srcTerrain: '多くの公的測量をまとめた標高データ',
+  srcOsm: '道路、建物、土地利用、路線と停留所', srcOverture: '統合された世界地図：建物、道路、水域、場所', srcFootprints: 'Overture Mapsに含まれる追加の建物輪郭', srcCover: '地図にない範囲の森林・草地・農地・砂漠', srcTerrain: '多くの公的測量をまとめた標高データ',
   srcWikidata: '見どころの名称と知名度', srcWikipedia: '説明文。見どころを開いたときに読み込みます', srcFonts: 'このアプリの文字', srcLib: 'オープンソースライブラリ',
 
   hintDrag: 'ドラッグして見回せます', hintFree: 'ドラッグで回転、2本指かホイールで移動', hintLocation: '現在地を取得できません。地図から出発地を選んでください。', hintFar: '2つの地点が離れすぎています。同じ街の中の出発地を選んでください。',

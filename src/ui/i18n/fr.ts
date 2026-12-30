@@ -3,6 +3,8 @@ export const fr: Dict = {
   close: 'Fermer', back: 'Retour', cancel: 'Annuler', retry: 'Réessayer', settings: 'Réglages', about: 'À propos et licences', skip: 'Aller à la recherche',
   north: 'N', south: 'S', east: 'E', west: 'O',
 
+  tagline: 'Voyez le chemin avant de partir', demoTitle: 'Ou regardez un trajet tout de suite',
+
   landTitle: 'Où allez-vous ?',
   landSub: 'Choisissez une ville, puis un lieu, et faites tout le trajet en 3D avant de partir : le trottoir, l’arrêt, le voyage, le dernier coin de rue.',
   cityLabel: 'Ville ou village', cityPh: 'Chercher une ville', cityNone: 'Aucune ville nommée « {q} » n’a été trouvée.', cityErr: 'La recherche de villes ne répond pas pour le moment.',
@@ -20,7 +22,7 @@ export const fr: Dict = {
   sightsIn: '{city} : à ne pas manquer', sightsHere: 'À ne pas manquer par ici', noSights: 'Aucun lieu connu n’est répertorié ici. Vous pouvez quand même chercher une rue ou choisir un point sur la carte.',
   noSightsCat: 'Rien de ce genre ici.', showWays: 'Voir les trajets', panelMore: 'Agrandir le panneau', panelLess: 'Réduire le panneau',
   takeMe: 'M’y emmener', startHere: 'Partir d’ici', lookAt: 'Voir de près', localSigns: 'Sur les panneaux', rankIn: '{city} : n° {n}', heightM: '{n} de haut', distFrom: 'À {d} de votre départ',
-  descLoading: 'Chargement de la description', descNone: 'Pas encore de description dans cette langue.', source: 'Source', linesHere: 'Lignes à cet arrêt',
+  descLoading: 'Chargement de la description', descNone: 'Aucune description à afficher pour le moment.', source: 'Source', linesHere: 'Lignes à cet arrêt',
 
   cAll: 'Tout', gWorship: 'Lieux de culte', gHistory: 'Histoire', gMuseum: 'Musées', gViews: 'Vues', gNature: 'Nature', gCity: 'Vie en ville', gTravel: 'Gares', gOther: 'Autres',
   mosque: 'Mosquée', church: 'Église', temple: 'Temple', palace: 'Palais', castle: 'Château', museum: 'Musée', tower: 'Tour', monument: 'Monument', market: 'Marché', square: 'Place',
@@ -29,7 +31,8 @@ export const fr: Dict = {
 
   waysTitle: 'Comment y aller', searching: 'Recherche des meilleurs trajets…', noRoutes: 'Aucun trajet trouvé entre ces deux points. Essayez un départ plus proche d’une rue.',
   noTransit: 'Il n’y a pas encore de données ouvertes sur les transports publics ici : vous voyez donc la marche et le taxi.',
-  fastest: 'Le plus rapide', lessWalking: 'Peu de marche', fewestTransfers: 'Peu de correspondances', scenic: 'Panoramique', walkOnly: 'À pied', rail: 'Sur rails', busTag: 'En bus', ferryTag: 'En bateau', taxiTag: 'Taxi',
+  fewTransit: 'Les données de transport de cette ville sont encore incomplètes. Sur place, il y a peut-être plus de lignes qu’ici.', tripFailed: 'Ce trajet n’a pas pu être lancé. Essayez un autre trajet ou un autre départ.', stopPlain: 'Arrêt',
+  fastest: 'Le plus rapide', lessWalking: 'Peu de marche', fewestTransfers: 'Peu de correspondances', scenic: 'Panoramique', walkOnly: 'À pied', rail: 'Sur rails', busTag: 'En bus', ferryTag: 'En bateau', taxiTag: 'Taxi', lastByCable: 'puis en téléphérique, {d}',
   onFoot: '{d} à pied', uphill: '{n} de montée', transfersN: { one: '{n} correspondance', other: '{n} correspondances' }, direct: 'Direct',
   playTrip: 'Lancer le voyage', details: 'Détails', wait: '{t} d’attente', approx: 'environ', circa: 'environ', towards: 'direction {h}', walkTo: 'Marcher jusqu’à {n}', getOn: 'Montée : {n}', getOff: 'Descente : {n}', stopsN: { one: '{n} arrêt', other: '{n} arrêts' },
   via: 'par {s}', estimate: 'Les durées et les fréquences sont des estimations, pas des horaires en direct.', start: 'Départ', destination: 'Arrivée',
@@ -64,7 +67,7 @@ export const fr: Dict = {
   abAff: 'Touristic3D est indépendant et n’est lié à aucun transporteur, aucune ville ni aucun site. Les noms et numéros de ligne servent uniquement à vous orienter.',
   abPrivacy: 'Votre position n’est demandée que si vous touchez « Utiliser ma position ».',
   abMap: 'Carte', abHeights: 'Relief', abSights: 'Lieux et descriptions', abSoftware: 'Logiciels', abFonts: 'Polices', abLicence: 'Licence', abDates: 'Données du {d}', abExtra: 'Autres sources pour cette zone',
-  srcOsm: 'Rues, bâtiments, usage du sol, lignes et arrêts', srcOverture: 'Carte mondiale combinée : bâtiments, rues, eau, lieux', srcFootprints: 'Contours de bâtiments supplémentaires, inclus dans Overture Maps', srcTerrain: 'Altitudes compilées à partir de nombreux relevés publics',
+  srcOsm: 'Rues, bâtiments, usage du sol, lignes et arrêts', srcOverture: 'Carte mondiale combinée : bâtiments, rues, eau, lieux', srcFootprints: 'Contours de bâtiments supplémentaires, inclus dans Overture Maps', srcCover: 'Forêts, prairies, champs et déserts hors des zones cartographiées', srcTerrain: 'Altitudes compilées à partir de nombreux relevés publics',
   srcWikidata: 'Noms et notoriété des lieux', srcWikipedia: 'Descriptions, chargées à l’ouverture d’un lieu', srcFonts: 'Les lettres de cette application', srcLib: 'Bibliothèques libres',
 
   hintDrag: 'Faites glisser pour regarder autour de vous', hintFree: 'Glissez pour tourner, deux doigts ou la molette pour avancer', hintLocation: 'Votre position n’est pas disponible. Choisissez le départ sur la carte.', hintFar: 'Ces deux points sont très éloignés. Choisissez un départ dans la même ville.',

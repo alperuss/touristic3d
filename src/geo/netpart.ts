@@ -1,11 +1,15 @@
 /** Shared plumbing of walknet / drivenet / railnet: 2D line tools, building lookups, heights, and the NetPart writer with exact block clipping. */
-import type { NetPart } from '../contracts';
+import type { Lift, NetPart } from '../contracts';
 import type { BlockContext } from './context';
 import type { Rect } from './frame';
 import type { RoadEdge } from './roads';
 
 /** Bridge decks and approach ramps as built by src/geo/ground.ts; `undefined` = this edge lies on the land here. */
 export interface DeckLike { y(edgeId: string, x: number, z: number): number | undefined }
+
+const CABIN = new Set(['cable_car', 'gondola', 'mixed_lift']);
+/** cable cars that carry visitors (no ski tows): the way up to places that no street reaches */
+export const liftsOf = (ctx: BlockContext): Lift[] => ctx.infra.filter((f) => f.sub === 'aerialway' && f.type === 2 && CABIN.has(f.cls)).flatMap((f) => f.parts.map((p) => ({ name: f.name ?? '', pts: p.slice() })));
 
 // --- 2D polylines (x,z pairs) ------------------------------------------------------------
 export class Line {

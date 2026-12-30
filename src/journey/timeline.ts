@@ -179,7 +179,7 @@ export class Timeline {
     const lead = Math.min(kind === 'ferry' ? 170 : 40 + cruise * 11, s0 + (taxi ? 60 : 120)), inn = motion(path, s0 - lead, s0, { v0: cruise, v1: 0, cruise, ...lo });
     const waitT = Math.max(l.wait ?? 60, inn.T + 4), t0w = this.now, arr0 = t0w + waitT, showIn = Math.min(inn.T, kind === 'ferry' ? 24 : 15), idleT = waitT - showIn;
     const board = this.boarding(spec, kind, bd, ride, sd0, mx), dw = DWELL[mode];
-    const trip: Trip = { t0: arr0 - inn.T, t1: 0, leg: li, path: pi, kind, side: sd0, mirror, line: l.line ?? '', pattern: l.pattern ?? '', headsign: pat?.headsign ?? l.to.name, stops: [], under: pat?.under ?? [], at: () => ({ s: s0, v: 0, a: 0 }) };
+    const trip: Trip = { t0: arr0 - inn.T, t1: 0, leg: li, path: pi, kind, side: sd0, mirror, line: l.line ?? '', pattern: l.pattern ?? '', headsign: pat?.headsign || l.to.name, stops: [], under: pat?.under ?? [], at: () => ({ s: s0, v: 0, a: 0 }) };
     const moves: { t0: number; m: Motion }[] = [{ t0: trip.t0, m: inn }];
     let clock = arr0; const push = (k: number, dwell: number) => { trip.stops.push({ stop: stopIdx[k], idx: k, side: sideAt(k), s: cs[k], arr: clock, open: clock + 0.5, close: clock + 0.5 + DOOR + dwell, dep: clock + 0.5 + DOOR + dwell + DOOR + 0.8 }); clock = trip.stops[k].dep; };
     push(0, Math.max(dw * 0.5, board.need));

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { CellData, Quality, Tree } from '../../contracts';
 import type { FrameInfo, TileLayer } from '../layer';
 import { requestModel } from './models';
-import { Pool, toGeometry, type Batch, type Model } from './pool';
+import { freeShared, Pool, toGeometry, type Batch, type Model } from './pool';
 import { farTree, treeInstances, TREE_VARIANTS } from './treegen';
 import { farTreeDepth, farTreeMaterial, treeDepth, treeMaterial, TREE_CAM } from './treemat';
 
@@ -13,7 +13,7 @@ const F_NEAR = [-2, -1, NEAR * (1 - BAND), NEAR] as const, F_MID = [NEAR * (1 - 
 
 export class TreesLayer implements TileLayer {
   readonly name = 'trees';
-  readonly lods = [{ radius: 700 }, { radius: 1900 }, { radius: 5200 }];
+  readonly lods = [{ radius: 340 /* must stay beyond MID */ }, { radius: 1150 }, { radius: 5200 }];
   private models = new Map<number, Model>(); private loading = new Map<number, Promise<void>>(); private batches = new WeakMap<THREE.Object3D, Batch>();
   private far?: { geo: THREE.BufferGeometry[]; mat: THREE.Material[]; depth: THREE.Material }; private pool?: Pool; private quality: Quality = 'high';
 
@@ -33,7 +33,7 @@ export class TreesLayer implements TileLayer {
   async build(cell: CellData, lod: number): Promise<THREE.Object3D | null> {
     if (cell.trees.length < 6) return null; this.init();
     const t = treeInstances(cell.trees, cell.cx, cell.cz), keep = lod < 2 ? t.n : Math.ceil(t.n * 0.45), stride = t.n / keep;
-    const proto = this.far!.geo[Math.min(lod, 2)], geo = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(proto.attributes)) geo.setAttribute(k, a); geo.setIndex(proto.index);
+    const proto = this.far!.geo[Math.min(this.quality === 'low' ? lod + 1 : lod, 2)], geo = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(proto.attributes)) geo.setAttribute(k, a); geo.setIndex(proto.index);
     const far = new Float32Array(keep * 4), fx = new Float32Array(keep * 4), mesh = new THREE.InstancedMesh(geo, this.far!.mat[lod ? 1 : 0], keep); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(keep * 3), 3);
     const M = mesh.instanceMatrix.array as Float32Array; let y0 = 1e9, y1 = -1e9;
     for (let q = 0; q < keep; q++) {
@@ -53,7 +53,7 @@ export class TreesLayer implements TileLayer {
   }
   release(obj: THREE.Object3D) {
     const b = this.batches.get(obj); if (b) this.pool?.batches.delete(b);
-    const m = obj as THREE.InstancedMesh; for (const k of ['iFar', 'iFx']) m.geometry.deleteAttribute(k); m.dispose();
+    const m = obj as THREE.InstancedMesh; freeShared(m.geometry, ['iFar', 'iFx']); m.dispose();
   }
   update(f: FrameInfo) { this.quality = f.quality; if (!this.pool) return; this.pool.object.visible = !f.underground; if (!f.underground) this.pool.update(f.camera.position, SCALE[this.quality]); }
   get stats() { return this.pool?.stats; }

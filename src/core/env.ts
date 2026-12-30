@@ -7,13 +7,17 @@
  *   vec3 gSunCol      linear colour * intensity-ish (0..1) of the direct light
  *   vec3 gHorizon     horizon / fog colour ; vec3 gZenith
  *   vec4 gEnv         x = time (s), y = night 0..1, z = fog density, w = wind 0..1
- *   vec4 gFocus       xyz = world point that must stay visible, w = cutaway strength 0..1
+ *   vec4 gFocus       xyz = world point that must stay visible, w = cutaway strength 0..1, -1 = camera among the passengers of a cabin
+ *   vec4 gLamp[LAMPS], gLampCol[LAMPS]   nearest street lamps at night: head and reach (0 = off), colour; every lit material receives them (world/life/lamps.ts)
  * Custom ShaderMaterials add `...globalUniforms()` and `GLSL_GLOBALS` themselves.
  */
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from './math';
 
+/** street lamps near the camera that light walls, trees and people */
+export const LAMPS = 8;
 export const G = {
+  gLamp: new Float32Array(LAMPS * 4), gLampCol: new Float32Array(LAMPS * 4),
   gSunDir: new Float32Array([0.4, 0.8, 0.3]), gSunCol: new Float32Array([1, 0.95, 0.85]),
   gHorizon: new Float32Array([0.75, 0.83, 0.9]), gZenith: new Float32Array([0.2, 0.42, 0.75]),
   gEnv: new Float32Array([0, 0, 0.00011, 0.4]), gFocus: new Float32Array([0, -9999, 0, 0]),
@@ -70,6 +74,12 @@ export function installAtmosphere() {
         fc = toneMapping( fc );
       #endif
       gl_FragColor.rgb = mix( gl_FragColor.rgb, linearToOutputTexel( vec4( fc, 1.0 ) ).rgb, fa ); }`;
+  // light of the street lamps, soft around the edges like the glow between two facades
+  C.lights_pars_begin += `\nuniform vec4 gLamp[${LAMPS}]; uniform vec4 gLampCol[${LAMPS}];\n`;
+  C.lights_fragment_end += /* glsl */`
+    if ( gEnv.y > 0.2 ) { vec3 ln = inverseTransformDirection( normal, viewMatrix ), ls = vec3( 0.0 );
+      for ( int i = 0; i < ${LAMPS}; i++ ) { float R = gLamp[ i ].w; vec3 d = gLamp[ i ].xyz - vFogW; float q = dot( d, d ) / max( R * R, 1e-4 ); if ( q >= 1.0 || R < 0.1 ) continue; ls += gLampCol[ i ].rgb * ( 1.0 - q ) * ( 1.0 - q ) * ( 0.3 + 0.7 * max( dot( ln, normalize( d ) ), 0.0 ) ); }
+      reflectedLight.directDiffuse += ls * material.diffuseColor * 0.75; }`;
   // sprites are labels: they have no `transformed` and must stay readable in the haze
   const sp = THREE.ShaderLib.sprite; sp.vertexShader = sp.vertexShader.replace('#include <fog_vertex>', 'vFogW = cameraPosition;'); sp.fragmentShader = sp.fragmentShader.replace('#include <fog_fragment>', '');
   for (const lib of Object.values(THREE.ShaderLib)) Object.assign((lib as { uniforms: object }).uniforms, globalUniforms());
@@ -111,10 +121,11 @@ interface Key { e: number; zen: RGB; hor: RGB; sun: RGB; sunI: number; amb: numb
 const hex = (h: number): RGB => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 /** Look keyed by sun elevation in degrees. */
 const KEYS: Key[] = [
-  { e: -14, zen: hex(0x0d1735), hor: hex(0x2f3f68), sun: hex(0xb4c0da), sunI: 0.8, amb: 1.3, sky: hex(0x6d7896), gnd: hex(0x7a5c3c), night: 1, fog: 1.0, exposure: 1.4 },
-  { e: -5, zen: hex(0x16234d), hor: hex(0x7a5a72), sun: hex(0xa9aecb), sunI: 0.6, amb: 1.15, sky: hex(0x747c9c), gnd: hex(0x66503e), night: 0.85, fog: 1.1, exposure: 1.18 },
-  { e: 1, zen: hex(0x34508c), hor: hex(0xf0a070), sun: hex(0xff8a4a), sunI: 1.7, amb: 0.85, sky: hex(0x9a9dbd), gnd: hex(0x745a48), night: 0.35, fog: 1.2, exposure: 1.06 },
-  { e: 9, zen: hex(0x3f6cae), hor: hex(0xf2cfa4), sun: hex(0xffbe7e), sunI: 3.0, amb: 1.0, sky: hex(0xb4c1d8), gnd: hex(0x92795f), night: 0.04, fog: 1.1, exposure: 1.0 },
+  // city night: the sky keeps a warm grey haze from the lamps below, and that haze is what lights streets and facades
+  { e: -14, zen: hex(0x121a30), hor: hex(0x4a4a5c), sun: hex(0xc3c8d2), sunI: 0.7, amb: 1.75, sky: hex(0x857f82), gnd: hex(0x94704a), night: 1, fog: 1.0, exposure: 1.42 },
+  { e: -5, zen: hex(0x1b284e), hor: hex(0x7a6470), sun: hex(0xb4b4c4), sunI: 0.6, amb: 1.5, sky: hex(0x84829a), gnd: hex(0x7e6248), night: 0.85, fog: 1.1, exposure: 1.24 },
+  { e: 1, zen: hex(0x34508c), hor: hex(0xf0a070), sun: hex(0xff8a4a), sunI: 1.9, amb: 1.12, sky: hex(0xa3a2b8), gnd: hex(0x745a48), night: 0.35, fog: 1.2, exposure: 1.06 },
+  { e: 9, zen: hex(0x3f6cae), hor: hex(0xf2cfa4), sun: hex(0xffbe7e), sunI: 3.1, amb: 1.12, sky: hex(0xb9c2d4), gnd: hex(0x9c8164), night: 0.04, fog: 1.1, exposure: 1.0 },
   { e: 24, zen: hex(0x2f6fc0), hor: hex(0xcfe0ec), sun: hex(0xffe6c0), sunI: 3.5, amb: 1.08, sky: hex(0xc2d2e6), gnd: hex(0xa39279), night: 0, fog: 0.9, exposure: 0.98 },
   { e: 70, zen: hex(0x2464b8), hor: hex(0xc0d9ec), sun: hex(0xfff4e2), sunI: 3.7, amb: 1.1, sky: hex(0xc4d6ea), gnd: hex(0xaa9c88), night: 0, fog: 0.8, exposure: 0.96 },
 ];
@@ -211,6 +222,9 @@ export class Env {
     if (renderer) { renderer.toneMappingExposure = this.exposure; if (Math.abs(this.hour - this.lastEnvHour) > 0.2) this.bakeEnvMap(renderer); }
   }
 
+  /** the picture of the sky for reflections is gone (lost context): paint it again */
+  relight() { this.lastEnvHour = -99; this.pmrem = undefined; this.envRT = undefined; }
+  dispose() { this.sun.dispose(); this.dome.geometry.dispose(); (this.dome.material as THREE.Material).dispose(); this.envRT?.dispose(); this.pmrem?.dispose(); this.envRT = this.pmrem = undefined; }
   /** Image-based light for glass, metal and water, taken from the sky dome itself. */
   bakeEnvMap(renderer: THREE.WebGLRenderer) {
     this.lastEnvHour = this.hour;

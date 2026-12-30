@@ -20,12 +20,17 @@ const LODK: Record<Quality, number> = { low: 0.55, medium: 0.8, high: 1, ultra: 
 
 export class World {
   readonly group = new THREE.Group(); readonly frame: Frame; readonly terrain: Terrain; readonly obstacles = new Obstacles(); readonly pool: BlockPool; quality: Quality;
-  private blocks = new Map<number, { data: BlockData; used: number }>(); private cells = new Map<number, CellState>(); private netKeys = new Set<number>(); private failed = new Map<number, number>();
+  private blocks = new Map<number, { data: BlockData; used: number }>(); private cells = new Map<number, CellState>(); private netKeys = new Set<number>(); private failed = new Map<number, { t: number; n: number }>(); // blocks that could not be loaded: asked for again after a growing pause
   private focus: Focus[] = []; private clock = 0; private stamp = 0; private inflight = 0; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4();
 
   constructor(readonly area: AreaDef, source: SourceDef, private layers: TileLayer[], private hooks: BlockHooks, quality: Quality) {
-    this.quality = quality; this.frame = new Frame(area); this.terrain = new Terrain(this.frame); this.pool = new BlockPool(area, source); this.group.name = 'world';
+    this.quality = quality; this.frame = new Frame(area); this.terrain = new Terrain(this.frame); this.pool = new BlockPool(area, source); this.group.name = 'world'; window.addEventListener('online', this.back);
   }
+  /** the line is back: no need to wait for the pauses */
+  private back = () => { this.failed.clear(); };
+  private fail(k: number, e: unknown) { console.warn('block', k, e instanceof Error ? e.message : e); this.failed.set(k, { t: performance.now(), n: (this.failed.get(k)?.n ?? 0) + 1 }); }
+  private asked = new Set<number>();
+  private resting(k: number) { const f = this.failed.get(k); return !!f && performance.now() - f.t < Math.min(180000, 12000 * 2 ** f.n); }
   get radius() { return RADIUS[this.quality]; }
   has(key: number) { return this.blocks.has(key); }
   blocksAround(x: number, z: number, r: number) { return this.frame.tilesAround(BLOCK_Z, x, z, r); }
@@ -37,9 +42,10 @@ export class World {
   }
   /** full blocks; used for the first view and before a journey starts */
   async needBlocks(keys: number[], progress?: (done: number, all: number) => void): Promise<void> {
-    const list = [...new Set(keys)].filter((k) => !this.blocks.has(k)); let n = 0; progress?.(0, list.length);
-    await Promise.all(list.map(async (k, i) => { try { this.addBlock(await this.pool.block(k, -2 + i * 0.01)); } catch (e) { console.warn('block', k, e); this.failed.set(k, performance.now()); } progress?.(++n, list.length); }));
+    const list = [...new Set(keys)].filter((k) => !this.blocks.has(k)); let n = 0; progress?.(0, list.length); for (const k of list) this.awaited.set(k, (this.awaited.get(k) ?? 0) + 1);
+    await Promise.all(list.map(async (k, i) => { try { this.addBlock(await this.pool.block(k, -2 + i * 0.01)); } catch (e) { this.fail(k, e); } const w = this.awaited.get(k)! - 1; if (w) this.awaited.set(k, w); else this.awaited.delete(k); progress?.(++n, list.length); }));
   }
+  private awaited = new Map<number, number>(); // somebody waits for these, wherever the camera looks
   private addNets(n: NetBlock) { if (this.netKeys.has(n.key)) return; this.netKeys.add(n.key); this.hooks.nets?.(n); }
 
   private addBlock(b: BlockData) {
@@ -84,6 +90,9 @@ export class World {
   /** number of cell parts that are still missing near the camera; 0 = the picture is complete */
   get missing() { let n = 0; for (const s of this.cells.values()) if (s.dist < 700) for (const l of s.layers) if (l.want >= 0 && !l.obj && l.lod !== l.want) n++; return n; }
 
+  /** the same for the cells around a point */
+  missingAt(x: number, z: number, r: number) { let n = 0; for (const s of this.cells.values()) { const c = s.data; if (Math.abs(x - c.cx) - c.w / 2 > r || Math.abs(z - c.cz) - c.d / 2 > r) continue; for (const l of s.layers) if (l.want >= 0 && !l.obj && l.lod !== l.want) n++; } return n; }
+
   private async make(s: CellState, i: number) {
     const L = this.layers[i], l = s.layers[i], lod = l.want; l.busy = true; this.inflight++;
     let obj: THREE.Object3D | null = null; try { obj = await L.build(s.data, lod); } catch (e) { console.warn(L.name, s.data.key, e); }
@@ -99,12 +108,12 @@ export class World {
     }
     const list = [...want].sort((a, b) => a[1] - b[1]).slice(0, KEEP[this.quality]), keep = new Set(list.map((l) => l[0]));
     for (const [k] of list) { const b = this.blocks.get(k); if (b) b.used = ++this.stamp; }
-    this.pool.prioritise((k, kind) => (kind === 'nets' ? -5 : keep.has(k) ? want.get(k)! : want.has(k) ? 1e6 : Infinity));
-    for (const [k, v] of list) if (!this.blocks.has(k) && performance.now() - (this.failed.get(k) ?? -1e9) > 20000) this.pool.block(k, v).then((b) => this.addBlock(b), (e: Error) => { if (e.message !== 'dropped') { this.failed.set(k, performance.now()); console.warn('block', k, e.message); } });
+    this.pool.prioritise((k, kind) => (kind === 'nets' ? -5 : this.awaited.has(k) ? -2 : keep.has(k) ? want.get(k)! : want.has(k) ? 1e6 : Infinity));
+    for (const [k, v] of list) if (!this.blocks.has(k) && !this.asked.has(k) && !this.resting(k)) { this.asked.add(k); this.pool.block(k, v).then((b) => { this.asked.delete(k); this.addBlock(b); }, (e: Error) => { this.asked.delete(k); if (e.message !== 'dropped') this.fail(k, e); }); }
     if (this.blocks.size > KEEP[this.quality]) for (const [k] of [...this.blocks].filter(([k]) => !keep.has(k)).sort((a, b) => a[1].used - b[1].used).slice(0, this.blocks.size - KEEP[this.quality])) this.dropBlock(k);
   }
   cellData(x: number, z: number): CellData | undefined { return this.cells.get(this.frame.cellAt(x, z))?.data; }
   allCells(): Iterable<CellData> { return [...this.cells.values()].map((s) => s.data); }
-  dispose() { this.pool.dispose(); for (const k of [...this.blocks.keys()]) this.dropBlock(k); this.group.removeFromParent(); }
+  dispose() { window.removeEventListener('online', this.back); this.pool.dispose(); for (const k of [...this.blocks.keys()]) this.dropBlock(k); for (const L of this.layers) L.dispose?.(); this.group.removeFromParent(); }
 }
 export { tileKey };

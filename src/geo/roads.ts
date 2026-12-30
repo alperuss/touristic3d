@@ -133,17 +133,21 @@ export class SegGrid {
     for (let i = Math.floor(Math.min(x0, x1) / c); i <= Math.floor(Math.max(x0, x1) / c); i++) for (let j = Math.floor(Math.min(z0, z1) / c); j <= Math.floor(Math.max(z0, z1) / c); j++) { const k = this.key(i, j), l = this.cells.get(k); if (l) l.push(id); else this.cells.set(k, [id]); }
   }
   addRing(r: ArrayLike<number>, owner: number) { const n = r.length; for (let i = 0; i < n; i += 2) this.add(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], owner); }
+  private stamp = new Uint32Array(1024); private tick = 0;
+  /** marks of the current query: which segments were seen already (a Set per query cost more than the search itself) */
+  private marks() { if (this.stamp.length < this.owner.length) { const n = new Uint32Array(this.owner.length * 2); n.set(this.stamp); this.stamp = n; } this.tick++; return this.stamp; }
   /** segment ids whose cells touch the box */
   query(x0: number, z0: number, x1: number, z1: number, out: number[] = []): number[] {
-    const c = this.size, seen = new Set<number>(); out.length = 0;
-    for (let i = Math.floor(x0 / c); i <= Math.floor(x1 / c); i++) for (let j = Math.floor(z0 / c); j <= Math.floor(z1 / c); j++) for (const id of this.cells.get(this.key(i, j)) ?? []) if (!seen.has(id)) { seen.add(id); out.push(id); }
+    const c = this.size, seen = this.marks(), t = this.tick, i1 = Math.floor(x1 / c), j0 = Math.floor(z0 / c), j1 = Math.floor(z1 / c); out.length = 0;
+    for (let i = Math.floor(x0 / c); i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = this.cells.get(this.key(i, j)); if (l) for (let k = 0; k < l.length; k++) { const id = l[k]; if (seen[id] !== t) { seen[id] = t; out.push(id); } } }
     return out;
   }
+  private hits: number[] = [];
   /** distance along the unit ray to the first hit, or max */
   ray(x: number, z: number, dx: number, dz: number, max: number): number {
-    let best = max; const s = this.s;
-    for (const id of this.query(Math.min(x, x + dx * max), Math.min(z, z + dz * max), Math.max(x, x + dx * max), Math.max(z, z + dz * max))) {
-      const i = id * 4, ex = s[i + 2] - s[i], ez = s[i + 3] - s[i + 1], det = ex * dz - ez * dx; if (Math.abs(det) < 1e-9) continue;
+    let best = max; const s = this.s, l = this.query(Math.min(x, x + dx * max), Math.min(z, z + dz * max), Math.max(x, x + dx * max), Math.max(z, z + dz * max), this.hits);
+    for (let k = 0; k < l.length; k++) {
+      const i = l[k] * 4, ex = s[i + 2] - s[i], ez = s[i + 3] - s[i + 1], det = ex * dz - ez * dx; if (Math.abs(det) < 1e-9) continue;
       const px = s[i] - x, pz = s[i + 1] - z, t = (ex * pz - ez * px) / det, u = (dx * pz - dz * px) / det;
       if (t >= 0 && t < best && u >= 0 && u <= 1) best = t;
     }

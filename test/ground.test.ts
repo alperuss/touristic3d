@@ -38,7 +38,7 @@ function fakeContext(): BlockContext {
     edge('f0', 'f1', [300, -450, 300, -90], fly), edge('f1', 'f2', [300, -90, 300, 90], up), edge('f2', 'f3', [300, 90, 300, 195], fly),
   ];
   const canal: Feat = { id: 'w1', type: 3, parts: [box(cx - 900, cz + 190, cx + 900, cz + 214)], cls: 'canal', sub: 'canal', name: '', p: {}, tags: {} } as unknown as Feat;
-  return { key, bx, by, rect, area, frame, left: false, buildings: [], parts: [], edges, connectors: new Map(), infra: [], landUse: [], land: [], landCover: [], water: [canal], places: [], sea: [], inland: [canal.parts], dem: { n, rect, land: new Float32Array(n * n).fill(3), water: new Float32Array(n * n).fill(1.5), pin: new Uint8Array(n * n) }, y: () => 3, waterY: () => 1.5 };
+  return { key, bx, by, rect, area, frame, left: false, buildings: [], parts: [], edges, connectors: new Map(), infra: [], landUse: [], land: [], landCover: [], water: [canal], places: [], sea: [], inland: [canal.parts], dem: { n, rect, land: new Float32Array(n * n).fill(3), water: new Float32Array(n * n).fill(1.5), pin: new Uint8Array(n * n), doubt: new Float32Array(n * n) }, y: () => 3, waterY: () => 1.5 };
 }
 describe('block', () => {
   const ctx = fakeContext(), B = buildBlockFrom(ctx);

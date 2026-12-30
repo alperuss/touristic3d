@@ -1,6 +1,6 @@
 /**
- * World search: about 100 000 towns and several hundred thousand sights, stations, airports and piers, from two static
- * datasets built by tools/worlddata/build_places.py out of Overture Maps (OpenStreetMap part: ODbL).
+ * World search: about 165 000 towns and 450 000 sights, stations, airports and piers, from two static
+ * datasets built by tools/worlddata/build_places.py out of Overture Maps (OpenStreetMap part: ODbL) and Wikidata (CC0).
  *   <base>/cities.bin          every town, loaded on the first search
  *   <base>/places/index.json   list of quadtree shards; places/top.bin = the most famous places on Earth; places/<z>-<x>-<y>.bin
  * No DOM, no three.js: works in the page, in workers and in Node.

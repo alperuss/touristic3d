@@ -10,7 +10,7 @@ import type { FrameInfo, TileLayer } from '../layer';
 import { buildCell, type BuildOpts, type CellIn, type CellOut } from './geometry';
 import { palette } from './facade';
 import { KitField, type KitCell } from './kit';
-import { setLook, setMsaa, shell } from './materials';
+import { looks, setLook, setMsaa, shell } from './materials';
 import { makeAtlas } from './signs';
 
 /** reach in metres of the relief around the camera: large parts, small parts */
@@ -58,7 +58,7 @@ export class BuildingsLayer implements TileLayer {
   update(f: FrameInfo) {
     let host: THREE.Object3D | null = null, ground = Infinity; const p = f.camera.position;
     for (const [m, k] of this.near) { if (!host && m.parent) { host = m.parent; while (host.parent) host = host.parent; } if (Math.abs(k.x - p.x) < 450 && Math.abs(k.z - p.z) < 450) ground = Math.min(ground, k.minY); }
-    const [a, b] = REACH[f.quality]; this.field.update(host, p.x, p.z, ground === Infinity ? 0 : Math.max(0, p.y - Math.max(ground, f.focus.y - 25) - 12), f.underground ? 0 : a, b);
+    looks.uWithin.value = f.within ? 1 : 0; const [a, b] = REACH[f.quality]; this.field.update(host, p.x, p.z, ground === Infinity ? 0 : Math.max(0, p.y - Math.max(ground, f.focus.y - 25) - 12), f.underground ? 0 : a, b);
   }
   get relief() { return { boxes: this.field.box.n, cylinders: this.field.cyl.n }; }
   release(o: THREE.Object3D) { const k = this.near.get(o); if (k) { this.near.delete(o); this.field.remove(k); } (o as THREE.Mesh).geometry?.dispose(); }

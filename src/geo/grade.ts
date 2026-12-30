@@ -2,6 +2,7 @@
  * Streets and tracks are built with cuttings and banks; an elevation model with 25-30 m pixels knows nothing of them, and a tram
  * would climb 20 %. The terrain nodes under every street and surface track are moved, as little as possible, until the slope along
  * the way (and across it) is one that vehicles can take. A hill that asks for more keeps its height: every node moves by a few metres at most.
+ * Between towers the model is mostly roofs (dem.doubt): there the street is trusted, not the model, and nodes may move much further.
  * Nodes on the block border stay as they are, so both neighbours agree.
  */
 import type { BlockContext } from './context';
@@ -9,7 +10,7 @@ import { Place, placeEdges } from './decks';
 
 /** steepest wanted slope and greatest change of the land in metres per class of way */
 const WAY: Record<string, [number, number]> = { motorway: [0.05, 3.5], trunk: [0.06, 3.5], primary: [0.075, 3.2], secondary: [0.09, 3], tertiary: [0.1, 2.8], residential: [0.12, 2.5], unclassified: [0.12, 2.5], living_street: [0.12, 2.2], pedestrian: [0.1, 2], service: [0.14, 1.8] };
-const RAIL: Record<string, [number, number]> = { tram: [0.05, 4.5], light_rail: [0.04, 4.5], funicular: [1, 0] }, TRACK: [number, number] = [0.025, 5];
+const RAIL: Record<string, [number, number]> = { tram: [0.05, 4.5], light_rail: [0.04, 4.5], funicular: [1, 0] /* and cable cars take the hill as it is */ }, TRACK: [number, number] = [0.025, 5];
 const STEP = 9;
 
 export function gradeTerrain(ctx: BlockContext): void {
@@ -31,7 +32,7 @@ export function gradeTerrain(ctx: BlockContext): void {
   const m = lim.length; if (!m) return;
   const I = Int32Array.from(id), W = Float32Array.from(wt), D = new Float32Array(N), lo = new Float32Array(N), hi = new Float32Array(N), way = new Uint8Array(N);
   for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { // the correction fades out towards the border and never drowns a quay
-    const i = z * n + x, k = Math.min(1, Math.min(x, z, n - 1 - x, n - 1 - z) / 3) * (dem.pin[i] ? 0 : 1); way[i] = cap[i] > 0 ? 1 : 0; hi[i] = cap[i] * k; lo[i] = Math.max(-hi[i], Math.min(0, dem.water[i] + 0.6 - H[i]));
+    const i = z * n + x, k = Math.min(1, Math.min(x, z, n - 1 - x, n - 1 - z) / 3) * (dem.pin[i] ? 0 : 1); way[i] = cap[i] > 0 ? 1 : 0; hi[i] = cap[i] > 0 ? Math.min(16, cap[i] + 1.1 * dem.doubt[i]) * k : 0; lo[i] = Math.max(-hi[i], Math.min(0, dem.water[i] + 0.6 - H[i]));
   }
   for (let round = 0; round < 140; round++) {
     let worst = 0; const back = round & 1;
@@ -44,6 +45,6 @@ export function gradeTerrain(ctx: BlockContext): void {
     if (worst < 0.02) break;
   }
   // the lots beside the street follow, less and less
-  for (let round = 0; round < 14; round++) for (let z = 1; z < n - 1; z++) for (let x = 1; x < n - 1; x++) { const i = z * n + x; if (way[i] || dem.pin[i]) continue; const v = 0.225 * (D[i - 1] + D[i + 1] + D[i - n] + D[i + n]); D[i] = Math.min(Math.max(v, Math.min(0, dem.water[i] + 0.6 - H[i])), 5); }
+  for (let round = 0; round < 14; round++) for (let z = 1; z < n - 1; z++) for (let x = 1; x < n - 1; x++) { const i = z * n + x; if (way[i] || dem.pin[i]) continue; const v = 0.225 * (D[i - 1] + D[i + 1] + D[i - n] + D[i + n]); D[i] = Math.min(Math.max(v, Math.min(0, dem.water[i] + 0.6 - H[i])), 5 + dem.doubt[i]); }
   for (let i = 0; i < N; i++) H[i] += D[i];
 }

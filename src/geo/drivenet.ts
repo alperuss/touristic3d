@@ -8,7 +8,7 @@ import type { RoadEdge } from './roads';
 const CLASS: Record<string, RoadClass> = { motorway: RoadClass.Motorway, trunk: RoadClass.Trunk, primary: RoadClass.Primary, secondary: RoadClass.Secondary, tertiary: RoadClass.Tertiary, residential: RoadClass.Residential, unclassified: RoadClass.Residential, living_street: RoadClass.Residential };
 export const roadClass = (e: RoadEdge): RoadClass => CLASS[e.cls] ?? RoadClass.Service;
 /** order of the per-edge extras */
-const enum X { Oneway, Half, Lanes, Speed, Bus }
+const enum X { Oneway, Half, Lanes, Speed, Bus, Under }
 
 /** closed to cars, but the data rarely says that buses may pass (Via dei Fori Imperiali): kept as a last resort for bus lines, bus = 2 */
 const ROAD: Record<string, 1> = { trunk: 1, primary: 1, secondary: 1, tertiary: 1, unclassified: 1, residential: 1, living_street: 1, service: 1 };
@@ -23,11 +23,11 @@ export function buildDrive(ctx: BlockContext, decks: DeckLike | null): DriveNet 
     const back = e.oneway === -1, y = yOf(e), a = at.get(e.a)!, b = at.get(e.b)!; let p = drape(e.pts, y); const ya = nodeY.get(e.a)!, yb = nodeY.get(e.b)!, da = ya - p[1], db = yb - p[p.length - 2];
     if (Math.abs(da) > 0.03 || Math.abs(db) > 0.03) blend(p, da, db);
     if (back) { const q: number[] = []; for (let i = p.length - 3; i >= 0; i -= 3) q.push(p[i], p[i + 1], p[i + 2]); p = q; }
-    P.edge(back ? b : a, back ? a : b, roadClass(e), p, P.name(e.name), [e.oneway ? 1 : 0, e.hw, Math.min(12, Math.max(1, e.lanes)), Math.min(130, e.speed), e.car ? 0 : e.bus ? 1 : 2]);
+    P.edge(back ? b : a, back ? a : b, roadClass(e), p, P.name(e.name), [e.oneway ? 1 : 0, e.hw, Math.min(12, Math.max(1, e.lanes)), Math.min(130, e.speed), e.car ? 0 : e.bus ? 1 : 2, p.length > 5 && prof.has(e.id) && H.at(e, p[(p.length / 6 | 0) * 3], p[(p.length / 6 | 0) * 3 + 2]) - p[(p.length / 6 | 0) * 3 + 1] > 1.5 ? 1 : 0]);
   }
-  mergeChains(P, (x, y) => x[X.Oneway] === y[X.Oneway] && x[X.Bus] === y[X.Bus] && Math.abs(x[X.Half] - y[X.Half]) < 0.5 && x[X.Lanes] === y[X.Lanes] && x[X.Speed] === y[X.Speed], (x) => x[X.Oneway] === 1);
+  mergeChains(P, (x, y) => x[X.Oneway] === y[X.Oneway] && x[X.Bus] === y[X.Bus] && Math.abs(x[X.Half] - y[X.Half]) < 0.5 && x[X.Lanes] === y[X.Lanes] && x[X.Speed] === y[X.Speed] && x[X.Under] === y[X.Under], (x) => x[X.Oneway] === 1);
   const { part, extra } = P.finish();
-  return { ...part, oneway: Uint8Array.from(extra, (x) => x[X.Oneway]), half: Float32Array.from(extra, (x) => x[X.Half]), lanes: Uint8Array.from(extra, (x) => x[X.Lanes]), speed: Uint8Array.from(extra, (x) => x[X.Speed]), bus: Uint8Array.from(extra, (x) => Math.round(x[X.Bus])) };
+  return { ...part, oneway: Uint8Array.from(extra, (x) => x[X.Oneway]), half: Float32Array.from(extra, (x) => x[X.Half]), lanes: Uint8Array.from(extra, (x) => x[X.Lanes]), speed: Uint8Array.from(extra, (x) => x[X.Speed]), bus: Uint8Array.from(extra, (x) => Math.round(x[X.Bus])), under: Uint8Array.from(extra, (x) => x[X.Under]) };
 }
 /** spreads a height difference at the ends over an 8 percent ramp */
 export function blend(p: number[], da: number, db: number) {

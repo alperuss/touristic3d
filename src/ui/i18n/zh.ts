@@ -3,6 +3,8 @@ export const zh: Dict = {
   close: '关闭', back: '返回', cancel: '取消', retry: '重试', settings: '设置', about: '关于与许可', skip: '跳到搜索',
   north: '北', south: '南', east: '东', west: '西',
 
+  tagline: '出发之前，先看看路', demoTitle: '或者马上看一段旅程',
+
   landTitle: '你要去哪里？',
   landSub: '选一座城市，选一个景点，出发前先用 3D 走完全程：人行道、车站、车程，直到最后一个街角。',
   cityLabel: '城市或城镇', cityPh: '搜索世界各地的城市', cityNone: '没有找到名为“{q}”的地方。', cityErr: '城市搜索暂时无法连接。',
@@ -20,7 +22,7 @@ export const zh: Dict = {
   sightsIn: '{city}必看', sightsHere: '附近必看', noSights: '这里没有收录知名景点。你仍可搜索街道，或在地图上选点。',
   noSightsCat: '这里没有这类地点。', showWays: '查看路线', panelMore: '展开面板', panelLess: '收起面板',
   takeMe: '带我去', startHere: '从这里出发', lookAt: '近看', localSigns: '当地标牌写法', rankIn: '{city}第 {n} 名', heightM: '高 {n}', distFrom: '距起点 {d}',
-  descLoading: '正在加载介绍', descNone: '暂无此语言的介绍。', source: '来源', linesHere: '本站线路',
+  descLoading: '正在加载介绍', descNone: '暂时没有可显示的介绍。', source: '来源', linesHere: '本站线路',
 
   cAll: '全部', gWorship: '宗教场所', gHistory: '历史', gMuseum: '博物馆', gViews: '观景', gNature: '自然', gCity: '城市生活', gTravel: '车站', gOther: '其他',
   mosque: '清真寺', church: '教堂', temple: '寺庙', palace: '宫殿', castle: '城堡', museum: '博物馆', tower: '塔', monument: '纪念碑', market: '市场', square: '广场',
@@ -29,7 +31,8 @@ export const zh: Dict = {
 
   waysTitle: '怎么去', searching: '正在寻找最佳路线…', noRoutes: '两点之间没有找到路线。请选择离街道更近的起点。',
   noTransit: '这一地区暂无开放的公共交通数据，因此只显示步行和出租车。',
-  fastest: '最快', lessWalking: '少走路', fewestTransfers: '换乘最少', scenic: '风景好', walkOnly: '步行', rail: '轨道交通', busTag: '公交', ferryTag: '轮渡', taxiTag: '出租车',
+  fewTransit: '这座城市的公共交通数据还不完整。当地的线路可能比这里显示的更多。', tripFailed: '这段旅程无法播放。请换一种走法或换一个起点。', stopPlain: '车站',
+  fastest: '最快', lessWalking: '少走路', fewestTransfers: '换乘最少', scenic: '风景好', walkOnly: '步行', rail: '轨道交通', busTag: '公交', ferryTag: '轮渡', taxiTag: '出租车', lastByCable: '最后乘缆车，{d}',
   onFoot: '步行 {d}', uphill: '上坡 {n}', transfersN: { other: '换乘 {n} 次' }, direct: '直达',
   playTrip: '播放行程', details: '详情', wait: '等待 {t}', approx: '大约', circa: '约', towards: '开往{h}', walkTo: '步行至{n}', getOn: '在{n}上车', getOff: '在{n}下车', stopsN: { other: '{n} 站' },
   via: '经{s}', estimate: '时间和班次间隔均为估计值，并非实时时刻表。', start: '起点', destination: '终点',
@@ -64,7 +67,7 @@ export const zh: Dict = {
   abAff: 'Touristic3D 是独立应用，与任何交通运营方、城市或景点均无关联。名称和线路编号仅用于帮助你认路。',
   abPrivacy: '只有当你点按“使用我的位置”时，才会询问你的位置。',
   abMap: '地图', abHeights: '高程', abSights: '景点与介绍', abSoftware: '软件', abFonts: '字体', abLicence: '许可', abDates: '数据日期：{d}', abExtra: '此地区的其他来源',
-  srcOsm: '街道、建筑、土地利用、公交线路和车站', srcOverture: '整合的世界地图：建筑、街道、水域、地点', srcFootprints: 'Overture Maps 中包含的补充建筑轮廓', srcTerrain: '由多项公共测绘汇编的高程数据',
+  srcOsm: '街道、建筑、土地利用、公交线路和车站', srcOverture: '整合的世界地图：建筑、街道、水域、地点', srcFootprints: 'Overture Maps 中包含的补充建筑轮廓', srcCover: '地图未标绘区域的森林、草地、农田和沙漠', srcTerrain: '由多项公共测绘汇编的高程数据',
   srcWikidata: '景点名称与知名度', srcWikipedia: '介绍文字，打开景点时加载', srcFonts: '本应用的文字', srcLib: '开源软件库',
 
   hintDrag: '拖动可环顾四周', hintFree: '拖动旋转，双指或滚轮移动', hintLocation: '无法获取你的位置，请在地图上选择起点。', hintFar: '这两个点相距太远，请选择同一城市内的起点。',

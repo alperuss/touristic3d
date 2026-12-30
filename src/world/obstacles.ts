@@ -30,6 +30,10 @@ export class Obstacles {
     }
     return null;
   }
+  /** is a point among the leaves of a tree? */
+  crown(x: number, y: number, z: number): boolean {
+    for (const q of this.cells.values()) { if (x < q.x0 - 6 || z < q.z0 - 6 || x > q.x0 + q.w + 6 || z > q.z0 + q.d + 6) continue; const t = q.c.trees, lx = x - q.c.cx, lz = z - q.c.cz; for (let i = 0; i < t.length; i += 6) { const dx = t[i] - lx; if (dx > 6 || dx < -6) continue; const dz = t[i + 2] - lz, h = t[i + 3], r = Math.max(1.3, h * 0.34), v = y - t[i + 1]; if (dx * dx + dz * dz < r * r && v > h * 0.26 && v < h + 0.5) return true; } } return false;
+  }
   /** how far (0..1) one can go from a to b before entering a building; coarse steps of ~0.6 m, meant for short camera rays */
   clear01(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
     const L = Math.hypot(bx - ax, by - ay, bz - az), n = Math.max(2, Math.min(60, Math.ceil(L / 0.6))), own = this.at(ax, az); // whoever stands in an open footprint (arcade, tower on legs) sees out of it

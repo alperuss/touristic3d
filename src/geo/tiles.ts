@@ -2,10 +2,11 @@
  * World tiles, straight from the public Overture Maps archives (PMTiles on S3, no key, no server of our own).
  * Runs in the browser, in workers and in Node.
  */
-import { PMTiles } from 'pmtiles';
+import { PMTiles, type Source } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import type { Frame } from './frame';
+import { download, HttpError, retry, Store } from './store';
 
 export type Theme = 'buildings' | 'transportation' | 'base' | 'places' | 'divisions';
 export const THEME_Z: Record<Theme, number> = { buildings: 14, transportation: 14, base: 13, places: 14, divisions: 12 };
@@ -18,37 +19,41 @@ export interface TileSource {
   dem(z: number, x: number, y: number): Promise<ArrayBuffer | null>;
 }
 
-async function retry<T>(f: () => Promise<T>, n = 3): Promise<T> {
-  for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i >= n) throw e; await new Promise((r) => setTimeout(r, 300 * 2 ** i)); }
-}
-
+const LAST = 't3d.release'; // the map of the last visit still works when the listing cannot be reached
 /** Newest release present in the bucket (they are replaced monthly, so nothing may be hard-coded). */
 export async function latestRelease(): Promise<string> {
-  const t = await retry(async () => (await fetch(`${BUCKET}/?list-type=2&prefix=tiles/&delimiter=/`)).text());
-  const all = [...t.matchAll(/<Prefix>tiles\/([^/<]+)\/<\/Prefix>/g)].map((m) => m[1]).sort();
-  if (!all.length) throw new Error('no Overture tile release found');
-  return all[all.length - 1];
+  const box = typeof localStorage === 'undefined' ? null : (() => { try { return localStorage; } catch { return null; } })();
+  try {
+    const t = new TextDecoder().decode((await retry(() => download(`${BUCKET}/?list-type=2&prefix=tiles/&delimiter=/`), 2)).b), all = [...t.matchAll(/<Prefix>tiles\/([^/<]+)\/<\/Prefix>/g)].map((m) => m[1]).sort(); if (!all.length) throw new Error('no Overture tile release found');
+    const r = all[all.length - 1]; try { box?.setItem(LAST, r); } catch { /* full or forbidden */ } return r;
+  } catch (e) { const r = box?.getItem(LAST); if (r) return r; throw e; }
 }
 
+/** one archive, read in ranges through the store */
+class Archive implements Source {
+  constructor(private url: string, private name: string, private store: Store) {}
+  getKey() { return this.url; }
+  async getBytes(offset: number, length: number) { const b = await this.store.bytes(`${this.name}/${offset}-${length}`, async () => (await download(this.url, { range: `bytes=${offset}-${offset + length - 1}` })).b); return { data: b! }; } // a release never changes: no need to compare versions
+}
 export class LiveSource implements TileSource {
-  private archives = new Map<Theme, PMTiles>();
+  private archives = new Map<Theme, PMTiles>(); private store?: Store; private hills = new Store('t3d-dem', false);
   constructor(readonly release: string) {}
   async vector(theme: Theme, z: number, x: number, y: number) {
     let p = this.archives.get(theme);
-    if (!p) this.archives.set(theme, (p = new PMTiles(`${BUCKET}/tiles/${this.release}/${theme}.pmtiles`)));
+    if (!p) this.archives.set(theme, (p = new PMTiles(new Archive(`${BUCKET}/tiles/${this.release}/${theme}.pmtiles`, theme, (this.store ??= new Store(this.release))))));
     const t = await retry(() => p!.getZxy(z, x, y));
     return t ? (t.data as ArrayBuffer) : null;
   }
-  async dem(z: number, x: number, y: number) {
-    return retry(async () => { const r = await fetch(`${DEM}/${z}/${x}/${y}.png`); if (r.status === 404 || r.status === 403) return null; if (!r.ok) throw new Error(`dem ${r.status}`); return r.arrayBuffer(); });
+  dem(z: number, x: number, y: number) {
+    return this.hills.bytes(`${z}/${x}/${y}`, () => retry(async () => { try { return (await download(`${DEM}/${z}/${x}/${y}.png`)).b; } catch (e) { if (e instanceof HttpError && (e.status === 404 || e.status === 403)) return null; throw e; } }));
   }
 }
 /** Same tiles from a plain folder/server: `<base>/<theme>/<z>/<x>/<y>` (dev disk cache, bundled demo cities). */
 export class FolderSource implements TileSource {
   constructor(private base: string, readonly release = 'folder') {}
   private async get(u: string) {
-    const r = await retry(() => fetch(`${this.base}/${u}`)); if (!r.ok) return null;
-    const b = await r.arrayBuffer(), h = new Uint8Array(b, 0, Math.min(2, b.byteLength));
+    let b: ArrayBuffer; try { b = (await retry(() => download(`${this.base}/${u}`))).b; } catch (e) { if (e instanceof HttpError && e.status < 500) return null; throw e; }
+    const h = new Uint8Array(b, 0, Math.min(2, b.byteLength));
     if (!b.byteLength) return null;
     return h[0] === 0x1f && h[1] === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b;
   }

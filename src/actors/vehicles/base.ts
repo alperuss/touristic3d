@@ -68,10 +68,10 @@ vec3 surfacePattern( int id, vec3 c ){
     c = mix( c, r > 0.72 ? uAccent : c * 1.9 + 0.05, m * 0.85 * ( 1.0 - smoothstep( 0.4, 1.2, w ) ) );
     c *= 0.93 + 0.12 * sLine( ( q.x + q.y ) * 260.0, 0.5 ) * ( 1.0 - clamp( fwidth( q.x * 260.0 ), 0.0, 1.0 ) );
   } else if ( id == 17 ) { // speckled vinyl floor
-    vec2 g = q * 90.0; float w = fwidth( g.x ), r = sHash( floor( g ) ); c *= 1.0 + ( step( 0.88, r ) * 0.32 - step( r, 0.12 ) * 0.2 ) * ( 1.0 - smoothstep( 0.5, 1.6, w ) );
+    vec2 g = q * 90.0, fw = fwidth( g ); float w = max( fw.x, fw.y ), r = sHash( floor( g ) ); c *= 1.0 + ( step( 0.88, r ) * 0.32 - step( r, 0.12 ) * 0.2 ) * ( 1.0 - smoothstep( 0.5, 1.6, w ) );
   } else if ( id == 18 ) { c *= 0.62 + 0.55 * sLine( q.x * 40.0, 0.55 ); // ribbed rubber
   } else if ( id == 19 ) { float r = sHash( vec2( floor( q.y * 420.0 ), 1.0 ) ); sRough = 0.8 + 0.5 * r; c *= 0.96 + 0.07 * r;
-  } else if ( id == 20 ) { vec2 g = q * 55.0; g.x += 0.5 * mod( floor( g.y ), 2.0 ); vec2 f = fract( g ) - 0.5; float w = fwidth( g.x ); c *= mix( 0.35 + 0.65 * smoothstep( 0.26, 0.26 + w, length( f ) ), 0.78, clamp( w * 1.6 - 0.4, 0.0, 1.0 ) );
+  } else if ( id == 20 ) { vec2 g = q * 55.0; g.x += 0.5 * mod( floor( g.y ), 2.0 ); vec2 f = fract( g ) - 0.5, fw = fwidth( q ) * 55.0; float w = max( fw.x, fw.y ); c *= mix( 0.35 + 0.65 * smoothstep( 0.26, 0.26 + w, length( f ) ), 0.78, clamp( w * 1.6 - 0.4, 0.0, 1.0 ) );
   } else if ( id == 21 ) { c *= 0.25 + 0.95 * sLine( q.y * 26.0, 0.55 );
   } else if ( id == 22 ) { c *= 0.8 + 0.2 * sLine( vLP.x * 34.0, 0.7 );
   } else if ( id == 23 ) { float n = sHash( vec2( floor( q.y * 11.0 ), 2.0 ) ); c *= 0.86 + 0.2 * n + 0.1 * sin( q.x * 30.0 + n * 40.0 + sin( q.y * 90.0 ) * 0.6 );
@@ -85,7 +85,7 @@ export function surfaceMaterial(m: THREE.MeshStandardMaterial, o: { key: string;
   extend(m, {
     key: 'veh-' + o.key, uniforms: o.uniforms, vertexPars: SURF_VERT + (o.vertexPars ?? ''), vertex: SURF_VERT_MAIN + (o.vertex ?? ''), normal: o.normal,
     fragmentPars: SURF_FRAG + (o.fragmentPars ?? ''),
-    color: `int sid = vCode & 31; if ( sid > 15 ) diffuseColor.rgb = surfacePattern( sid, diffuseColor.rgb );`,
+    color: `int sid = vCode & 31; if ( sid > 25 && gFocus.w < -0.5 && length( vViewPosition ) < 0.85 + 0.2 * fract( 52.98 * fract( dot( gl_FragCoord.xy, vec2( 0.0671, 0.00584 ) ) ) ) ) discard; /* no head of a fellow passenger right in front of the lens */ if ( sid > 15 ) diffuseColor.rgb = surfacePattern( sid, diffuseColor.rgb );`,
     rough: `roughnessFactor = clamp( vSurf.x * sRough, 0.04, 1.0 ); metalnessFactor = vSurf.y;`,
     emissive: `if ( sid > 0 && sid < 16 ) totalEmissiveRadiance += vColor.rgb * ( ${o.lamps} ); if ( ( vCode & 32 ) != 0 ) totalEmissiveRadiance += diffuseColor.rgb * uCabin * ( 0.72 + 0.28 * vLN.y ) * ( 1.0 - metalnessFactor * 0.6 );`,
   });

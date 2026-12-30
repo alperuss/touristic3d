@@ -17,6 +17,15 @@ export interface Patch {
 }
 
 const heights = async (b: ArrayBuffer | null): Promise<Float32Array | null> => { if (!b) return null; try { const { data, ch } = await decodePng(b), o = new Float32Array(65536); for (let i = 0; i < 65536; i++) o[i] = data[i * ch] * 256 + data[i * ch + 1] + data[i * ch + 2] / 256 - 32768; return o; } catch { return null; } };
+/** The open model holds broken points: needles of 300-4000 m in harbours and suburbs (Sydney, Rio, Hong Kong). What rises steeper than any real mountain of that size falls back to the land around it. */
+export function despike(t: Float32Array, mpp: number): Float32Array {
+  const S = 256, R = 4, a = 2.3 * mpp, b = a * Math.SQRT2, L = t.slice(), bad = new Uint8Array(S * S); let any = false; // L: the highest land with slopes of at most 66 degrees under the model (Sugarloaf, Lion's Head and the Santorini caldera stay)
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = y * S + x; let v = L[i]; if (x) v = Math.min(v, L[i - 1] + a); if (y) { v = Math.min(v, L[i - S] + a); if (x) v = Math.min(v, L[i - S - 1] + b); if (x < S - 1) v = Math.min(v, L[i - S + 1] + b); } L[i] = v; }
+  for (let y = S - 1; y >= 0; y--) for (let x = S - 1; x >= 0; x--) { const i = y * S + x; let v = L[i]; if (x < S - 1) v = Math.min(v, L[i + 1] + a); if (y < S - 1) { v = Math.min(v, L[i + S] + a); if (x) v = Math.min(v, L[i + S - 1] + b); if (x < S - 1) v = Math.min(v, L[i + S + 1] + b); } L[i] = v; }
+  for (let i = 0; i < S * S; i++) if (t[i] - L[i] > 60) { any = true; const x = i % S, y = (i / S) | 0; for (let v = Math.max(0, y - R); v <= Math.min(S - 1, y + R); v++) bad.fill(1, v * S + Math.max(0, x - R), v * S + Math.min(S - 1, x + R) + 1); } if (!any) return t;
+  const run = (s: Float32Array, f: (a: number, b: number) => number) => { for (const [p, q] of [[1, S], [S, 1]]) { const o = new Float32Array(S * S); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { let m = s[j * q + i * p]; for (let k = Math.max(0, i - R); k <= Math.min(S - 1, i + R); k++) m = f(m, s[j * q + k * p]); o[j * q + i * p] = m; } s = o; } return s; }, open = run(run(t, Math.min), Math.max);
+  return t.map((v, i) => (bad[i] ? open[i] : v));
+}
 /** even-odd fill that only visits the rows an edge really crosses */
 function fill(rings: number[][], n: number, x0: number, z0: number, sx: number, sz: number, out: Uint8Array, value: number) {
   const rows = new Map<number, number[]>();
@@ -32,7 +41,7 @@ const COVER: Record<string, K> = { urban: K.Town, forest: K.Forest, mangrove: K.
 const USE: Record<string, K> = { residential: K.Town, developed: K.Town, commercial: K.Town, industrial: K.Town, education: K.Town, medical: K.Town, park: K.Shrub, cemetery: K.Shrub, golf: K.Shrub, forest: K.Forest };
 
 export async function buildPatch(p: PatchInput): Promise<Patch> {
-  const f = new Frame(p.area), r = f.rect(FAR_Z, p.x, p.y), cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, w = r.x1 - r.x0, d = r.z1 - r.z0, H = await Promise.all(p.dem.map(heights)), y0 = p.area.y0;
+  const f = new Frame(p.area), r = f.rect(FAR_Z, p.x, p.y), cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, w = r.x1 - r.x0, d = r.z1 - r.z0, H = (await Promise.all(p.dem.map(heights))).map((t) => t && despike(t, w / 256)), y0 = p.area.y0;
   const px = (i: number, j: number) => { const t = H[(j > 255 ? 2 : 0) + (i > 255 ? 1 : 0)] ?? H[0]; if (!t) return 0; const own = t === H[0]; return t[(own ? Math.min(255, j) : j & 255) * 256 + (own ? Math.min(255, i) : i & 255)]; };
 
   // --- what covers the land ----------------------------------------------------------------

@@ -32,7 +32,7 @@ export class Backdrop implements WorldPart {
 
   update(f: Pick<FrameInfo, 'dt' | 'camera' | 'focus' | 'underground' | 'quality'>): void {
     this.object.visible = !f.underground; this.quality = f.quality; const reach = (this.uniforms.uReach.value = REACH[f.quality]), cam = f.camera.position;
-    if (this.seen !== coverage.version) { this.seen = coverage.version; this.cover.fill(0); coverage.each((x, y) => { this.cover[(y & 255) * 256 + (x & 255)] = 255; }); this.coverTex.needsUpdate = true; }
+    if (this.seen !== coverage.poll()) { this.seen = coverage.version; this.cover.fill(0); coverage.each((x, y) => { this.cover[(y & 255) * 256 + (x & 255)] = 255; }); this.coverTex.needsUpdate = true; }
     if ((this.clock -= f.dt) <= 0) { this.clock = 0.7; this.plan(f.focus.x, f.focus.z, reach); }
     for (const e of this.patches.values()) {
       if (!e.land) continue; const d = this.dist(e, cam.x, cam.z), up = Math.max(0, cam.y - (e.patch?.hi ?? 0)), q = Math.hypot(d, up), k = q < 7000 ? 0 : q < 15000 ? 1 : 2; if (e.land.geometry.index !== this.index[k]) e.land.geometry.setIndex(this.index[k]);

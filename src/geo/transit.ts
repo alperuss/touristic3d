@@ -124,7 +124,9 @@ const patternId = (code: number) => {
 
 /** Round trips for sightseers are a product, not a way to get somewhere: day tickets, brand names, commentary. Judged by the name, not by the company, which often runs normal lines as well. */
 const TOUR_BUS = /hop[\s-]?(on|off)|sight-?\s?seeing|\bbig ?bus\b|tootbus|open ?tour|city ?tour\b|stadtrundfahrt|bus tur[ií]stic|turibus|gr[ae]y ?line|觀光巴士|观光巴士/i, TOUR_BOAT = /\btours?\b|rundfahrt|cruise|croisière|crociera|круиз|экскурс|sight-?seeing|hop[\s-]?on/i;
-export const isTour = (l: { mode: Mode; ref: string; name: string; operator?: string; network?: string }) => (l.mode === 'bus' ? TOUR_BUS.test(`${l.ref}|${l.name}|${l.operator ?? ''}|${l.network ?? ''}`) : l.mode === 'ferry' && TOUR_BOAT.test(`${l.ref}|${l.name}`));
+export const isTour = (l: { mode: Mode; ref: string; name: string; operator?: string; network?: string }) => (l.mode === 'bus' ? TOUR_BUS.test(`${l.ref}|${l.name}|${l.operator ?? ''}|${l.network ?? ''}`) : l.mode === 'ferry' && TOUR_BOAT.test(`${l.ref}|${l.name}`) && !/\bferry\b/i.test(l.name)); // "Statue Cruises - New York Ferry" is the only way to the Statue of Liberty
+/** lines of the small hours that the data does not mark as such */
+const OWL = /\bowl\b/i;
 
 interface Index { modes: Mode[]; langs: Lang[]; shards: [file: string, lon0: number, lat0: number, lon1: number, lat1: number][] }
 
@@ -182,7 +184,7 @@ export class TransitWorld {
         return local[i] = k;
       };
       for (const l of s.lines) {
-        const mode = ix.modes[l.mode]!; if (isTour({ ...l, mode })) continue;
+        const mode = ix.modes[l.mode]!; if (isTour({ ...l, mode }) || OWL.test(`${l.ref} ${l.name}`)) continue;
         for (let q = l.p0; q < l.p1; q++) {
           let hits = 0;
           for (let i = s.start[q]!; i < s.start[q + 1]! && hits < 2; i++) hits += inside[s.stops[i]!]!;
@@ -222,5 +224,6 @@ function pattern(id: string, sign: string, list: number[], mode: Mode, stops: re
     dist.push(dist[i - 1]! + d); run.push(run[i - 1]! + (i > 1 ? dwellSeconds(mode, d) : 0) + legSeconds(mode, d));
   }
   const last = list[list.length - 1]!;
-  return { id, headsign: sign || stops[last]!.name, stops: list, shape: null, dist, under: [], run, circular: list[0] === last };
+  const ring = list[0] === last; // "towards Battery Park" helps nobody who boards there: a ring has no end
+  return { id, headsign: ring && (!sign || sign === stops[last]!.name) ? '' : sign || stops[last]!.name, stops: list, shape: null, dist, under: [], run, circular: ring };
 }

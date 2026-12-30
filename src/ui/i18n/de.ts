@@ -3,6 +3,8 @@ export const de: Dict = {
   close: 'Schließen', back: 'Zurück', cancel: 'Abbrechen', retry: 'Noch einmal versuchen', settings: 'Einstellungen', about: 'Über die App und Lizenzen', skip: 'Zur Suche springen',
   north: 'N', south: 'S', east: 'O', west: 'W',
 
+  tagline: 'Den Weg sehen, bevor du losgehst', demoTitle: 'Oder gleich eine Fahrt ansehen',
+
   landTitle: 'Wohin geht die Reise?',
   landSub: 'Stadt wählen, Ziel wählen und den ganzen Weg schon vorher in 3D gehen: Gehweg, Haltestelle, Fahrt, letzte Ecke.',
   cityLabel: 'Stadt oder Ort', cityPh: 'Stadt oder Ort suchen', cityNone: 'Kein Ort namens „{q}“ gefunden.', cityErr: 'Die Ortssuche ist gerade nicht erreichbar.',
@@ -20,7 +22,7 @@ export const de: Dict = {
   sightsIn: 'Sehenswert in {city}', sightsHere: 'Sehenswert in der Nähe', noSights: 'Hier sind keine bekannten Sehenswürdigkeiten verzeichnet. Du kannst trotzdem eine Straße suchen oder einen Punkt auf der Karte wählen.',
   noSightsCat: 'Nichts dieser Art hier.', showWays: 'Wege anzeigen', panelMore: 'Bereich vergrößern', panelLess: 'Bereich verkleinern',
   takeMe: 'Bring mich hin', startHere: 'Hier starten', lookAt: 'Ansehen', localSigns: 'Auf Schildern vor Ort', rankIn: 'Nr. {n} in {city}', heightM: '{n} hoch', distFrom: '{d} von deinem Start',
-  descLoading: 'Beschreibung wird geladen', descNone: 'In dieser Sprache gibt es noch keine Beschreibung.', source: 'Quelle', linesHere: 'Linien an dieser Haltestelle',
+  descLoading: 'Beschreibung wird geladen', descNone: 'Im Moment gibt es keine Beschreibung.', source: 'Quelle', linesHere: 'Linien an dieser Haltestelle',
 
   cAll: 'Alle', gWorship: 'Gotteshäuser', gHistory: 'Geschichte', gMuseum: 'Museen', gViews: 'Aussicht', gNature: 'Natur', gCity: 'Stadtleben', gTravel: 'Bahnhöfe', gOther: 'Weiteres',
   mosque: 'Moschee', church: 'Kirche', temple: 'Tempel', palace: 'Palast', castle: 'Burg', museum: 'Museum', tower: 'Turm', monument: 'Denkmal', market: 'Markt', square: 'Platz',
@@ -29,7 +31,8 @@ export const de: Dict = {
 
   waysTitle: 'So kommst du hin', searching: 'Die besten Wege werden gesucht…', noRoutes: 'Zwischen diesen Punkten wurde kein Weg gefunden. Wähle einen Start näher an einer Straße.',
   noTransit: 'Für diese Gegend gibt es noch keine offenen Daten zum Nahverkehr. Deshalb siehst du den Fußweg und eine Taxifahrt.',
-  fastest: 'Am schnellsten', lessWalking: 'Wenig zu Fuß', fewestTransfers: 'Wenig Umstiege', scenic: 'Schöne Strecke', walkOnly: 'Zu Fuß', rail: 'Mit der Bahn', busTag: 'Mit dem Bus', ferryTag: 'Mit dem Schiff', taxiTag: 'Taxi',
+  fewTransit: 'Die Daten zum Nahverkehr dieser Stadt sind noch unvollständig. Vor Ort gibt es vielleicht mehr Linien als hier.', tripFailed: 'Diese Fahrt ließ sich nicht abspielen. Probiere einen anderen Weg oder einen anderen Start.', stopPlain: 'Haltestelle',
+  fastest: 'Am schnellsten', lessWalking: 'Wenig zu Fuß', fewestTransfers: 'Wenig Umstiege', scenic: 'Schöne Strecke', walkOnly: 'Zu Fuß', rail: 'Mit der Bahn', busTag: 'Mit dem Bus', ferryTag: 'Mit dem Schiff', taxiTag: 'Taxi', lastByCable: 'zuletzt mit der Seilbahn, {d}',
   onFoot: '{d} zu Fuß', uphill: '{n} bergauf', transfersN: { one: '{n} Umstieg', other: '{n} Umstiege' }, direct: 'Ohne Umstieg',
   playTrip: 'Reise abspielen', details: 'Einzelheiten', wait: '{t} warten', approx: 'ungefähr', circa: 'etwa', towards: 'Richtung {h}', walkTo: 'Zu Fuß bis {n}', getOn: 'Einstieg: {n}', getOff: 'Ausstieg: {n}', stopsN: { one: '{n} Halt', other: '{n} Halte' },
   via: 'über {s}', estimate: 'Zeiten und Takte sind Schätzungen, kein Live-Fahrplan.', start: 'Start', destination: 'Ziel',
@@ -64,7 +67,7 @@ export const de: Dict = {
   abAff: 'Touristic3D ist unabhängig und mit keinem Verkehrsbetrieb, keiner Stadt und keiner Sehenswürdigkeit verbunden. Namen und Liniennummern dienen nur der Orientierung.',
   abPrivacy: 'Nach deinem Standort wird nur gefragt, wenn du auf „Meinen Standort verwenden“ tippst.',
   abMap: 'Karte', abHeights: 'Höhen', abSights: 'Sehenswürdigkeiten und Beschreibungen', abSoftware: 'Software', abFonts: 'Schriften', abLicence: 'Lizenz', abDates: 'Datenstand: {d}', abExtra: 'Weitere Quellen in dieser Gegend',
-  srcOsm: 'Straßen, Gebäude, Landnutzung, Linien und Haltestellen', srcOverture: 'Zusammengeführte Weltkarte: Gebäude, Straßen, Wasser, Orte', srcFootprints: 'Weitere Gebäudeumrisse, Teil von Overture Maps', srcTerrain: 'Höhendaten aus vielen öffentlichen Vermessungen',
+  srcOsm: 'Straßen, Gebäude, Landnutzung, Linien und Haltestellen', srcOverture: 'Zusammengeführte Weltkarte: Gebäude, Straßen, Wasser, Orte', srcFootprints: 'Weitere Gebäudeumrisse, Teil von Overture Maps', srcCover: 'Wald, Wiesen, Felder und Wüste außerhalb der kartierten Flächen', srcTerrain: 'Höhendaten aus vielen öffentlichen Vermessungen',
   srcWikidata: 'Namen und Bekanntheit der Sehenswürdigkeiten', srcWikipedia: 'Beschreibungen, geladen beim Öffnen eines Ortes', srcFonts: 'Die Schrift dieser App', srcLib: 'Quelloffene Bibliotheken',
 
   hintDrag: 'Ziehen, um dich umzusehen', hintFree: 'Ziehen zum Drehen, zwei Finger oder Mausrad zum Bewegen', hintLocation: 'Dein Standort ist nicht verfügbar. Wähle den Start auf der Karte.', hintFar: 'Diese beiden Punkte liegen weit auseinander. Wähle einen Start in derselben Stadt.',

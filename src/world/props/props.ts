@@ -7,6 +7,7 @@ import { propInstances } from './geometry';
 import { requestModel } from './models';
 import { Pool, toGeometry, type Batch, type Model } from './pool';
 import { PROP_SIZE, PROP_VARIANTS } from './propgen';
+import { addLamps, dropLamps } from '../life/lamps';
 import { lampLights, PROP_CAM, propDepth, propMaterial, wireMesh } from './propmat';
 import { propStyle, type PropStyle } from './regions';
 import { dropSignals, registerSignals } from './signals';
@@ -34,7 +35,7 @@ export class PropsLayer implements TileLayer {
 
   async build(cell: CellData, lod: number): Promise<THREE.Object3D | null> {
     if (cell.props.length < 6) return null; const p = propInstances(cell, this.look), g = new THREE.Group(); g.name = `props:${lod}`; g.position.set(cell.cx, 0, cell.cz);
-    const l = lampLights(p.lamps); if (l) { this.lights.add(l); g.add(l); }
+    const l = lampLights(p.lamps); if (l) { this.lights.add(l); g.add(l); addLamps(g, p.lamps, g.position); }
     if (lod > 0) return l ? g : null;
     if (p.wires) g.add(wireMesh(p.wires));
     const off = registerSignals(cell.key, p.signals); p.signalAt.forEach((i, k) => { p.fx[i * 4 + 2] = off[k]; });
@@ -43,6 +44,7 @@ export class PropsLayer implements TileLayer {
     this.batches.set(g, { b, key: cell.key }); pool.batches.add(b); return g;
   }
   release(obj: THREE.Object3D) {
+    dropLamps(obj);
     const e = this.batches.get(obj); if (e) { this.pool?.batches.delete(e.b); dropSignals(e.key); }
     for (const c of obj.children) { this.lights.delete(c); (c as THREE.Mesh).geometry?.dispose(); } obj.clear();
   }
@@ -50,5 +52,6 @@ export class PropsLayer implements TileLayer {
     for (const l of this.lights) l.visible = f.night > 0.2; if (!this.pool) return;
     this.pool.object.visible = !f.underground; if (!f.underground) this.pool.update(f.camera.position, SCALE[f.quality]);
   }
+  dispose() { this.pool?.dispose(); this.pool = undefined; for (const m of this.models.values()) { m.near.dispose(); m.mid?.dispose(); } this.models.clear(); this.loading.clear(); }
   get stats() { return this.pool?.stats; }
 }

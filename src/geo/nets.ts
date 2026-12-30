@@ -2,7 +2,7 @@
  * All networks of an area: one Graph each for walking, driving and rails (ferries included), fed block by block.
  * `nets.walk` can be handed to a router as it is (nodes, pos, each, len, kind, name, geometry); see graph.ts for the fast arrays.
  */
-import { BLOCK_Z, RailClass, RoadClass, Walk, type NetBlock } from '../contracts';
+import { BLOCK_Z, RailClass, RoadClass, Walk, type Lift, type NetBlock } from '../contracts';
 import { driveLeft } from '../core/region';
 import { keyTile, type Frame, type Rect } from './frame';
 import { Graph, type EdgeHit } from './graph';
@@ -27,11 +27,14 @@ export class Nets {
   readonly left: boolean; private masks = new Map<number, WaterMask & { r: Rect }>(); private folded: string[] = [];
   constructor(readonly frame: Frame) { this.left = driveLeft(frame.a.country); }
 
+  private lifts: Lift[] = [];
+
   has(key: number) { return this.keys.has(key); }
   /** merges one block; repeated keys are ignored */
   add(b: NetBlock) {
     if (this.keys.has(b.key)) return; this.keys.add(b.key); const [tx, ty] = keyTile(BLOCK_Z, b.key), r = this.frame.rect(BLOCK_Z, tx, ty), D = this.drive, R = this.rail;
-    this.walk.add(b.key, r, b.walk); D.add(b.key, r, b.drive, (e, i) => { D.oneway[e] = b.drive.oneway[i]; D.half[e] = b.drive.half[i]; D.lanes[e] = b.drive.lanes[i]; D.speed[e] = b.drive.speed[i]; D.bus[e] = b.drive.bus[i]; }); R.add(b.key, r, b.rail, (e, i) => { R.under[e] = b.rail.under[i]; }); const w = (b.rail as RailBlock).water; if (w) this.masks.set(b.key, { ...w, r });
+    this.walk.add(b.key, r, b.walk); D.add(b.key, r, b.drive, (e, i) => { D.oneway[e] = b.drive.oneway[i]; D.half[e] = b.drive.half[i]; D.lanes[e] = b.drive.lanes[i]; D.speed[e] = b.drive.speed[i]; D.bus[e] = b.drive.bus[i]; D.under[e] = b.drive.under?.[i] ?? 0; }); R.add(b.key, r, b.rail, (e, i) => { R.under[e] = b.rail.under[i]; }); const w = (b.rail as RailBlock).water; if (w) this.masks.set(b.key, { ...w, r });
+    for (const l of b.lifts ?? []) if (!this.lifts.some((o) => o.name === l.name && o.pts.length === l.pts.length && o.pts.every((v, i) => Math.abs(v - l.pts[i]) < 1))) this.lifts.push(l); // four blocks share a tile
     this.walk.heal((x, z) => this.keys.has(this.frame.blockAt(x, z)), Walk.Link);
   }
 
@@ -43,6 +46,12 @@ export class Nets {
   nearestWalk(x: number, z: number, max = 100, ok?: (e: number) => boolean, main = MAINLAND): EdgeHit | null {
     // not on a crossing or in an underpass, and pavements win over carriageway centre lines at about the same distance
     const W = this.walk, h = W.nearest(x, z, max, (e) => { const k = W.ekind[e]; return k !== Walk.Underpass && k !== Walk.Unmarked && k !== Walk.Zebra && k !== Walk.Signal && (!ok || ok(e)); }, main) ?? W.nearest(x, z, max, ok, main); if (h && !h.name) { const s = this.nearestStreet(x, z, 60); if (s) return Object.defineProperty(h, 'name', { value: s.name }); } return h;
+  }
+  /** where the cable cars that end near a place come from, nearest station first; they may change halfway (the middle hill of the Sugarloaf) or be cut by the edge of a map tile */
+  liftFeet(x: number, z: number, max = 400): { x: number; z: number; name: string }[] {
+    const ends = (l: Lift) => [[l.pts[0], l.pts[1]], [l.pts[l.pts.length - 2], l.pts[l.pts.length - 1]]], off = (l: Lift, p: number[]) => { let d = Infinity; for (let i = 2; i < l.pts.length; i += 2) { const ax = l.pts[i - 2], az = l.pts[i - 1], dx = l.pts[i] - ax, dz = l.pts[i + 1] - az, t = Math.min(1, Math.max(0, ((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(ax + dx * t - p[0], az + dz * t - p[1])); } return d; };
+    const run = this.lifts.filter((l) => ends(l).some(([a, b]) => Math.hypot(a - x, b - z) < max)), JOINT = 190; for (let i = 0; i < run.length; i++) for (const l of this.lifts) if (!run.includes(l) && (ends(l).some((p) => off(run[i], p) < JOINT) || ends(run[i]).some((p) => off(l, p) < JOINT))) run.push(l);
+    return run.flatMap((l) => ends(l).map(([a, b]) => ({ x: a, z: b, name: l.name || run.find((r) => r.name)?.name || '' }))).filter((p) => Math.hypot(p.x - x, p.z - z) >= max).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
   }
   /** nearest named street or path */
   nearestStreet(x: number, z: number, max = 80): StreetHit | null { const f = (g: Graph) => g.nearest(x, z, max, (e) => g.ename[e] !== 0, 0), a = f(this.walk), b = f(this.drive), h = a && b ? (a.d <= b.d + 6 ? a : b) : a ?? b; return h ? { name: h.name, x: h.x, z: h.z, d: h.d } : null; }
@@ -81,7 +90,7 @@ export class Nets {
   spots(x: number, z: number, max: number, who: 'car' | 'bus', wrongSide: number, most = 10, relax = false): Spot[] {
     const g = this.drive, o: (Spot & { d: number })[] = [], rules = this.driveRules(who, 1, relax), sg = this.left ? -1 : 1;
     g.around(x, z, max, (e) => {
-      const q = g.project(e, x, z); if (q.d > max || (who === 'car' && g.ekind[e] === RoadClass.Motorway)) return; const L = g.elen[e];
+      const q = g.project(e, x, z); if (q.d > max || (who === 'car' && (g.ekind[e] === RoadClass.Motorway || g.under[e]))) return; const L = g.elen[e];
       for (const h of [e * 2, e * 2 + 1]) { if (rules.weight(h) === Infinity) continue; const s = h & 1 ? L - q.s : q.s, a = g.heading(h, false), hd = localHeading(g, h, s) ?? a, lat = ((x - q.x) * Math.cos(hd) + (z - q.z) * Math.sin(hd)) * sg, side = lat < -1.2 ? (g.oneway[e] ? wrongSide * 0.6 : wrongSide) : lat < 1.2 && !g.oneway[e] ? wrongSide * 0.05 : 0; o.push({ h, s, d: q.d, cost: Math.max(0, q.d - g.half[e]) * 4 + Math.max(0, q.d - 30) * 5 + side + (g.ekind[e] === RoadClass.Service && who === 'bus' ? 12 : 0) + (g.bus[e] === 2 ? 25 : 0) }); }
     });
     return o.sort((a, b) => a.cost - b.cost).slice(0, most).map(({ h, s, cost }) => ({ h, s, cost }));

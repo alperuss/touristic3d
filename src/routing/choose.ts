@@ -26,8 +26,8 @@ const label = (l: Leg, k: Known) => { const q = l.line ? k.line(l.line) : undefi
 /** would a visitor say "but that is the same trip"? `b` is the better one of the two */
 export function alike(a: RouteOption, b: RouteOption, k: Known): boolean {
   const A = a.legs.filter((l) => l.kind === 'ride'), B = b.legs.filter((l) => l.kind === 'ride'); if (!A.length || !B.length) return A.length === B.length;
-  const ka = A.map((l) => label(l, k)), kb = B.map((l) => label(l, k)); if (ka.join() === kb.join()) return true;
-  const near = (i?: number, j?: number) => { if (i === undefined || j === undefined) return false; const p = k.stop(i), q = k.stop(j); return i === j || Math.hypot(p.x - q.x, p.z - q.z) < (p.mode === 'bus' ? 200 : 350); };
+  const ka = A.map((l) => label(l, k)), kb = B.map((l) => label(l, k)); if (ka.join() === kb.join()) return !(A[A.length - 1].mode === 'ferry' && b.walk - a.walk > 250 && a.duration - b.duration < 900); // one may stay on board to the pier at the door and see more of the water
+  const near = (i?: number, j?: number) => { if (i === undefined || j === undefined) return false; const p = k.stop(i), q = k.stop(j); return i === j || Math.hypot(p.x - q.x, p.z - q.z) < (p.mode === 'bus' ? 200 : p.mode === 'ferry' ? 700 : 350); };
   if (A.length === B.length && b.walk - a.walk < 600 && A.every((l, i) => l.mode === B[i].mode && (!i || near(l.from.stop, B[i].from.stop)) && near(l.to.stop, B[i].to.stop))) return true; // two lines on the same tracks, two companies at neighbouring piers, the same train one station earlier
   let same = 0, all = 0; A.forEach((l, i) => { all += l.distance; if (kb.includes(ka[i])) same += l.distance; });
   if (same < all * 0.7) return false;
@@ -42,14 +42,17 @@ export function choose<T extends { option: RouteOption }>(all: T[], k: Known, ma
     const o = p.o; if (keep.length >= max - 2) break;
     if (p.f > best * 1.4 + 300 || o.duration > quick * 1.7 + 420) continue;
     if (p !== pub[0] && o.transfers > Math.max(1, few) && p.f > best * 1.12) continue; // three vehicles where one or two do
-    if (foot && foot.option.walk < 3500 && o.duration > foot.option.duration * 0.95 && (o.walk > foot.option.walk * 0.45 || o.duration > foot.option.duration * 1.2)) continue; // then one may as well walk
+    const lift = !!foot && o.modes.join() === 'funicular' && o.duration < foot.option.duration * 1.6; // up the hill by cable railway: visitors come for it, however short the stairs beside it are
+    if (foot && !lift && foot.option.walk < 3500 && o.duration > foot.option.duration * 0.95 && (o.walk > foot.option.walk * 0.45 || o.duration > foot.option.duration * (view(o) ? 1.5 : 1.2))) continue; // then one may as well walk; a boat or a tram is a sight of its own
     if (keep.some((q) => alike(o, q.o, k))) continue;
+    if (foot && o.transfers > 0 && o.duration > foot.option.duration * 0.85 && taxi) continue; // three quarters of an hour in vehicles to save ten minutes
     const kind = o.modes.join(), like = keep.filter((q) => q.o.modes.join() === kind); if (like.length > 1 || (like.length && o.transfers > 0 && p.f > like[0].f * 1.2)) continue; // no list of ten buses
-    if (keep.some((q) => q.o.duration <= o.duration && q.o.walk <= o.walk + 50 && q.o.transfers <= o.transfers && p.f > q.f * 1.15 + 60 && !(view(o) && !view(q.o)))) continue; // worse in every way; a ride with a view may cost a little more
+    if (keep.some((q) => q.o.modes.length && q.o.transfers < o.transfers && q.o.duration <= o.duration && q.o.walk < o.walk + 400 && !(view(o) && !view(q.o)))) continue; // another vehicle, no time won, a few steps spared, nothing to see
+    if (keep.some((q) => q.o.duration <= o.duration && q.o.walk <= o.walk + 50 && q.o.transfers <= o.transfers && p.f > (q.o.modes.join() === kind ? q.f * 1.03 : q.f * 1.15 + 60) && !(view(o) && !view(q.o)))) continue; // worse in every way; a ride with a view may cost a little more
     keep.push(p);
   }
   if (foot && (!keep.length || foot.option.walk < 3600 || foot.option.duration < quick * 2.4) && (foot.option.walk < 6500 || (!keep.length && !taxi))) keep.push({ r: foot, o: foot.option, f: felt(foot.option) });
-  keep.sort((a, b) => a.f - b.f); const out = keep.map((q) => q.r); if (taxi) out.push(taxi);
+  keep.sort((a, b) => a.f - b.f); const out = keep.map((q) => q.r); if (taxi) { if (out.length === 1 && foot === out[0] && foot.option.duration > 2400) out.unshift(taxi); else out.push(taxi); } // nobody walks an hour and a half because no bus is known
   // --- tags: only what is true among the options shown
   const pubs = keep.filter((q) => q.o.modes.length), had = new Map(out.map((r) => [r, new Set(r.option.tags)])), put = (r: T | undefined, t: RouteTag) => { if (r && !r.option.tags.includes(t)) r.option.tags.push(t); };
   for (const r of out) r.option.tags = isTaxi(r.option) ? ['taxi'] : r.option.modes.length ? [] : ['walkOnly'];

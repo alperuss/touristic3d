@@ -1,4 +1,4 @@
-import type { City, Lang } from '../contracts';
+import type { City, Lang, Mode } from '../contracts';
 /** Shortcuts on the landing page. Everything else is found through AppActions.searchCities. */
 const c = (name: string, country: string, lon: number, lat: number, pop: number, names: Partial<Record<Lang, string>> = {}): City => ({ name, country, lon, lat, pop, names });
 export const POPULAR: City[] = [
@@ -14,4 +14,14 @@ export const POPULAR: City[] = [
   c('Rio de Janeiro', 'BR', -43.1800, -22.9680, 6211000, { es: 'Río de Janeiro', ru: 'Рио-де-Жанейро', ar: 'ريو دي جانيرو', ja: 'リオデジャネイロ', zh: '里约热内卢' }),
   c('Amsterdam', 'NL', 4.8936, 52.3728, 931000, { fr: 'Amsterdam', es: 'Ámsterdam', ru: 'Амстердам', ar: 'أمستردام', ja: 'アムステルダム', zh: '阿姆斯特丹' }),
   c('Sydney', 'AU', 151.2100, -33.8610, 5451000, { tr: 'Sidney', es: 'Sídney', ru: 'Сидней', ar: 'سيدني', ja: 'シドニー', zh: '悉尼' }),
+];
+
+type Names = Partial<Record<Lang, string>>;
+/** One tap on the first page plays such a trip. Ids are Wikidata items, the same as the ids of the sights. */
+export interface Demo { city: City; mode: Mode; from: { id: string; name: string; names: Names }; to: { id: string; name: string; names: Names } }
+const sight = (id: string, name: string, names: Names = {}) => ({ id, name, names });
+export const DEMOS: Demo[] = [
+  { city: POPULAR[0], mode: 'tram', from: sight('Q80541', 'Blue Mosque', { tr: 'Sultanahmet Camii', de: 'Blaue Moschee', fr: 'Mosquée bleue', es: 'Mezquita Azul', it: 'Moschea Blu', ru: 'Голубая мечеть', ar: 'جامع السلطان أحمد', ja: 'ブルーモスク', zh: '蓝色清真寺' }), to: sight('Q91274', 'Galata Tower', { tr: 'Galata Kulesi', de: 'Galataturm', fr: 'Tour de Galata', es: 'Torre de Gálata', it: 'Torre di Galata', ru: 'Галатская башня', ar: 'برج غلطة', ja: 'ガラタ塔', zh: '加拉太塔' }) },
+  { city: POPULAR[1], mode: 'metro', from: sight('Q1075988', 'Louvre', { ru: 'Лувр', ar: 'متحف اللوفر', ja: 'ルーヴル美術館', zh: '卢浮宫' }), to: sight('Q243', 'Eiffel Tower', { tr: 'Eyfel Kulesi', de: 'Eiffelturm', fr: 'Tour Eiffel', es: 'Torre Eiffel', it: 'Torre Eiffel', ru: 'Эйфелева башня', ar: 'برج إيفل', ja: 'エッフェル塔', zh: '埃菲尔铁塔' }) },
+  { city: POPULAR[2], mode: 'metro', from: sight('Q615183', 'Sensō-ji', { ru: 'Сэнсо-дзи', ar: 'معبد سينسوجي', ja: '浅草寺', zh: '浅草寺' }), to: sight('Q183536', 'Tokyo Tower', { tr: 'Tokyo Kulesi', de: 'Tokyo Tower', fr: 'Tour de Tokyo', es: 'Torre de Tokio', it: 'Torre di Tokyo', ru: 'Токийская башня', ar: 'برج طوكيو', ja: '東京タワー', zh: '东京塔' }) },
 ];

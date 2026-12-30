@@ -36,7 +36,7 @@ export function details(c: Ctx, r: RouteOption): HTMLElement {
     return h('li', { class: 'lg ride', style: `--line:${p.bg}` }, h('i', 'rail'), h('div', 'lg-t', h('p', 'lg-main', m === 'taxi' ? h('b', null, i.t('mTaxi')) : h('b', { dir: 'auto' }, legEnd(c, l.from))),
       h('p', 'lg-line', badge(c, line, m), headOf(c, pat) ? h('span', { dir: 'auto' }, i.t('towards', { h: headOf(c, pat) })) : null),
       h('p', 'lg-sub', `${i.minutes(l.duration - (l.wait ?? 0))}`, m === 'taxi' ? `, ${i.dist(l.distance)}` : `, ${i.n('stopsN', n)}`, l.wait ? h('span', `wait${approx ? ' approx' : ''}`, icon('clock', 15), i.t('wait', { t: i.minutes(l.wait) }), approx ? ` (${i.t('approx')})` : null) : null),
-      mid.length > 0 && h('details', null, h('summary', null, icon('chevron', 16), i.n('stopsN', n)), h('ol', 'mid', mid.map((s) => h('li', { dir: 'auto' }, stopName(c, s) || '\u00b7')))),
+      mid.length > 0 && h('details', null, h('summary', null, icon('chevron', 16), i.n('stopsN', n)), h('ol', 'mid', mid.map((s) => h('li', { dir: 'auto' }, stopName(c, s))))),
       m !== 'taxi' && h('p', 'lg-off', h('i', 'knob'), h('b', { dir: 'auto' }, legEnd(c, l.to)))));
   }));
 }

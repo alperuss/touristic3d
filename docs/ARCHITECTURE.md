@@ -23,7 +23,7 @@ plus the factual line number and colour. Libraries must be MIT/ISC/BSD/BSL-1.0/C
 | `src/contracts.ts` | **data formats, types, vehicle dimensions. Read first.** |
 | `src/geo/` | the live city generator, runs in workers and in Node: `frame` (lon/lat <-> metres, tile maths), `tiles` (download + decode), `dem`, `roads` (street edges with widths), `context` (`loadContext` = all decoded input of one block), then the builders `ground`, `buildings`, `scenery`, `walknet`/`drivenet`/`railnet`, and `block` which runs them all: `BlockContext -> BlockData` |
 | `src/core/` | `math` (`Polyline3`, `rng`), `env` (sun, sky, fog, shared uniforms, `extend()`), `region` (driving side...), `style` (look per country) |
-| `src/world/` | rendering of `CellData`: `ground/`, `buildings/`, `props/` (trees, furniture, stops), `landmarks/`, `life/` (traffic, crowd, birds, boats), `underground/` |
+| `src/world/` | rendering of `CellData`: `ground/`, `buildings/`, `props/` (trees, furniture, stops, `passage.ts`: underpasses on the traveller's way), `landmarks/`, `life/` (traffic, crowd, birds, boats), `underground/` |
 | `src/actors/` | `traveller/`, `crowd.ts`, `vehicles/` |
 | `src/routing/`, `src/journey/` | pure logic, no three.js scene access, unit tested |
 | `src/camera/`, `src/audio/`, `src/ui/` | |

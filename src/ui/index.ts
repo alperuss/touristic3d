@@ -3,10 +3,10 @@
  * Plain DOM, one delegated click listener, one state object. Views redraw themselves from the state, so changing the language is one redraw.
  */
 import './fonts.css'; import './base.css'; import './landing.css'; import './panel.css'; import './journey.css'; import './dialogs.css';
-import type { City, Lang, Quality } from '../contracts';
-import type { CreateUi, Endpoint, Insets, UiHandle } from './api';
+import type { City, Lang, Mode, Quality } from '../contracts';
+import type { CreateUi, Endpoint, Insets, LonLat, UiHandle } from './api';
 import { Arrival } from './arrival';
-import { cityName, nameOf, type Ctx, type Screen, type State } from './ctx';
+import { cityName, endName, nameOf, type Ctx, type Screen, type State } from './ctx';
 import { Dialogs } from './dialogs';
 import { Actions, fillEl, h, setAttr, store } from './dom';
 import { Explore } from './explore';
@@ -16,6 +16,7 @@ import { Journey, hourSlider, isNight, syncHour } from './journey';
 import { Landing } from './landing';
 import { Panel, isPhone } from './panel';
 import { Routes } from './routes';
+import { Trail, linkHash, parseLink } from './trail';
 
 export type * from './api';
 export { fold, matchName, detectLang } from './i18n';
@@ -27,22 +28,26 @@ export const createUi: CreateUi = (init) => {
   const saved = store.get('lang') as Lang | null, act = init.actions, q0 = store.get('quality') as Quality | 'auto' | null;
   const root = h('div', 't3'), live = h('div', { class: 'sr', 'aria-live': 'polite', role: 'status' }), toastEl = h('div', { class: 'toast', role: 'status' }), pickBar = h('div', { class: 'pickbar plate', hidden: true }), tools = h('div', 'tools'), credit = h('footer', 'credit'), stream = h('i', { class: 'stream', 'aria-hidden': 'true' });
   const on = new Actions(root), off = new AbortController();
-  const s: State = { screen: 'landing', area: null, from: null, to: null, routes: [], route: null, hour: init.hour, quality: q0 && QUALITIES.includes(q0) ? q0 : 'auto', labels: store.get('labels') !== '0', muted: store.get('muted') === '1' };
-  let toastTimer = 0, sayTimer = 0, loadingCity = '', goSeq = 0, picking: 'from' | 'to' | null = null, lastInsets = '', layoutQueued = false, hourPop = false, lastT = 0;
+  const s: State = { screen: 'landing', area: null, from: null, to: null, routes: [], route: null, hour: init.hour, quality: q0 && QUALITIES.includes(q0) ? q0 : 'auto', labels: store.get('labels') !== '0', muted: store.get('muted') === '1', said: [] };
+  let toastTimer = 0, sayTimer = 0, loadingCity = '', goSeq = 0, picking: 'from' | 'to' | null = null, lastInsets = '', layoutQueued = false, hourPop = false, lastT = 0, target: LonLat | null = null, wanted = true /* false: the visitor went back while a city was being built */, linked = parseLink(location.hash)?.trip;
 
   const c: Ctx = {
     root, init, act, on, i: new I18n(init.lang ?? saved ?? detectLang()), s,
     go, say(t) { clearTimeout(sayTimer); sayTimer = window.setTimeout(() => { live.textContent = t; }, 60); },
     toast(t, ico = 'info') { fillEl(toastEl, icon(ico, 20), h('span', null, t)); toastEl.classList.add('on'); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => toastEl.classList.remove('on'), 4200); },
     setEnd(f, e) { s[f] = e; },
-    openCity(p) { const n = nameOf(c, p); load(n, () => act.goTo(p)); },
-    findRoutes() { if (!s.from || !s.to) { go('explore'); return; } go('routes'); void routes.search(); },
+    openCity(p) { load(nameOf(c, p), p); },
+    openDemo(d) {
+      const n = `${nameOf(c, d.from)} → ${nameOf(c, d.to)}`, run = () => { void openTrip([d.from.id, d.to.id], d.mode); }, a = s.area;
+      if (a && Math.hypot(a.lat - d.city.lat, a.lon - d.city.lon) < 0.02) run(); else load(nameOf(c, d.city), d.city, run, n);
+    },
+    findRoutes() { if (!s.from || !s.to) { go('explore'); return; } go('routes'); void routes.search().then(place); },
     start(r, at) { s.route = r; go('journey'); act.start(r, at); },
     pick(f) {
       picking = f; pickBar.hidden = false; fillEl(pickBar, icon('arrive', 24), h('p', null, h('b', null, c.i.t('pickHint')), h('small', null, c.i.t(f === 'from' ? 'fromLabel' : 'toLabel'))), h('button', { class: 'btn on-blue', a: 'pickCancel' }, c.i.t('cancel'))); root.classList.add('picking'); c.say(c.i.t('pickHint')); c.layout();
       act.pickOnMap().catch(() => null).then((e) => { if (picking !== f) return; endPick(); if (e) took(f, e); });
     },
-    locate(f) { const n = goSeq; act.locate().catch(() => null).then((e) => { if (n !== goSeq) return; if (!e) { c.toast(c.i.t('hintLocation'), 'warn'); return; } if (s.screen === 'landing') go('explore'); took(f, e); }); },
+    locate(f) { const n = goSeq; wanted = true; target = null; act.locate().catch(() => null).then((e) => { if (n !== goSeq) return; if (!e) { c.toast(c.i.t('hintLocation'), 'warn'); return; } if (s.screen === 'landing') go('explore'); took(f, e); }); },
     layout() { if (layoutQueued) return; layoutQueued = true; requestAnimationFrame(() => { layoutQueued = false; const v = insets(), k = JSON.stringify(v); if (k !== lastInsets) { lastInsets = k; root.style.setProperty('--covered', `${v.bottom}px`); act.setInsets?.(v); } }); },
   };
   const panel = new Panel(c), explore = new Explore(c, panel), routes = new Routes(c, panel), journey = new Journey(c), arrival = new Arrival(c), landing = new Landing(c);
@@ -59,14 +64,34 @@ export const createUi: CreateUi = (init) => {
     const was = s.screen; if (picking) { endPick(); act.cancelPick(); }
     if (x === 'explore' && !s.area) x = 'landing'; s.screen = x; root.dataset.screen = x; panel.el.hidden = x !== 'explore' && x !== 'routes'; journey.el.hidden = x !== 'journey'; arrival.el.hidden = x !== 'arrived'; landing.el.hidden = x !== 'landing'; tools.hidden = x === 'landing' || x === 'journey'; if (hourPop) toggleHour(false);
     if (was === 'routes' && x !== 'routes') { routes.cancel(); if (x !== 'journey') act.preview(null); }
-    if (x === 'explore') { if (was === 'arrived') act.exit(); explore.render(); if (isPhone()) panel.to(was === 'explore' ? panel.at : 'half'); else panel.apply(); }
+    if (x === 'journey' && was !== 'journey') journey.fresh();
+    if (x === 'explore') { if (was === 'arrived') act.exit(); if (was === 'arrived' || was === 'journey') act.preview(null) /* the trip is over: its line leaves the map */; explore.render(); if (isPhone()) panel.to(was === 'explore' ? panel.at : 'half'); else panel.apply(); }
     else if (x === 'routes') { if (was === 'arrived') act.exit(); routes.render(); if (isPhone()) panel.to('half'); else panel.apply(); }
     else if (x === 'landing' && was !== 'landing') landing.search();
-    c.layout();
+    c.layout(); place();
   }
-  function load(name: string, job: () => Promise<void>) {
-    const n = ++goSeq; loadingCity = name; s.from = s.to = null; if (s.screen !== 'landing') go('landing'); landing.build(name);
-    job().catch(() => { if (n === goSeq) landing.problem(navigator.onLine === false ? 'offline' : 'load', () => load(name, job)); });
+  /** address, history entry and window title of what is on screen now */
+  function place() {
+    const { from, to, area: a } = s, x = s.screen, level = x === 'landing' ? (landing.idle ? 0 : 1) : x === 'explore' ? 1 : x === 'routes' ? 2 : 3, both = from?.kind === 'place' && to?.kind === 'place' && level > 1;
+    trail.go(level, !level ? '' : x === 'landing' ? (target ? linkHash(target) : location.hash) : a ? linkHash({ lat: a.lat, lon: a.lon, trip: both ? [from.place.id, to.place.id] : undefined }) : '');
+    document.title = level > 1 && from && to ? `${endName(c, from)} → ${endName(c, to)} | Touristic3D` : level && (a || loadingCity) ? `${a ? cityName(c, a) : loadingCity} | Touristic3D` : `Touristic3D | ${c.i.t('tagline')}`;
+  }
+  /** back and forward buttons of the browser */
+  function move(level: number) {
+    const live = s.screen === 'journey' || s.screen === 'arrived'; if (dialogs.isOpen) dialogs.el.close(); if (level < 3 && live) act.exit();
+    if (!level) { goSeq++; wanted = false; if (s.screen === 'landing') { landing.search(); place(); } else { go('landing'); act.preview(null); } }
+    else if (level === 1) go('explore'); else if (level === 2 && s.routes.length) { go('routes'); if (!live) act.preview(s.route); } else if (level === 2) c.findRoutes();
+    else if (s.route && s.area) c.start(s.route); else place();
+  }
+  /** a trip between two known sights: from a link (shows the ways) or an example of the first page (plays at once) */
+  async function openTrip(ids: [string, string], play?: Mode) {
+    const [from, to] = ids.map((id) => s.area?.sights.find((p) => p.id === id || p.wikidata === id)); if (!from || !to) { go('explore'); return; } s.from = { kind: 'place', place: from }; s.to = { kind: 'place', place: to };
+    go('routes'); await routes.search(); place(); if (!play || s.screen !== 'routes' || s.from?.kind !== 'place' || s.from.place !== from) return; const r = s.routes.find((q) => q.modes.includes(play)) ?? s.routes[0]; if (!r) return;
+    if (r !== s.route) { s.route = r; act.preview(r); routes.render(); } const n = goSeq; await new Promise((ok) => setTimeout(ok, 2200)) /* one look at the whole way from above */; if (n === goSeq && s.screen === 'routes' && s.route === r) c.start(r);
+  }
+  function load(name: string, to: City | LonLat, then?: () => void, note = '') {
+    const n = ++goSeq; loadingCity = name; target = to; wanted = true; s.from = s.to = s.area = s.route = null; s.routes = []; if (s.screen !== 'landing') go('landing'); landing.build(name, note); place();
+    act.goTo(to).then(() => { if (n === goSeq) then?.(); }, () => { if (n === goSeq) landing.problem(navigator.onLine === false ? 'offline' : 'load', () => load(name, to, then, note)); });
   }
 
   // --- settings --------------------------------------------------------------------------
@@ -75,14 +100,16 @@ export const createUi: CreateUi = (init) => {
   function setLang(l: Lang) { store.set('lang', l); c.i = new I18n(l); act.setLang(l); relabel(); if (dialogs.isOpen) dialogs.render(); }
   function toggleHour(v = !hourPop) { hourPop = v; const p = tools.querySelector<HTMLElement>('.tpop'); if (p) { p.hidden = !v; setAttr(tools.querySelector('[data-a="hour"]')!, 'aria-expanded', String(v)); } }
   function relabel() {
-    const { i } = c; root.lang = i.locale.split('-u-')[0]; root.dir = i.rtl ? 'rtl' : 'ltr';
+    const { i } = c; root.lang = i.locale.split('-u-')[0]; root.dir = i.rtl ? 'rtl' : 'ltr'; document.documentElement.lang = root.lang;
     fillEl(tools, h('button', { class: 'sq', a: 'settings', 'aria-label': i.t('settings'), title: i.t('settings') }, icon('settings', 22)), h('button', { class: 'sq', a: 'hour', 'aria-label': i.t('dayTime'), title: i.t('dayTime'), 'aria-expanded': 'false' }, icon(isNight(s.hour) ? 'moon' : 'sun', 22)), h('div', { class: 'tpop', hidden: true }, h('p', null, i.t('dayTime')), hourSlider(c)));
-    fillEl(credit, h('span', { dir: 'ltr' }, h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors'), ', ', h('a', { href: 'https://docs.overturemaps.org/attribution/', target: '_blank', rel: 'noopener' }, 'Overture Maps')), h('button', { a: 'about' }, i.t('about')));
-    landing.render(); panel.relabel(); journey.render(); if (s.screen === 'explore') { explore.render(); explore.relang(); } else if (s.screen === 'routes') routes.render(); else if (s.screen === 'arrived') arrival.render();
+    fillEl(credit, h('span', { dir: 'ltr' }, h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors'), ', ', h('a', { href: 'https://docs.overturemaps.org/attribution/', target: '_blank', rel: 'noopener' }, 'Overture Maps')), h('button', { a: 'about', 'aria-label': i.t('about') }, icon('info', 16), h('span', null, i.t('about'))));
+    landing.render(); panel.relabel(); journey.render(); if (s.screen === 'explore') { explore.render(); explore.relang(); } else if (s.screen === 'routes') routes.render(); else if (s.screen === 'arrived') arrival.render(); place();
   }
 
+  const trail = new Trail({ move, link: (l) => { if (l.trip) load('', l, () => { void openTrip(l.trip!); }); else load('', l); } }, off.signal);
+
   // --- input -----------------------------------------------------------------------------
-  on.on('exit', () => { act.exit(); go(s.route ? 'routes' : 'explore'); }).on('mute', () => setMute(!s.muted)).on('hour', () => toggleHour()).on('pickCancel', () => { act.cancelPick(); endPick(); });
+  on.on('exit', () => { act.exit(); go(s.route ? 'routes' : 'explore'); }).on('mute', () => setMute(!s.muted)).on('hour', () => toggleHour()).on('landCancel', () => move(0)).on('pickCancel', () => { act.cancelPick(); endPick(); });
   root.addEventListener('input', (e) => { const t = e.target as HTMLInputElement; if (t.dataset.c === 'hour') setHour(Number(t.value), true); });
   root.addEventListener('change', (e) => { const t = e.target as HTMLSelectElement; if (t.dataset.c === 'lang') setLang(t.value as Lang); });
   document.addEventListener('pointerdown', (e) => { if (hourPop && !tools.contains(e.target as Node)) toggleHour(false); }, { signal: off.signal });
@@ -113,8 +140,8 @@ export const createUi: CreateUi = (init) => {
   relabel(); go('landing'); act.setLang(c.i.lang); act.setQuality(s.quality); act.setMuted(s.muted); act.setLabels(s.labels); landing.focus();
 
   const handle: UiHandle = {
-    loading(f, stage, name) { if (stage === 'ready' && s.screen !== 'landing') return; if (s.screen !== 'landing') go('landing'); landing.progress(f, stage, name ?? loadingCity); },
-    area(a) { s.area = a; s.from = s.to = null; s.route = null; s.routes = []; explore.area(); if (s.screen === 'landing') { go('explore'); c.say(cityName(c, a)); } else if (s.screen === 'explore') explore.render(); },
+    loading(f, stage, name) { if (stage === 'ready' && s.screen !== 'landing') return; if (!wanted) return; if (s.screen !== 'landing') go('landing'); const was = landing.building; loadingCity = name ?? loadingCity; landing.progress(f, stage, loadingCity); if (!was) place(); },
+    area(a) { s.area = a; s.from = s.to = null; s.route = null; s.routes = []; explore.area(); if (!wanted) return; if (s.screen === 'landing') { go('explore'); c.say(cityName(c, a)); const t = linked; linked = undefined; if (t) void openTrip(t); } else if (s.screen === 'explore') explore.render(); },
     streaming(v) { stream.classList.toggle('on', v); },
     setMode(m) { if (m !== s.screen && !(m === 'routes' && !s.routes.length)) go(m); },
     playback(p) { if (s.screen !== 'journey') return; if (p.t < lastT - 2) journey.seekedBack(); lastT = p.t; s.route = s.routes.includes(p.route) ? p.route : s.route ?? p.route; journey.playback(p); },

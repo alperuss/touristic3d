@@ -4,7 +4,7 @@
  */
 import type { Frame } from '../../../geo/frame';
 
-export type HeroId = 'eiffel' | 'hagiasophia' | 'bluemosque' | 'galata' | 'maiden' | 'colosseum' | 'taj' | 'parthenon' | 'pisa' | 'suleymaniye' | 'khufu' | 'khafre' | 'menkaure' | 'arc' | 'brandenburg' | 'bigben';
+export type HeroId = 'eiffel' | 'hagiasophia' | 'bluemosque' | 'galata' | 'maiden' | 'colosseum' | 'taj' | 'parthenon' | 'pisa' | 'suleymaniye' | 'khufu' | 'khafre' | 'menkaure' | 'arc' | 'brandenburg' | 'bigben' | 'constantine' | 'severus' | 'carrousel';
 /** oriented rectangle in the local frame of the hero (x right, z backwards, metres): centre and full size */
 export type HideBox = [x: number, z: number, w: number, d: number];
 export interface Hero {
@@ -19,7 +19,7 @@ export interface Hero {
 const h = (id: HeroId, name: string, wikidata: string, lon: number, lat: number, heading: number, elev: number, radius: number, height: number, hide: HideBox[], flat: number, soft: number): Hero => ({ id, name, wikidata, lon, lat, heading, elev, radius, height, hide, flat, soft });
 
 export const HEROES: readonly Hero[] = [
-  h('eiffel', 'Tour Eiffel', 'Q243', 2.2945, 48.85826, 314.2, 39, 64, 330, [[0, 0, 128, 128]], 95, 150),
+  h('eiffel', 'Tour Eiffel', 'Q243', 2.2945, 48.85826, 314.2, 39, 64, 330, [[0, 0, 236, 236]], 95, 150),
   h('hagiasophia', 'Ayasofya', 'Q12506', 28.980047, 41.008525, 302.6, 43, 62, 62, [[0, -4, 92, 122]], 58, 95),
   h('bluemosque', 'Sultanahmet Camii', 'Q80541', 28.97688, 41.005254, 313.2, 38.1, 80, 64, [[0, -26, 74, 122]], 85, 115),
   h('galata', 'Galata Kulesi', 'Q192150', 28.974213, 41.025634, 135, 50.9, 9, 67, [[0, 0, 19, 19]], 16, 28),
@@ -35,6 +35,9 @@ export const HEROES: readonly Hero[] = [
   h('arc', 'Arc de Triomphe', 'Q64436', 2.29504, 48.873777, 115.3, 63.4, 28, 50, [[0, 0, 52, 32]], 34, 60),
   h('brandenburg', 'Brandenburger Tor', 'Q82425', 13.377703, 52.516274, 83.7, 39.7, 20, 26, [[0, 0, 38, 16]], 26, 45),
   h('bigben', 'Elizabeth Tower', 'Q41225', -0.124573, 51.500703, 6.5, 5, 8, 96, [[0, 0, 14, 14]], 12, 20),
+  h('constantine', 'Arco di Costantino', 'Q5786', 12.490667, 41.889762, 13.2, 30, 14, 20.6, [[0, 0, 30, 14]], 16, 26),
+  h('severus', 'Arco di Settimio Severo', 'Q162353', 12.484738, 41.892834, 126.7, 28, 13, 20.4, [[0, 0, 26, 12]], 14, 22),
+  h('carrousel', 'Arc de Triomphe du Carrousel', 'Q631104', 2.332909, 48.861728, 115.3, 39.3, 11, 18, [[0, 0, 24, 14]], 14, 24),
 ];
 
 /** world position of the heroes inside an area; y is the elevation above the datum of the area */

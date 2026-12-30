@@ -3,6 +3,8 @@ export const tr: Dict = {
   close: 'Kapat', back: 'Geri', cancel: 'Vazgeç', retry: 'Yeniden dene', settings: 'Ayarlar', about: 'Hakkında ve lisanslar', skip: 'Aramaya geç',
   north: 'K', south: 'G', east: 'D', west: 'B',
 
+  tagline: 'Yola çıkmadan önce yolu gör', demoTitle: 'Ya da hemen bir yolculuk izle',
+
   landTitle: 'Nereye gidiyorsun?',
   landSub: 'Bir şehir seç, bir yer seç; yola çıkmadan bütün yolu 3D olarak yürü: kaldırım, durak, yolculuk, son köşe.',
   cityLabel: 'Şehir veya kasaba', cityPh: 'Şehir veya kasaba ara', cityNone: '“{q}” adında bir yer bulunamadı.', cityErr: 'Şehir araması şu anda yanıt vermiyor.',
@@ -20,7 +22,7 @@ export const tr: Dict = {
   sightsIn: '{city}: mutlaka gör', sightsHere: 'Buralarda mutlaka gör', noSights: 'Burada kayıtlı, bilinen bir gezi yeri yok. Yine de sokak arayabilir ya da haritadan nokta seçebilirsin.',
   noSightsCat: 'Burada bu türden bir yer yok.', showWays: 'Yolları göster', panelMore: 'Paneli büyüt', panelLess: 'Paneli küçült',
   takeMe: 'Beni götür', startHere: 'Buradan başla', lookAt: 'Yakından bak', localSigns: 'Tabelalarda', rankIn: '{city}: {n}. sırada', heightM: '{n} yüksek', distFrom: 'Başlangıcına {d}',
-  descLoading: 'Açıklama yükleniyor', descNone: 'Bu dilde henüz bir açıklama yok.', source: 'Kaynak', linesHere: 'Bu duraktan geçen hatlar',
+  descLoading: 'Açıklama yükleniyor', descNone: 'Şu anda gösterilecek bir açıklama yok.', source: 'Kaynak', linesHere: 'Bu duraktan geçen hatlar',
 
   cAll: 'Hepsi', gWorship: 'İbadet', gHistory: 'Tarih', gMuseum: 'Müze', gViews: 'Manzara', gNature: 'Doğa', gCity: 'Şehir hayatı', gTravel: 'İstasyon', gOther: 'Diğer',
   mosque: 'Cami', church: 'Kilise', temple: 'Tapınak', palace: 'Saray', castle: 'Kale', museum: 'Müze', tower: 'Kule', monument: 'Anıt', market: 'Çarşı', square: 'Meydan',
@@ -29,7 +31,8 @@ export const tr: Dict = {
 
   waysTitle: 'Gidiş yolları', searching: 'En iyi yollar aranıyor…', noRoutes: 'Bu iki nokta arasında yol bulunamadı. Bir sokağa daha yakın bir başlangıç dene.',
   noTransit: 'Bu bölge için henüz açık toplu taşıma verisi yok; o yüzden yürüyüşü ve taksiyi gösteriyoruz.',
-  fastest: 'En hızlı', lessWalking: 'Az yürüme', fewestTransfers: 'En az aktarma', scenic: 'Manzaralı', walkOnly: 'Yürüyerek', rail: 'Raylı', busTag: 'Otobüsle', ferryTag: 'Vapurla', taxiTag: 'Taksi',
+  fewTransit: 'Bu şehrin toplu taşıma verisi henüz eksik. Yerinde buradakinden daha çok hat bulabilirsin.', tripFailed: 'Bu yolculuk oynatılamadı. Başka bir yol ya da başka bir başlangıç dene.', stopPlain: 'Durak',
+  fastest: 'En hızlı', lessWalking: 'Az yürüme', fewestTransfers: 'En az aktarma', scenic: 'Manzaralı', walkOnly: 'Yürüyerek', rail: 'Raylı', busTag: 'Otobüsle', ferryTag: 'Vapurla', taxiTag: 'Taksi', lastByCable: 'son bölüm teleferikle, {d}',
   onFoot: '{d} yürüme', uphill: '{n} yokuş', transfersN: { other: '{n} aktarma' }, direct: 'Aktarmasız',
   playTrip: 'Yolculuğu oynat', details: 'Ayrıntılar', wait: '{t} bekleme', approx: 'yaklaşık', circa: 'yaklaşık', towards: '{h} yönü', walkTo: '{n} noktasına yürü', getOn: 'Biniş: {n}', getOff: 'İniş: {n}', stopsN: { other: '{n} durak' },
   via: '{s} üzerinden', estimate: 'Süreler ve sefer aralıkları tahminidir, canlı tarife değildir.', start: 'Başlangıç', destination: 'Varış',
@@ -64,7 +67,7 @@ export const tr: Dict = {
   abAff: 'Touristic3D bağımsızdır. Hiçbir ulaşım işletmesi, belediye veya gezi yeriyle bağlantısı yoktur; adlar ve hat numaraları yalnızca yolunu bulman içindir.',
   abPrivacy: 'Konumun yalnızca “Konumumu kullan” düğmesine dokunduğunda sorulur.',
   abMap: 'Harita', abHeights: 'Yükseklikler', abSights: 'Gezi yerleri ve açıklamalar', abSoftware: 'Yazılım', abFonts: 'Yazı tipleri', abLicence: 'Lisans', abDates: 'Veri tarihi: {d}', abExtra: 'Bu bölgedeki ek kaynaklar',
-  srcOsm: 'Sokaklar, binalar, arazi kullanımı, toplu taşıma hatları ve duraklar', srcOverture: 'Birleştirilmiş dünya haritası: binalar, sokaklar, su, yerler', srcFootprints: 'Ek bina çizimleri, Overture Maps içinde', srcTerrain: 'Birçok kamu ölçümünden derlenen yükseklik verisi',
+  srcOsm: 'Sokaklar, binalar, arazi kullanımı, toplu taşıma hatları ve duraklar', srcOverture: 'Birleştirilmiş dünya haritası: binalar, sokaklar, su, yerler', srcFootprints: 'Ek bina çizimleri, Overture Maps içinde', srcCover: 'Haritalanmış alanların dışındaki orman, çayır, tarla ve çöl', srcTerrain: 'Birçok kamu ölçümünden derlenen yükseklik verisi',
   srcWikidata: 'Gezi yerlerinin adları ve bilinirliği', srcWikipedia: 'Açıklamalar, bir yeri açtığında yüklenir', srcFonts: 'Bu uygulamanın yazıları', srcLib: 'Açık kaynak kütüphaneler',
 
   hintDrag: 'Etrafa bakmak için sürükle', hintFree: 'Dönmek için sürükle, ilerlemek için iki parmak ya da tekerlek', hintLocation: 'Konumun alınamadı. Başlangıcı haritadan seçebilirsin.', hintFar: 'Bu iki nokta birbirinden çok uzak. Aynı şehirde bir başlangıç seç.',

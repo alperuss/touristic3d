@@ -50,6 +50,8 @@ export class Journey {
     this.render(); this.ro.observe(this.deck); this.ro.observe(this.sign);
   }
   dispose() { this.ro.disconnect(); }
+  /** a trip is being prepared: nothing of the one before may stay on the signs */
+  fresh() { this.p = null; this.route = null; this.scale = null; fillEl(this.sign); this.sign.removeAttribute('data-tone'); fillEl(this.next); this.next.hidden = true; this.render(); }
 
   // --- fixed parts ---
   render() {
@@ -158,9 +160,9 @@ export class Journey {
   }
   private drawTip(p: Playback, now: number) {
     const t = tipFor(this.c, p), id = t ? `${p.frame.leg}:${t.key}` : '', cur = this.tipNow ? this.tip.dataset.id : '', age = now - this.tipAt;
-    if (cur && !this.tipHidden && (age > TIP_MAX || (id !== cur && age > TIP_MIN)) && p.playing) this.hideTip();
+    if (cur && !this.tipHidden && (p.playing ? age > TIP_MAX || (id !== cur && age > TIP_MIN) : id !== cur /* paused and moved to another part of the trip */)) this.hideTip();
     if (!t || id === cur || this.seen.has(id) || (!this.tipHidden && age < TIP_MIN)) return;
-    this.seen.add(id); this.tipNow = t; this.tipAt = now; this.tipHidden = false; this.tip.dataset.id = id; const text = this.c.i.t(t.key, t.params);
+    this.seen.add(id); this.tipNow = t; this.tipAt = now; this.tipHidden = false; this.tip.dataset.id = id; const text = this.c.i.t(t.key, t.params).replace(/(^|[.!?] )(\p{Ll})/gu, (_, x: string, l: string) => x + l.toLocaleUpperCase(this.c.i.locale)) /* a kind of vehicle may begin the sentence */;
     fillEl(this.tip, icon(t.icon, 26), h('p', null, h('span', 'sr', `${this.c.i.t('tip')}: `), text), h('button', { class: 'sq', a: 'tipClose', 'aria-label': this.c.i.t('close') }, icon('close', 14))); this.tip.classList.add('on'); this.c.say(text);
   }
   private hideTip() { this.tipHidden = true; this.tipNow = null; delete this.tip.dataset.id; this.tip.classList.remove('on'); }

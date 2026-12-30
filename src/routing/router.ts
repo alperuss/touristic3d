@@ -11,7 +11,7 @@ import { append, straight, treePath, walkSeconds, walkTree, type WalkPath, type 
 export interface RouteEnd { x: number; y: number; z: number; name: string; place?: string }
 export type Hop = { kind: 'walk' } | { kind: 'ride'; pattern: number; from: number; to: number } | { kind: 'taxi' };
 /** `ends`: pavement nodes where the trip starts and ends */
-export interface Itinerary { hops: Hop[]; tags: RouteTag[]; score: number; ends: [number, number] }
+export interface Itinerary { hops: Hop[]; tags: RouteTag[]; score: number; ends: [number, number]; sea?: boolean /* no road known to go there */ }
 export interface DrivePath { pts: number[]; length: number; time: number }
 
 export interface RouterDeps {
@@ -25,6 +25,8 @@ export interface RouterDeps {
   drive?(a: RouteEnd, b: RouteEnd): DrivePath | null;
   /** places around where a taxi can stop, with the pavement nodes beside them. Without it a taxi stops everywhere */
   kerbs?(e: RouteEnd): Kerb[];
+  /** a wall at a person's height, where houses are known */
+  solid?(x: number, y: number, z: number): boolean;
 }
 export interface Kerb { x: number; y: number; z: number; d: number /* from the place */; nodes: number[] }
 
@@ -35,6 +37,8 @@ const PROFILES: Profile[] = [
   { tag: 'fewestTransfers', walk: 1.2, wait: 1, board: 420, mode: {} },
   { tag: 'scenic', walk: 1.05, wait: 0.9, board: 120, mode: { ferry: 0.35, tram: 0.6, funicular: 0.5, bus: 0.95, trolleybus: 0.95, metro: 1.7, rail: 1.3, monorail: 0.7 } },
   { tag: 'rail', walk: 1.15, wait: 1, board: 90, mode: {}, off: ['bus', 'trolleybus'] },
+  // the city's own metro and trams, even if a suburban train is half a minute faster: that is what visitors know and look for
+  { tag: 'rail', walk: 1.15, wait: 1, board: 90, mode: { rail: 1.6 }, off: ['bus', 'trolleybus'] },
   { tag: 'bus', walk: 1.15, wait: 1, board: 90, mode: {}, off: ['metro', 'rail', 'tram', 'monorail', 'funicular', 'ferry'] },
 ];
 const MAX_WALK = 1900 /* perceived seconds */, FAR_WALK = 3200 /* where nothing stops nearer */, ROUNDS = 4, TRANSFER = 420 /* m */, REACH = 1200 /* m to the nearest street from places without one */, LONG = 1.3e6 /* pattern * LONG + position */;
@@ -95,13 +99,25 @@ export class Router {
     // nothing on foot and nothing that stops near: walk further, and if the place is an island of paths, go to the street below it
     const none = () => !out.some((i) => i.hops.length > 1) && !(dist < 4500 && out.length); if (none()) { const o = this.between(a, b, from, to, dist, FAR_WALK); if (o.length) out = o; }
     if (none() && mainland) { const a2 = mainland(from.x, from.z, REACH), b2 = mainland(to.x, to.z, REACH), o = a2 >= 0 && b2 >= 0 && (a2 !== a || b2 !== b) ? this.between(a2, b2, from, to, dist, FAR_WALK) : []; if (o.length) { out = o; a = a2; b = b2; } }
-    if (dist > 700 && (!this.d.kerbs || (this.kerb(from, a, false) && this.kerb(to, b, true)))) out.push({ hops: [{ kind: 'walk' }, { kind: 'taxi' }, { kind: 'walk' }], tags: ['taxi'], score: dist, ends: [a, b] });
+    if (dist > 700 && (!this.d.kerbs || (this.kerb(from, a, false) && this.kerb(to, b, true)))) out.push({ hops: [{ kind: 'walk' }, { kind: 'taxi' }, { kind: 'walk' }], tags: ['taxi'], score: dist, ends: [a, b], sea: out.some((i) => i.hops.some((h) => h.kind === 'ride' && this.pats[h.pattern].mode === 'ferry')) && this.overseas(from, to) });
     // the same chain of rides found by several profiles becomes one option with several tags
     const uniq = new Map<string, Itinerary>();
     for (const it of out) for (const h of it.hops) if (h.kind === 'ride') this.usual(h);
     for (const it of out) { const k = it.hops.map((h) => (h.kind === 'ride' ? `${this.pats[h.pattern].line}:${this.pats[h.pattern].stops[h.from]}>${this.pats[h.pattern].stops[h.to]}` : h.kind)).join('|'), q = uniq.get(k); if (q) { for (const t of it.tags) if (!q.tags.includes(t)) q.tags.push(t); } else uniq.set(k, it); }
     return [...uniq.values()];
   }
+  /** groups of stops that buses and trains connect (with a short walk between them); a boat does not count */
+  private lands: Int32Array | null = null;
+  private land(e: RouteEnd): Map<number, boolean> {
+    const S = this.d.transit.stops; let g = this.lands; if (!g) {
+      const up = (this.lands = g = Int32Array.from(S, (_, i) => i)), root = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, dry = (i: number) => S[i].mode !== 'ferry' && this.at[i].length > 0;
+      for (const p of this.pats) if (p.mode !== 'ferry') for (let i = 1; i < p.stops.length; i++) up[root(p.stops[i])] = root(p.stops[0]);
+      S.forEach((s, i) => { if (dry(i)) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1], [1, -1]]) for (const t of this.grid.get(`${Math.floor(s.x / TRANSFER) + a},${Math.floor(s.z / TRANSFER) + b}`) ?? []) if (dry(t) && Math.hypot(S[t].x - s.x, S[t].z - s.z) < TRANSFER) up[root(t)] = root(i); }); for (let i = 0; i < up.length; i++) up[i] = root(i);
+    }
+    const out = new Map<number, boolean>(); S.forEach((s, i) => { if (this.at[i].length && Math.hypot(s.x - e.x, s.z - e.z) < 2000) { const boat = s.mode === 'ferry'; if (!boat || !out.has(-1)) out.set(boat ? -1 : g![i], boat); } }); return out;
+  }
+  /** a boat lands here and nothing on wheels connects the two places: most likely an island */
+  private overseas(a: RouteEnd, b: RouteEnd): boolean { const A = this.land(a), B = this.land(b); if (!A.has(-1) && !B.has(-1)) return false; for (const k of A.keys()) if (k >= 0 && B.has(k)) return false; return true; }
   /** where the taxi waits: the kerb with the shortest way on foot, which is not always the nearest one (a palace garden with one gate) */
   private kerb(e: RouteEnd, node: number, reverse: boolean): Kerb | null {
     const id = `${e.x},${e.z},${node},${reverse}`; let r = this.stands.get(id); if (r === undefined) this.stands.set(id, (r = this.findKerb(e, node, reverse))); return r;
@@ -117,21 +133,23 @@ export class Router {
   }
   /** walking and public transport between two pavement nodes */
   private between(a: number, b: number, from: RouteEnd, to: RouteEnd, dist: number, max = MAX_WALK): Itinerary[] {
-    if (a < 0 || b < 0) return []; this.span = max; const near = dist > 350, sa = near ? this.stopsAround(from, max) : new Map(), sb = near ? this.stopsAround(to, max) : new Map(), out: Itinerary[] = []; // first all nodes, then the trees
+    if (a < 0 || b < 0) return []; this.span = max; const near = dist > 220 /* a cable railway is that short */, sa = near ? this.stopsAround(from, max) : new Map(), sb = near ? this.stopsAround(to, max) : new Map(), out: Itinerary[] = []; // first all nodes, then the trees
     const ta = this.tree(a, false, dist < 6000 ? 9000 : max), tb = this.tree(b, true, max), all = ta.cost[b]; if (Number.isFinite(all)) out.push({ hops: [{ kind: 'walk' }], tags: ['walkOnly'], score: ta.time[b], ends: [a, b] });
     if (near) { const A = this.reach(ta, sa, max), B = this.reach(tb, sb, max); if (A.size && B.size) { for (const p of PROFILES) for (const it of this.raptor(p, A, B, all)) out.push({ ...it, ends: [a, b] }); for (const it of this.direct(A, B)) out.push({ ...it, ends: [a, b] }); } }
     return out;
   }
 
-  /** the best lines that need no change at all, one trip per line: what most visitors want to know first */
+  /** the best lines that need no change at all, per line the quick trip and the one with the shortest walk at the end: what most visitors want to know first */
   private direct(A: Map<number, number>, B: Map<number, number>): Omit<Itinerary, 'ends'>[] {
-    const best = new Map<number, Omit<Itinerary, 'ends'>>(), seen = new Set<number>();
-    for (const s of A.keys()) for (const q of this.at[s]) {
-      if (seen.has(q)) continue; seen.add(q); const t = this.pats[q]; let on = -1, val = Infinity, top = Infinity, f = 0, g = 0;
-      for (let i = 0; i < t.stops.length; i++) { const e = B.get(t.stops[i]); if (on >= 0 && e !== undefined && val + t.run[i] + e * 1.4 < top) { top = val + t.run[i] + e * 1.4; f = on; g = i; } const c = A.get(t.stops[i]); if (c !== undefined && c * 1.4 - t.run[i] < val) { val = c * 1.4 - t.run[i]; on = i; } }
-      if (top === Infinity) continue; const score = top + this.wait(q, f, g), o = best.get(t.line); if (!o || score < o.score) best.set(t.line, { hops: [{ kind: 'walk' }, { kind: 'ride', pattern: q, from: f, to: g }, { kind: 'walk' }], tags: ['fewestTransfers'], score });
+    const best = new Map<number, Omit<Itinerary, 'ends'>>(), seen = new Set<number>(), last: number[] = [];
+    for (const s of A.keys()) for (const q of this.at[s]) if (!seen.has(q)) { seen.add(q); last.push(q); }
+    for (const [far, q] of [1.4, 5].flatMap((f) => last.map((q) => [f, q]))) {
+      const t = this.pats[q]; let on = -1, val = Infinity, top = Infinity, f = 0, g = 0;
+      for (let i = 0; i < t.stops.length; i++) { const e = B.get(t.stops[i]); if (on >= 0 && e !== undefined && val + t.run[i] + e * far < top) { top = val + t.run[i] + e * far; f = on; g = i; } const c = A.get(t.stops[i]); if (c !== undefined && c * far - t.run[i] < val) { val = c * far - t.run[i]; on = i; } }
+      if (top === Infinity || t.stops[f] === t.stops[g]) continue; const score = top + this.wait(q, f, g), k = far > 2 ? ~t.line : t.line, o = best.get(k); if (!o || score < o.score) best.set(k, { hops: [{ kind: 'walk' }, { kind: 'ride', pattern: q, from: f, to: g }, { kind: 'walk' }], tags: ['fewestTransfers'], score });
     }
-    return [...best.values()].sort((x, y) => x.score - y.score).slice(0, 7);
+    // several operators run between the same two stations: one of them is enough
+    const pairs = new Set<string>(); return [...best.values()].sort((x, y) => x.score - y.score).filter((o) => { const h = o.hops[1] as Extract<Hop, { kind: 'ride' }>, t = this.pats[h.pattern], k = `${t.mode}:${t.stops[h.from]}>${t.stops[h.to]}`; return !pairs.has(k) && !!pairs.add(k); }).slice(0, 11);
   }
   private raptor(p: Profile, A: Map<number, number>, B: Map<number, number>, walkAll: number): Omit<Itinerary, 'ends'>[] {
     const nS = this.at.length, INF = Infinity, L = [new Float64Array(nS).fill(INF)], P: (Parent | null)[][] = [new Array(nS).fill(null)], best = new Float64Array(nS).fill(INF);
@@ -179,9 +197,18 @@ export class Router {
     const f = best as { t: WalkTree; n: number } | null, path = f && treePath(this.d.walk, f.t, f.n); if (!path) return null;
     // walk the last metres from the pavement line to the exact point (door, stop pole)
     const indoors = (p: RouteEnd | TransitStop) => 'underground' in p && (p.underground || p.access.some((q) => q.climb)), n = path.pts.length, end = indoors(b.p) ? null : b.p; // stairs belong to the ride
-    if (end && Math.hypot(end.x - path.pts[n - 3], end.z - path.pts[n - 1]) < 40) append(path, end.x, 'underground' in b.p ? end.y : path.pts[n - 2], end.z, Walk.Link);
-    if (!indoors(a.p) && Math.hypot(a.p.x - path.pts[0], a.p.z - path.pts[2]) < 40) { const q: WalkPath = { pts: [a.p.x, 'underground' in a.p ? a.p.y : path.pts[1], a.p.z], kinds: [], names: [], length: 0, time: 0, climb: 0 }; for (let i = 0; i < path.pts.length; i += 3) append(q, path.pts[i], path.pts[i + 1], path.pts[i + 2], i ? path.kinds[i / 3 - 1] : Walk.Link, i ? path.names[i / 3 - 1] : ''); q.time = path.time + 2; return q; }
+    // the ground at a sight may lie higher or lower than the pavement in front of it; a much larger step means that the pavement is a bridge
+    const level = (p: RouteEnd | TransitStop, y: number, d: number) => ('underground' in p || Math.abs(p.y - y) < 0.5 + 0.35 * d ? p.y : y), de = end ? Math.hypot(end.x - path.pts[n - 3], end.z - path.pts[n - 1]) : 99, da = indoors(a.p) ? 99 : Math.hypot(a.p.x - path.pts[0], a.p.z - path.pts[2]);
+    if (end && de < 40) { const e = this.front(end, path.pts, n - 3); append(path, e.x, level(end, path.pts[n - 2], de), e.z, Walk.Link); }
+    if (da < 40) { const s = this.front(a.p, path.pts, 0), q: WalkPath = { pts: [s.x, level(a.p, path.pts[1], da), s.z], kinds: [], names: [], length: 0, time: 0, climb: 0 }; for (let i = 0; i < path.pts.length; i += 3) append(q, path.pts[i], path.pts[i + 1], path.pts[i + 2], i ? path.kinds[i / 3 - 1] : Walk.Link, i ? path.names[i / 3 - 1] : ''); q.time = path.time + 2; return q; }
     return path;
+  }
+
+  /** A sight is a point in the middle of its building: whoever goes there stops in front of the wall. `i`: the pavement in `pts` */
+  private front(p: RouteEnd | TransitStop, pts: number[], i: number): { x: number; z: number } {
+    const S = this.d.solid, x = pts[i], y = pts[i + 1], z = pts[i + 2], L = Math.hypot(p.x - x, p.z - z); if (!S || 'underground' in p || S(x, y, z) /* a gateway: the way itself leads through the house */) return p;
+    for (let s = 0.5; s < L; s += 0.5) if (S(x + ((p.x - x) * s) / L, y, z + ((p.z - z) * s) / L)) { const t = Math.max(0, s - Math.min(11, Math.max(1.2, s * 0.7)) /* room to look up at it */) / L; return { x: x + (p.x - x) * t, z: z + (p.z - z) * t }; }
+    return p;
   }
 
   /** null when the itinerary turns out to be impossible. `exact`: all streets are loaded, so a taxi without a drivable way counts as impossible. */
@@ -211,7 +238,7 @@ export class Router {
         t += wait + ride + access;
       } else {
         // out of a pedestrian quarter or a park to the next street a car can reach, and the same at the other end
-        const c0 = this.kerb(from, it.ends[0], false), c1 = this.kerb(to, it.ends[1], true), dr = this.d.drive?.(c0 ? { ...from, ...c0 } : from, c1 ? { ...to, ...c1 } : to), n = dr?.pts.length ?? 0; if (exact && !dr) return null;
+        const c0 = this.kerb(from, it.ends[0], false), c1 = this.kerb(to, it.ends[1], true), dr = this.d.drive?.(c0 ? { ...from, ...c0 } : from, c1 ? { ...to, ...c1 } : to), n = dr?.pts.length ?? 0; if (!dr && (exact || it.sea)) return null;
         const k0 = dr && n >= 6 ? { x: dr.pts[0], y: dr.pts[1], z: dr.pts[2] } : c0 ?? from, k1 = dr && n >= 6 ? { x: dr.pts[n - 3], y: dr.pts[n - 2], z: dr.pts[n - 1] } : c1 ?? to, far = (e: RouteEnd, k: { x: number; z: number }) => Math.hypot(e.x - k.x, e.z - k.z) > KERB, at = (k: { x: number; y: number; z: number }): Point => { const m = this.d.nearest(k.x, k.z, 80); return { p: { x: k.x, y: k.y, z: k.z, name: '' }, nodes: m >= 0 ? [m] : [], name: '' }; };
         if (far(from, k0)) stroll(door(from, 0), at(k0), true); end = k1;
         const d = dr?.length ?? Math.hypot(k0.x - k1.x, k0.z - k1.z) * this.detour, ride = dr?.time ?? d / (6.2 + Math.min(2.5, Math.max(0, d - 9000) / 9000)), wait = 240;

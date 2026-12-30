@@ -41,8 +41,10 @@ void surface( inout vec3 c ){
     f = 1.0 - smoothstep( 0.02, 0.09, px ); j = bond( p, 0.075, 0.23, 0.011, px, id ); c *= wear * ( 1.0 + ( sh2( id ) - 0.5 ) * 0.42 * f );
     c = mix( c, vec3( 0.52, 0.47, 0.4 ), mix( 0.24, 0.05 + j * 0.72, f ) ); sH = -0.006 * j; sR = 0.9; }
   else if( k == ${K.Rubble} ){
-    vec2 q = p + ( vec2( sn( p * 2.2 ), sn( p * 2.2 + 17.0 ) ) - 0.5 ) * 0.22; f = 1.0 - smoothstep( 0.05, 0.22, px ); j = bond( q, 0.27, 0.36, 0.03, px, id );
-    c *= wear * ( 1.0 + ( sh2( id ) - 0.5 ) * 0.5 * f ); c = mix( c, c * 1.18 + 0.02, j * f * 0.7 ); sH = -0.02 * j + sn( p * 8.0 ) * 0.008; sR = 0.95; }
+    // coursed rubble: beds stay level, only the edges of the stones are uneven
+    vec2 q = p + ( vec2( sn( p * 5.0 ), sn( p * vec2( 3.4, 5.0 ) + 17.0 ) ) - 0.5 ) * vec2( 0.09, 0.055 ) + ( vec2( sn( p * 17.0 ), sn( p * 17.0 + 5.0 ) ) - 0.5 ) * 0.022; f = 1.0 - smoothstep( 0.05, 0.22, px ); j = bond( q, 0.25, 0.4, 0.026, px, id );
+    float t = sh2( id ), gr = sn( p * 23.0 ); c *= wear * ( 1.0 + ( t - 0.5 ) * 0.34 * f ) * ( 0.94 + 0.12 * gr * f ); c = mix( c, c * vec3( 1.05, 0.95, 0.83 ), step( 0.66, sh2( id + 5.0 ) ) * f * 0.5 );
+    c = mix( c, c * 0.8 + 0.035, j * f * 0.8 ); sH = -0.016 * j + gr * 0.005 + sn( p * 8.0 ) * 0.005; sR = 0.95; }
   else if( k == ${K.Pantile} || k == ${K.GTile} ){
     float w = k == ${K.GTile} ? 0.27 : 0.21, rh = k == ${K.GTile} ? 0.3 : 0.33; vec2 q = vec2( p.x / w, p.y / rh ); id = floor( q ); vec2 g = fract( q ); f = 1.0 - smoothstep( 0.05, 0.16, px );
     float wave = abs( g.x - 0.5 ) * 2.0, ro = 1.0 - wave * wave; sH = ( ro * 0.045 + ( 1.0 - g.y ) * 0.018 ) * f;

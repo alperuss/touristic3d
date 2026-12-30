@@ -30,6 +30,18 @@ describe('choice', () => {
     const change = (walk: number) => trip(walk, ['metro', '1', 0, 6, 15, 2, 6000], ['bus', '7', 6, 7, 9, 3, 1200]), far = trip(1100, ['metro', '1', 0, 6, 15, 2, 6000]), near = change(400), little = change(800);
     expect(pick(far, near)).toEqual([far, near]); expect(near.tags).toContain('lessWalking'); expect(pick(far, little)).toEqual([far]); // 300 m less are not worth another vehicle
   });
+  it('shows two boats to neighbouring piers of one harbour once', () => {
+    const piers = { line: K.line, stop: (i: number) => ({ name: 'Pier', x: i * 1000, z: 0, mode: 'ferry' }) as unknown as TransitStop }, a = trip(590, ['ferry', 'North', 0, 5, 34, 12, 6000]), b = trip(800, ['ferry', 'South', 0, 5.5, 31, 12, 6000]); expect(alike(b, a, piers)).toBe(true);
+    const hop = trip(460, ['ferry', 'South', 0, 5, 31, 12, 6000], ['bus', '14', 5, 5, 5, 4, 500]); expect(pick(a, hop)).toEqual([a]); // nor the bus along the quay
+  });
+  it('lets one stay on the boat to the pier at the door, but shows the same metro once', () => {
+    const early = (m: Mode) => trip(700, [m, '2', 0, 3, 25, 12, 3000]), door = (m: Mode) => trip(400, [m, '2', 0, 6, 38, 12, 6000]), a = early('ferry'), b = door('ferry');
+    expect(pick(a, b)).toEqual([a, b]); expect(b.tags).toContain('lessWalking'); expect(pick(early('metro'), door('metro')).length).toBe(1);
+  });
+  it('does not offer half an hour of changing to save ten minutes of a long walk', () => {
+    const odd = trip(2600, ['bus', '1', 0, 2, 14, 3, 2300], ['metro', '1', 2, 5, 9, 3, 2400], ['bus', '7', 5, 6, 12, 6, 1200]), walk = trip(5600); expect(pick(odd, walk, taxi(17, 6)).map((o) => o.modes[0])).toEqual(['taxi', undefined]);
+    expect(pick(trip(1500), taxi(9, 2)).map((o) => o.modes[0])).toEqual([undefined, 'taxi']); // the taxi comes first only when the walk is no pleasure
+  });
   it('gives tags that are true', () => {
     const metro = trip(600, ['metro', '1', 0, 6, 17, 2, 6000]), bus = trip(150, ['bus', '9', 0, 6, 30, 6, 6500]), walk = trip(3000), out = pick(metro, bus, walk, taxi(18, 7));
     expect(out[0]).toBe(metro); expect(metro.tags).toContain('fastest'); expect(bus.tags).toContain('lessWalking'); expect(bus.tags).not.toContain('fastest'); expect(walk.tags).toEqual(['walkOnly']); expect(out[out.length - 1].tags).toEqual(['taxi']);
@@ -61,6 +73,10 @@ describe('ends without a street', () => {
 });
 describe('taxi', () => {
   const A = at(20, 40), B = at(2950, -60), has = (o: { option: RouteOption }[]) => o.some((r) => r.option.modes.includes('taxi'));
+  it('is not offered to an island: a boat lands there and no bus or train comes from the other side', () => {
+    const cut = (t: TransitData): TransitData => ({ ...t, lines: t.lines.filter((l) => l.mode === 'ferry') }), far = { drive: () => null };
+    expect(has(make({ ...far }).options(A, B))).toBe(true); expect(has(make({ ...far, transit: cut(fakeTransit()) }).options(A, B))).toBe(false); expect(has(make({ transit: cut(fakeTransit()), drive: () => ({ pts: [20, 0, 30, 2950, 0, -50], length: 3000, time: 400 }) }).options(A, B))).toBe(true); // unless a road is known
+  });
   it('is offered only where a car can stop at both ends', () => { expect(has(make({ kerbs: () => [kerb(0, 0)] }).options(A, B))).toBe(true); expect(has(make({ kerbs: (e) => (e === B ? [] : [kerb(0, 0)]) }).options(A, B))).toBe(false); });
   it('is not offered when all streets are known and none leads there', () => { const r = make({ drive: () => null }); expect(has(r.options(A, B, 6, true))).toBe(false); expect(has(r.options(A, B, 6, false))).toBe(true); });
   it('waits at the kerb with the shortest walk, not at the nearest one behind the wall', () => {

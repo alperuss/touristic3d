@@ -55,7 +55,7 @@ export function lampLights(data: Float32Array): THREE.Mesh | null {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...globalUniforms(), uPx: { value: 1 } }, toneMapped: true,
     vertexShader: /* glsl */`attribute vec3 corner; attribute vec3 iPos; attribute vec3 iHead; attribute vec2 iR; attribute vec3 iCol; attribute vec2 iSlope; varying vec2 vC; varying vec3 vCol; varying vec3 vW; varying float vHalo; uniform vec4 gEnv; uniform float uPx;
       void main(){ vC = corner.xy; vHalo = corner.z; float on = smoothstep( 0.22 + 0.2 * iR.y, 0.32 + 0.2 * iR.y, gEnv.y ); vCol = iCol * on; vec3 base = ( modelMatrix * vec4( iPos, 1.0 ) ).xyz; vec4 v;
-        if ( corner.z < 0.5 ) { float d = distance( cameraPosition, base ); vec2 q = corner.xy * iR.x + iHead.xz; vW = base + vec3( q.x, dot( q, iSlope ) + 0.05 + d * 0.0012, q.y ); v = viewMatrix * vec4( vW, 1.0 ); vCol *= 0.3; }
+        if ( corner.z < 0.5 ) { float d = distance( cameraPosition, base ); vec2 q = corner.xy * iR.x + iHead.xz; vW = base + vec3( q.x, dot( q, iSlope ) + 0.05 + d * 0.0012, q.y ); v = viewMatrix * vec4( vW, 1.0 ); vCol *= 0.3 * mix( 0.3, 1.0, smoothstep( 22.0, 65.0, d ) ); /* close by the lamps are real light, see world/life/lamps.ts */ }
         else { vW = base + iHead; v = viewMatrix * vec4( vW, 1.0 ); float px = - v.z * uPx, s = max( 0.62, px * 2.2 ); vCol *= mix( 0.75, 0.16, smoothstep( 0.62, 3.5, s ) ) ; v.xy += corner.xy * s; v.z += 0.35; }
         if ( on < 0.01 ) v = vec4( 0.0, 0.0, 1.0, 1.0 ); gl_Position = projectionMatrix * v; }`,
     fragmentShader: /* glsl */`varying vec2 vC; varying vec3 vCol; varying vec3 vW; varying float vHalo; ${GLSL_GLOBALS} ${GLSL_ATMOS}
@@ -66,6 +66,8 @@ export function lampLights(data: Float32Array): THREE.Mesh | null {
   });
   lampGeo ??= { corner: new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0, -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1]), 3), index: new THREE.BufferAttribute(new Uint16Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7]), 1) };
   const g = new THREE.InstancedBufferGeometry(); g.setIndex(lampGeo.index); g.setAttribute('corner', lampGeo.corner); g.setAttribute('position', lampGeo.corner); g.instanceCount = n;
+  // corners and index belong to all cells: disposing one cell must not take the buffers away from the lamps of the others
+  g.dispose = () => { g.setIndex(null); g.deleteAttribute('corner'); g.deleteAttribute('position'); THREE.InstancedBufferGeometry.prototype.dispose.call(g); };
   const ib = new THREE.InstancedInterleavedBuffer(data, LAMP_STRIDE); for (const [k, s, o] of [['iPos', 3, 0], ['iHead', 3, 3], ['iR', 2, 6], ['iCol', 3, 8], ['iSlope', 2, 11]] as const) g.setAttribute(k, new THREE.InterleavedBufferAttribute(ib, s, o));
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < n; i++) { const o = i * LAMP_STRIDE; x0 = Math.min(x0, data[o]); x1 = Math.max(x1, data[o]); y0 = Math.min(y0, data[o + 1]); y1 = Math.max(y1, data[o + 1]); z0 = Math.min(z0, data[o + 2]); z1 = Math.max(z1, data[o + 2]); }
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2 + 4, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0 + 16, z1 - z0) / 2 + 14); g.boundingBox = new THREE.Box3().setFromCenterAndSize(g.boundingSphere.center, new THREE.Vector3().setScalar(g.boundingSphere.radius * 2));

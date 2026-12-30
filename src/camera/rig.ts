@@ -1,14 +1,14 @@
 /** All cameras: third person, first person, bird's eye, an automatic film director, and free map exploration. */
 import * as THREE from 'three';
 import type { CameraMode, JourneyFrame, VehicleSpec } from '../contracts';
-import { angleDelta, clamp, damp, hash2, lerp, lerpAngle, smooth } from '../core/math';
+import { angleDelta, clamp, damp, hash2, lerp, lerpAngle, smooth, smoothstep } from '../core/math';
 
 export interface RigSubject {
   frame: JourneyFrame; /** head of the traveller, world */ head: THREE.Vector3; heading: number;
   vehicle?: { spec: VehicleSpec; pos: THREE.Vector3; heading: number; speed: number; eye: THREE.Vector3; eyeHeading: number; mirror: boolean; /** vehicle space -> world */ world(l: readonly [number, number, number], out: THREE.Vector3): THREE.Vector3 } | null;
-  pace: number; /** what is worth looking at on arrival */ target?: THREE.Vector3 | null; /** metres of the thing at `target` */ sight?: { tall?: number; size?: number }; /** a point of the road or track the vehicle comes along, while waiting for it */ comes?: THREE.Vector3 | null; /** the film is stopped: leave the view to the viewer */ still?: boolean;
+  pace: number; /** what is worth looking at on arrival */ target?: THREE.Vector3 | null; /** metres of the thing at `target` */ sight?: { tall?: number; size?: number }; /** a point of the road or track the vehicle comes along, while waiting for it */ comes?: THREE.Vector3 | null; /** the film is stopped: leave the view to the viewer */ still?: boolean; /** in an underpass: the point behind the traveller to look from */ low?: THREE.Vector3 | null;
 }
-export interface RigWorld { ground(x: number, z: number): number; /** free part 0..1 of the way a -> b, walls and shelters */ clear(a: THREE.Vector3, b: THREE.Vector3): number }
+export interface RigWorld { ground(x: number, z: number): number; /** free part 0..1 of the way a -> b, walls and shelters */ clear(a: THREE.Vector3, b: THREE.Vector3): number; /** somebody stands between a and b */ folk?(a: THREE.Vector3, b: THREE.Vector3): boolean; /** among the leaves of a tree */ leafy?(p: THREE.Vector3): boolean }
 /** what stands in the way of a view, in the space of the vehicle: half width, bottom, top, front, back */
 type Box = readonly [number, number, number, number, number];
 const FERRY: Box[] = [[5.75, -1, 4.7, -29, 29], [3.95, 4.7, 7.3, -19.8, 27.4]];
@@ -16,6 +16,8 @@ const FERRY: Box[] = [[5.75, -1, 4.7, -29, 29], [3.95, 4.7, 7.3, -19.8, 27.4]];
 const DECK = { fore: [[5.05, 6.5, 12.6], [5.25, 5.55, 7.4]], aft: [[5.15, 6.45, 5.3], [5.55, 5.7, 12.5]] } as const;
 /** ways round an obstacle: turn left or right, then climb */
 const DODGE: readonly (readonly [number, number])[] = [[0, 0], [0.3, 0], [-0.3, 0], [0.6, 0], [-0.6, 0], [0.95, 0], [-0.95, 0], [1.35, 0], [-1.35, 0], [1.8, 0], [-1.8, 0], [2.4, 0], [-2.4, 0], [0, 0.35], [0.5, 0.35], [-0.5, 0.35], [0, 0.75]];
+/** and for a vehicle in an avenue: low behind it, under the crowns */
+const AVENUE: readonly (readonly [number, number])[] = [...DODGE, [0, -0.2], [0.36, -0.2], [-0.36, -0.2], [0.42, -0.1], [-0.42, -0.1]];
 interface Pose { p: THREE.Vector3; q: THREE.Quaternion; fov: number }
 const UP = new THREE.Vector3(0, 1, 0), m = new THREE.Quaternion(), m4 = new THREE.Matrix4(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 const dir = (h: number, pitch = 0, o = new THREE.Vector3()) => o.set(Math.sin(h) * Math.cos(pitch), Math.sin(pitch), -Math.cos(h) * Math.cos(pitch));
@@ -28,7 +30,7 @@ export class CameraRig {
   private yawS = 0; private distS = 5; private focus = new THREE.Vector3(); private fresh = true; private cur: Pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 50 }; private from: Pose | null = null; private fromRef = new THREE.Vector3(); private blend = 1; private blendT = 1.2;
   private shot = { n: -1, until: 0, kind: 0, anchor: new THREE.Vector3(), key: '' }; private filmT = 0; private bob = 0; private where = ''; private dodge = { a: 0, e: 0, wa: 0, we: 0, t: 0 }; private pull = 1; private boxes: { o: THREE.Vector3; c: number; s: number; b: Box }[] = []; private cab = { z: 0, x: 0, y: 0, side: 1 }; private trail: THREE.Vector3[] = []; private ptr = new Map<number, { x: number; y: number }>(); private pinch = 0; private twist = 0; private moved = 0; private ray = new THREE.Raycaster(); private flight = 0;
   onTap?: (x: number, y: number) => void;
-  /** the picture is taken inside a cabin */ indoors = false;
+  /** the picture is taken inside a cabin */ indoors = false; /** ... or from the deck of a ship */ aboard = false;
 
   constructor(readonly camera: THREE.PerspectiveCamera, private el: HTMLElement, private world: RigWorld) { this.bind(); }
 
@@ -70,15 +72,15 @@ export class CameraRig {
 
   // --- frame -----------------------------------------------------------------------------
   update(dt: number, s: RigSubject | null) {
-    const t = this.cur; this.idle += dt; if (this.ptr.size || s?.still) this.idle = Math.min(this.idle, 1); this.filmT += dt; this.indoors = false;
+    const t = this.cur; this.idle += dt; if (this.ptr.size || s?.still) this.idle = Math.min(this.idle, 1); this.filmT += dt; this.indoors = this.aboard = false;
     if (!s || this.mode === 'free') this.free(dt, t);
     else {
       const jump = this.focus.distanceTo(s.head) > 25 + (s.vehicle?.speed ?? 2) * s.pace * dt * 2; this.focus.copy(s.head); if (jump || (s.frame.fade ?? 0) > 0.97) { this.fresh = true; this.trail.length = 0; } this.solids(s);
       if (this.idle > (this.mode === 'fps' ? 5 : 2.5)) { const k = damp(this.mode === 'fps' ? 0.9 : 1.4, dt); this.orbitYaw = lerpAngle(this.orbitYaw, 0, k); this.orbitPitch = lerp(this.orbitPitch, 0, k); }
-      if (this.mode === 'fps') this.first(dt, s, t); else if (this.mode === 'bird' && !s.frame.underground) this.bird(dt, s, t); else if (this.mode === 'cinema') this.film(dt, s, t); else this.third(dt, s, t);
+      if (this.mode === 'fps') this.first(dt, s, t); else if (this.mode === 'bird' && !s.frame.underground) this.bird(dt, s, t); else if (this.mode === 'cinema' && !s.low) this.film(dt, s, t); else this.third(dt, s, t);
       if (this.fresh) this.fresh = false;
     }
-    const c = this.camera, near = this.mode === 'fps' || this.indoors || !!s?.frame.underground;
+    const c = this.camera, near = this.mode === 'fps' || this.indoors || !!s?.frame.underground || !!s?.low;
     if (this.from && this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt / this.blendT); const k = smooth(this.blend), off = v1.copy(this.focus).sub(this.fromRef); if (off.length() > 400) { off.set(0, 0, 0); this.blend = 1; }
       c.position.copy(this.from.p).add(off).lerp(t.p, k); c.quaternion.copy(this.from.q).slerp(t.q, k); c.fov = lerp(this.from.fov, t.fov, k); const g = this.world.ground(c.position.x, c.position.z) + 0.6; if (!near && c.position.y < g) c.position.y = g; if (this.blend >= 1) this.from = null;
@@ -98,22 +100,25 @@ export class CameraRig {
     for (const q of this.boxes) { // local frame of a section: z runs from its front end to its back end
       const [w, y0, y1, z0, z1] = q.b, L = z1 - z0, f = (p: THREE.Vector3): [number, number, number] => { const dx = p.x - q.o.x, dz = p.z - q.o.z; return [dx * q.c + dz * q.s, p.y - q.o.y, -dx * q.s + dz * q.c]; }, A = f(a), B = f(b); let t0 = 0, t1 = 1;
       for (const [i, lo, hi] of [[0, -w - grow, w + grow], [1, y0, y1 + grow], [2, -grow, L + grow]] as const) { const d = B[i] - A[i]; if (Math.abs(d) < 1e-6) { if (A[i] < lo || A[i] > hi) { t0 = 2; break; } continue; } const u = (lo - A[i]) / d, x = (hi - A[i]) / d; t0 = Math.max(t0, Math.min(u, x)); t1 = Math.min(t1, Math.max(u, x)); }
-      if (t0 < t1) best = Math.min(best, t0);
+      if (t0 < t1) { if (t0 > 0 || t1 * a.distanceTo(b) > grow + 0.35) best = Math.min(best, t0); } // standing against the side or in the door: the way out is free
     }
     return best;
   }
   /** true when the traveller's vehicle hides a world point, for name plates */
   behindVehicle(p: THREE.Vector3): boolean { return this.boxes.length > 0 && this.hull(this.camera.position, p, 0) < 0.98; }
   /** Camera at distance D from `aim`, seen in direction yaw/el, led round walls, shelters and the vehicle. */
-  private place(dt: number, s: RigSubject, t: Pose, aim: THREE.Vector3, yaw: number, el: number, D: number, o: { hull: boolean; see?: THREE.Vector3 | null; rate?: number }) {
-    const under = s.frame.underground /* halls are not on the map */, d = this.dodge, free = Math.abs(this.orbitYaw) + Math.abs(this.orbitPitch) < 0.02, at = (a: number, e: number, out: THREE.Vector3) => { out.copy(aim).addScaledVector(dir(yaw + a + this.orbitYaw, -clamp(el + e + this.orbitPitch, -0.2, 1.4), v2), -D); if (!under) out.y = Math.max(out.y, this.world.ground(out.x, out.z) + 0.45); return out; };
-    const way = (p: THREE.Vector3) => Math.min(under ? 1 : this.world.clear(aim, p), o.hull ? this.hull(aim, p) : 1), pos = this.tmp;
+  private place(dt: number, s: RigSubject, t: Pose, aim: THREE.Vector3, yaw: number, el: number, D: number, o: { hull: boolean; see?: THREE.Vector3 | null; /** also keep shelters out of the picture beside the traveller */ wide?: boolean; leaves?: boolean; rate?: number; pit?: number }) {
+    const under = s.frame.underground /* halls are not on the map */, d = this.dodge, free = Math.abs(this.orbitYaw) + Math.abs(this.orbitPitch) < 0.02, at = (a: number, e: number, out: THREE.Vector3) => { out.copy(aim).addScaledVector(dir(yaw + a + this.orbitYaw, -clamp(el + e + this.orbitPitch, -0.2, 1.4), v2), -D); if (!under) out.y = Math.max(out.y, this.world.ground(out.x, out.z) + 0.45); if (pit) out.y = lerp(out.y, low(out), pit); return out; };
+    // on the stairs up from a station the camera comes along through the passage below, not over the pavement
+    const pit = o.pit ?? 0, low = (p: THREE.Vector3) => { const y = s.head.y - 1.65; return Math.max(this.world.ground(s.head.x, s.head.z) - 4.1, y - Math.hypot(p.x - s.head.x, p.z - s.head.z) * 0.64) + 1.95; };
+    const way = (p: THREE.Vector3) => Math.min(under || pit > 0.5 ? 1 : this.world.clear(aim, p), o.hull ? this.hull(aim, p) : 1), pos = this.tmp;
+    const side = (p: THREE.Vector3) => { if (!o.wide || under) return 0; const h = Math.atan2(aim.x - p.x, -(aim.z - p.z)); let c = this.world.folk?.(p, aim) ? 0.6 : 0; for (const k of [-1.7, 1.7]) { v2.set(aim.x + Math.cos(h) * k, aim.y, aim.z + Math.sin(h) * k); c += Math.min(this.world.clear(v2, p), this.world.clear(p, v2)) < 0.97 ? 0.45 : 0; if (this.world.folk?.(p, v2.lerp(aim, 0.5))) c += 0.2; } return c; };
     if ((d.t -= dt) <= 0 || this.fresh) {
-      d.t = 0.18; let best = Infinity, wa = d.wa, we = d.we; if (free) for (const [a, e] of DODGE) { const c = way(at(a, e, pos)), k = Math.abs(a) * 0.5 + e * 0.8 + (this.fresh ? 0 : Math.abs(a - d.wa) * 0.18 + Math.abs(e - d.we) * 0.2) + (c < 0.98 ? 0.7 + (1 - c) * 2.6 : 0) + (o.see && this.world.clear(pos, o.see) < 0.9 ? 0.8 : 0); if (k < best) { best = k; wa = a; we = e; } if (best < 0.12) break; }
+      d.t = 0.18; let best = Infinity, wa = d.wa, we = d.we; if (free) for (const [a, e] of o.leaves ? AVENUE : DODGE) { const c = way(at(a, e, pos)), k = Math.abs(a) * 0.5 + Math.abs(e) * 0.8 + (this.fresh ? 0 : Math.abs(a - d.wa) * 0.18 + Math.abs(e - d.we) * 0.2) + (c < 0.98 ? 0.7 + (1 - c) * 2.6 : 0) + (o.see && this.world.clear(pos, o.see) < 0.9 ? 0.8 : 0) + side(pos) + (o.leaves && this.world.leafy ? (this.world.leafy(pos) ? 1 : 0) + (this.world.leafy(v1.lerpVectors(aim, pos, 0.72)) ? 0.5 : 0) + (this.world.leafy(v1.lerpVectors(aim, pos, 0.45)) ? 0.4 : 0) : 0); if (k < best) { best = k; wa = a; we = e; } if (best < 0.12) break; }
       d.wa = wa; d.we = we;
     }
-    const k = this.fresh ? 1 : damp((o.rate ?? 2.4) * clamp(s.pace, 1, 3), dt); d.a = lerp(d.a, d.wa, k); d.e = lerp(d.e, d.we, k); at(d.a, d.e, pos);
-    const c = way(pos); this.pull = this.fresh || c < this.pull ? c : lerp(this.pull, c, damp(1.8, dt)); t.p.lerpVectors(aim, pos, this.pull > 0.99 ? 1 : Math.max(Math.min(1, 0.9 / D), this.pull - 0.25 / D)); if (!under) t.p.y = Math.max(t.p.y, this.world.ground(t.p.x, t.p.z) + 0.4);
+    const k = this.fresh ? 1 : damp((o.rate ?? 2.4) * clamp(s.pace, 1, 3), dt); const da = (d.wa - d.a) * k, mx = this.fresh ? 9 : 2.6 * dt; d.a += clamp(da, -mx, mx); d.e = lerp(d.e, d.we, k); at(d.a, d.e, pos);
+    const c = way(pos); this.pull = this.fresh ? c : lerp(this.pull, c, damp(c < this.pull ? 7 : 1.8, dt)); /* the hole in the wall covers the moment it takes to close up */ t.p.lerpVectors(aim, pos, this.pull > 0.99 ? 1 : Math.max(Math.min(1, 0.9 / D), this.pull - 0.25 / D)); if (!under && !pit) t.p.y = Math.max(t.p.y, this.world.ground(t.p.x, t.p.z) + 0.4);
   }
   private tmp = new THREE.Vector3(); private aim = new THREE.Vector3();
   /** the set changed: cut when a cabin wall would be in the way, else a soft move */
@@ -132,16 +137,19 @@ export class CameraRig {
     if (seated && kind === 'ferry' && this.zoom < 1.35) { const aft = f.phase === 'ride' && f.phaseT > 0.42 && f.phaseT < 0.74; this.stage(aft ? 'aft' : 'fore', this.where === 'cabin'); return this.deck(s, t, aft); }
     if (inside && (ride || kind === 'taxi') && f.phase !== 'board') { // chase shot of the vehicle, three-quarter from behind on the open side of the street
       this.stage('chase', this.where === 'cabin'); const L = Math.min(v.spec.length, 34), long = v.spec.length > 50; this.turn(dt, v.heading, 1.6 * pace); aim.copy(s.head).lerp(v.pos, v.spec.length > 40 ? 0.25 : 0.7); aim.y = v.pos.y + v.spec.height * 0.62;
-      const D = this.reach(dt, (long ? 26 : 7 + L * 0.72) * (kind === 'ferry' ? this.zoom / 1.2 : this.zoom)); this.place(dt, s, t, aim, this.yawS - (v.mirror ? -0.42 : 0.42), Math.atan2(3.2 + L * 0.13, 7 + L * 0.72), D, { hull: false, rate: 1.6 }); t.fov = 48; this.look(t, aim); return;
+      const slim = this.camera.aspect < 0.8 /* upright phone: more from behind and from farther away */, D = this.reach(dt, (slim ? 1.3 : 1) * (long ? 26 : 7 + L * 0.72) * (kind === 'ferry' ? this.zoom / 1.2 : this.zoom)); this.place(dt, s, t, aim, this.yawS - (v.mirror ? -1 : 1) * (slim ? 0.24 : 0.42), Math.atan2(3.2 + L * 0.13, 7 + L * 0.72), D, { hull: false, leaves: true, rate: 1.6 }); t.fov = 48; this.look(t, aim); return;
     }
+    if (s.low) { this.stage('low', false); const k = this.fresh ? 1 : damp(5 * pace, dt); this.lowP.lerpVectors(this.fresh ? s.low : this.lowP, s.low, k); t.p.copy(this.lowP); t.fov = clamp(60 * this.zoom, 40, 76); this.gaze(t, aim.copy(s.head).setY(s.head.y - 0.2)); return; }
     if (f.phase === 'arrive') { this.stage('arrive', false); return this.arrive(dt, s, t); }
     const stop = !!s.comes && !inside && (f.phase === 'wait' || f.phase === 'gate' || f.phase === 'board' || (kind === 'taxi' && !!v)), run = clamp((f.avatar.speed * s.pace - 1.5) / 5, 0, 1); this.stage(f.phase === 'alight' || !stop ? 'walk' : 'stop', this.where === 'cabin'); aim.copy(s.head); aim.y -= 0.16;
     let yaw = s.heading; if (stop) { const h = Math.atan2(s.comes!.x - s.head.x, -(s.comes!.z - s.head.z)); yaw += clamp(angleDelta(yaw, h), -1.15, 1.15) * 0.82; } // the traveller and the road the vehicle comes along
     this.turn(dt, yaw, 2.6 * pace); const D = this.reach(dt, (stop ? 4.7 : 3.5 + run * 1.3) * this.zoom);
-    this.place(dt, s, t, aim, this.yawS, stop ? 0.13 : Math.atan2(0.55 + run * 0.25, 3.5 + run * 1.3), D, { hull: !inside }); t.fov = 52;
-    v2.copy(aim); if (!f.avatar.inVehicle) v2.addScaledVector(dir(this.yawS), stop ? 0.9 : 1.2 * clamp(Math.cos(this.dodge.a), 0, 1)); this.look(t, v2);
+    this.place(dt, s, t, aim, this.yawS, stop ? 0.13 : Math.atan2(0.55 + run * 0.25, 3.5 + run * 1.3), D, { hull: !inside, wide: stop, pit: f.phase === 'ascend' && !f.underground ? smoothstep(0.35, 1.7, this.world.ground(s.head.x, s.head.z) - s.head.y + 1.65) : 0 }); t.fov = 52;
+    v2.copy(aim); if (!f.avatar.inVehicle) v2.addScaledVector(dir(this.yawS), (stop ? 0.9 : 1.2) * clamp(Math.cos(this.orbitYaw + (stop ? 0 : this.dodge.a)), 0, 1) * clamp(t.p.distanceTo(aim) / 3.2 - 0.2, 0, 1)); // a little ahead of the traveller, but never so that he leaves the picture
+     this.look(t, v2);
   }
-  private turn(dt: number, yaw: number, rate: number) { this.yawS = this.fresh ? yaw : this.yawS + angleDelta(this.yawS, yaw) * damp(rate, dt); }
+  private lowP = new THREE.Vector3(); private tilt = 0;
+  private turn(dt: number, yaw: number, rate: number) { this.yawS = this.fresh ? yaw : this.yawS + clamp(angleDelta(this.yawS, yaw) * damp(rate, dt), -Math.min(rate, 3) * dt, Math.min(rate, 3) * dt); } // never faster than an eye can follow
   private reach(dt: number, D: number) { return (this.distS = this.fresh ? D : lerp(this.distS, D, damp(2.2, dt))); }
   /** the viewer's drag turns the head instead of moving the camera, where there is no room to move */
   private gaze(t: Pose, at: THREE.Vector3) { v2.copy(at).sub(t.p); const h = Math.atan2(v2.x, -v2.z) - this.orbitYaw, p = Math.atan2(v2.y, Math.hypot(v2.x, v2.z)) + this.orbitPitch; this.look(t, v2.copy(t.p).add(dir(h, clamp(p, -1.3, 1.3), v1))); }
@@ -154,10 +162,12 @@ export class CameraRig {
       if (need > 0) { const h = (f.avatar.localHeading ?? 0); p.x -= Math.sin(h) * need; p.z += Math.cos(h) * need; p.x = clamp(p.x, -5.3, 5.3); }
       c.x = lerp(c.x, p.x, k); c.y = lerp(c.y, p.y + 1.7, k); c.z = lerp(c.z, p.z, k); v.world([c.x, c.y, c.z], t.p); this.gaze(t, this.aim.copy(s.head).setY(s.head.y - 0.12)); return;
     }
-    const sec = v.spec.sections.find(([a, b]) => L[2] >= a && L[2] <= b) ?? v.spec.sections[0], lo = sec[0] + 1.3, hi = sec[1] - 1.3, gap = still ? 2.0 : 2.5; if (this.fresh) c.side = 1; if (c.side > 0 ? L[2] + gap > hi && L[2] - gap >= lo : L[2] - gap < lo) c.side = -c.side;
+    const sec = v.spec.sections.find(([a, b]) => L[2] >= a && L[2] <= b) ?? v.spec.sections[0], lo = sec[0] + 1.3, hi = sec[1] - 1.3, sits = still && f.avatar.anim === 'sit', face = sits ? Math.cos(f.avatar.localHeading ?? 0) : 0, gap = sits ? 1.55 : still ? 2.0 : 2.5; if (this.fresh) c.side = 1;
+    if (Math.abs(face) > 0.5) c.side = face > 0 ? -1 : 1; // seated: from the front, the backs of the seats would hide him
+    if (c.side > 0 ? L[2] + gap > hi && L[2] - gap >= lo : L[2] - gap < lo) c.side = -c.side;
     c.z = lerp(c.z, clamp(L[2] + c.side * gap, lo, hi), k); c.x = lerp(c.x, still && Math.abs(L[0]) > 0.5 ? -Math.sign(L[0]) * 0.3 : 0, k); c.y = lerp(c.y, L[1] + 1.7, k); v.world([c.x, c.y, c.z], t.p); this.gaze(t, this.aim.copy(s.head).setY(s.head.y - 0.14));
   }
-  private deck(s: RigSubject, t: Pose, aft: boolean) { const d = aft ? DECK.aft : DECK.fore; s.vehicle!.world(d[0], t.p); t.fov = clamp(54 * this.zoom, 34, 74); this.gaze(t, s.vehicle!.world(d[1], this.aim)); }
+  private deck(s: RigSubject, t: Pose, aft: boolean) { this.aboard = true; const d = aft ? DECK.aft : DECK.fore; s.vehicle!.world(d[0], t.p); t.fov = clamp(54 * this.zoom, 34, 74); this.gaze(t, s.vehicle!.world(d[1], this.aim)); }
 
   /** Over the shoulder towards the sight, then up and back to where the whole of it is in the picture, the traveller small in front of it. */
   private arrive(dt: number, s: RigSubject, t: Pose) {
@@ -168,7 +178,7 @@ export class CameraRig {
     if (close) { t.fov = 54; this.look(t, v2.copy(aim).setY(aim.y + 0.5)); }
     else {
       const low = Math.atan2(aim.y - 0.75 - t.p.y, Math.max(Math.hypot(t.p.x - aim.x, t.p.z - aim.z), 0.5)), high = Math.atan2(top.y - t.p.y, Math.max(1, Math.hypot(top.x - t.p.x, top.z - t.p.z))); t.fov = clamp(((high - low) * 180) / Math.PI + 7, 44, 66);
-      const half = (t.fov * Math.PI) / 360, yaw = Math.atan2(T!.x - t.p.x, -(T!.z - t.p.z)), own = Math.atan2(aim.x - t.p.x, -(aim.z - t.p.z)); this.look(t, v2.copy(t.p).add(dir(yaw + clamp(angleDelta(yaw, own), -0.9, 0.9) * 0.45, clamp(Math.min((low + high) / 2, low + half * 0.86), -0.9, 1.1), v1)));
+      const half = (t.fov * Math.PI) / 360, yaw = Math.atan2(T!.x - t.p.x, -(T!.z - t.p.z)), own = Math.atan2(aim.x - t.p.x, -(aim.z - t.p.z)); this.look(t, v2.copy(t.p).add(dir(yaw + clamp(angleDelta(yaw, own), -0.9, 0.9) * 0.45, clamp(Math.min((low + high) / 2, low + half * 0.62 /* above the player, which covers the lower edge */), -0.9, 1.1), v1)));
     }
     if (!T || u <= 0) { this.view.ok = false; return; }
     const V = this.view; if (!V.ok || this.fresh) { // the best place to look from: on the traveller's side, free of walls, high enough
@@ -183,9 +193,10 @@ export class CameraRig {
 
   private first(dt: number, s: RigSubject, t: Pose) {
     const f = s.frame, v = s.vehicle, seated = f.avatar.inVehicle && v && (f.phase === 'ride' || f.phase === 'dwell') && f.avatar.speed === 0 && f.avatar.anim !== 'idle'; let h: number, pitch = -0.03; this.indoors = f.avatar.inVehicle && !(f.vehicle?.kind === 'ferry' && seated);
-    if (seated) { t.p.copy(v.eye); h = v.heading + (v.spec.ride.heading ? v.spec.ride.heading * (v.mirror ? -1 : 1) * 0.72 : v.mirror ? -0.5 : 0.5); }
+    if (seated) { t.p.copy(v.eye); h = v.heading + (v.spec.ride.heading ? v.spec.ride.heading * (v.mirror ? -1 : 1) * (v.spec.ride.sit ? 0.72 : 0.32) /* standing: along the car, with the window beside */ : v.mirror ? -0.5 : 0.5) * (this.camera.aspect < 0.8 ? 0.55 : 1); }
     else { t.p.copy(s.head); h = s.heading; if (f.avatar.speed > 0 && !this.reducedMotion) { this.bob += dt * clamp(f.avatar.speed * s.pace, 0, 5) * 2.4; t.p.y += Math.sin(this.bob * 2) * 0.018; t.p.x += Math.cos(this.bob) * 0.012; } if (f.phase === 'arrive' && s.target) { h = Math.atan2(s.target.x - s.head.x, -(s.target.z - s.head.z)); pitch = Math.atan2(s.target.y - s.head.y, Math.hypot(s.target.x - s.head.x, s.target.z - s.head.z)) * 0.7; } if (f.phase === 'wait' && v && !f.underground) h += clamp(angleDelta(h, Math.atan2(v.pos.x - t.p.x, -(v.pos.z - t.p.z))), -1.3, 1.3) * smooth(clamp(1.2 - t.p.distanceTo(v.pos) / 90, 0, 1)); }
-    this.yawS = this.fresh ? h : this.yawS + angleDelta(this.yawS, h) * damp(seated ? 5 : 3.4 * clamp(s.pace, 1, 3), dt); t.fov = clamp(68 * this.zoom, 38, 80); this.look(t, v2.copy(t.p).add(dir(this.yawS + this.orbitYaw, clamp(pitch + this.orbitPitch, -1.3, 1.3), v1)));
+    const tilt = f.avatar.anim === 'stairsDown' ? -0.3 : f.avatar.anim === 'stairsUp' ? 0.1 : 0; /* eyes on the steps */ this.tilt = this.fresh ? pitch + tilt : lerp(this.tilt, pitch + tilt, damp(2.2, dt)); pitch = this.tilt;
+    this.yawS = this.fresh ? h : this.yawS + clamp(angleDelta(this.yawS, h) * damp(seated ? 5 : 3.4 * clamp(s.pace, 1, 3), dt), -2.3 * dt, 2.3 * dt) /* a head does not whip round */; t.fov = clamp(68 * this.zoom, 38, 80); this.look(t, v2.copy(t.p).add(dir(this.yawS + this.orbitYaw, clamp(pitch + this.orbitPitch, -1.3, 1.3), v1)));
   }
 
   private bird(dt: number, s: RigSubject, t: Pose) {
@@ -202,7 +213,7 @@ export class CameraRig {
     const c = inside ? v!.pos : s.head, hd = inside ? v!.heading : s.heading;
     if (this.fresh || this.filmT > q.until || q.key !== key || (q.kind === 2 && (q.anchor.distanceTo(c) > (inside ? (kind === 'ferry' ? 190 : 95) : 24) || this.hull(q.anchor, q.anchor, 0.3) < 1))) { q.n = q.key === key ? q.n + 1 : key === 'ride' || key === 'walk' ? Math.max(0, q.n) : 0; q.key = key; this.fresh = true; this.from = null; this.blend = 1; this.nextShot(s, key, c, hd); }
     const L = inside ? Math.min(v!.spec.length, 58) : 1, age = 1 - clamp((q.until - this.filmT) / 8, 0, 1); this.turn(dt, hd, 1.8 * pace); v1.copy(c); if (inside) v1.y += v!.spec.height * 0.5; else v1.y -= 0.35; const aim = this.aim.copy(v1); t.fov = 42;
-    const put = (yaw: number, el: number, d: number) => { this.place(dt, s, t, aim, yaw, el, d * this.zoom, { hull: !inside }); this.look(t, aim); };
+    const put = (yaw: number, el: number, d: number) => { this.place(dt, s, t, aim, yaw, el, d * this.zoom, { hull: !inside, leaves: inside && kind !== 'ferry' }); this.look(t, aim); };
     if (q.kind === 0) put(this.yawS - 0.5 + age * 0.3, 0.2, inside ? 9 + L : 5.5);                   // drifting chase
     else if (q.kind === 1) put(this.yawS + 0.7 + age * 0.5, 0.75 - age * 0.25, inside ? 30 + L : 15);  // crane
     else if (q.kind === 3) put(this.yawS + Math.PI - 0.55, 0.12, inside ? 12 + L * 0.8 : 6);          // leading the subject
@@ -213,7 +224,7 @@ export class CameraRig {
     }
   }
   private nextShot(s: RigSubject, key: string, c: THREE.Vector3, hd: number) {
-    const q = this.shot, kind = s.frame.vehicle?.kind, r = hash2(q.n, Math.round(s.frame.t / 7)), g = (p: THREE.Vector3) => this.world.ground(p.x, p.z), from = this.aim.copy(c).setY(c.y + (key === 'ride' ? 0.5 : -0.2)), ok = (p: THREE.Vector3, hull: boolean) => Math.min(this.world.clear(from, p), hull ? this.hull(from, p) : 1) > 0.97;
+    const q = this.shot, kind = s.frame.vehicle?.kind, r = hash2(q.n, Math.round(s.frame.t / 7)), g = (p: THREE.Vector3) => this.world.ground(p.x, p.z), from = this.aim.copy(c).setY(c.y + (key === 'ride' ? 0.5 : -0.2)), ok = (p: THREE.Vector3, hull: boolean) => Math.min(this.world.clear(from, p), hull ? this.hull(from, p) : 1) > 0.97 && (key === 'ride' || !this.world.folk?.(p, from));
     if (key === 'stop' || key === 'off') { // beside the traveller on the pavement: the vehicle comes up behind, he gets in; or he steps out towards the camera
       q.until = this.filmT + (key === 'off' ? 7 : 24); q.kind = 2; const along = key === 'stop' && s.comes ? Math.atan2(c.x - s.comes.x, -(c.z - s.comes.z)) : s.vehicle ? s.vehicle.heading : hd + Math.PI / 2, back = key === 'stop' ? hd + Math.PI : hd; // `back` leads away from the road in both cases
       for (const [a, b, h] of key === 'stop' ? [[5.6, 0.5, 0.05], [6.6, -0.1, 0.05], [4.6, 1.4, 0.1], [7.5, 1.6, 0.4], [-5.2, 0.6, 0.05], [-6.5, 1.8, 0.3], [3.2, 4.6, 0.3], [-3.2, 4.6, 0.3], [2.5, 0.4, 0.2]] : [[4.2, 3.4, 0], [-4.2, 3.4, 0], [2.4, 4.8, 0], [-2.4, 4.8, 0], [5.4, 1.6, 0.1], [-5.4, 1.6, 0.1], [1.2, 3.2, 0.3], [-1.2, 3.2, 0.3]]) { q.anchor.copy(c).addScaledVector(dir(along, 0, v2), a).addScaledVector(dir(back, 0, v2), b); q.anchor.y = Math.max(g(q.anchor) + 0.6, c.y - 0.3 + h); if (ok(q.anchor, true)) return; } q.kind = 0; return;

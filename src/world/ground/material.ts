@@ -89,8 +89,8 @@ Srf ground( vec2 w, float f, float dist ){
   } else if ( m == ${Mat.Base} ) {
     vec2 sl = vec2( 2.4, 2.4 ); vec2 id = floor( q / sl ); float j = max( joint( q.x, sl.x, 0.012, f ), joint( q.y, sl.y, 0.012, f ) ); vec4 g = texture2D( uNoise, w / 1.13 ); float keep = 1.0 - smoothstep( 0.6, 2.4, f );
     s.c *= 1.0 + 0.1 * ( h12( id ) - 0.5 ) * keep + 0.16 * ( g.g - 0.5 ) + 0.2 * mid + 0.16 * big + 0.12 * sml; s.c *= 1.0 - 0.3 * j;
-    float dirt = smoothstep( 0.1, 0.36, mid + sml * 0.5 + big * 0.3 ); s.c = mix( s.c, uPal[ ${Mat.Dirt} ] * ( 1.0 + 0.3 * ( g.g - 0.5 ) ), dirt * 0.55 );
-    float weed = smoothstep( 0.62, 0.8, texture2D( uNoise, w / 6.1 ).r + 0.25 * ( g.g - 0.5 ) ) * ( 1.0 - uDry * 0.7 ); s.c = mix( s.c, uPal[ ${Mat.Grass} ] * 0.9, weed * 0.55 ); s.h = -0.003 * j + ( g.g - 0.5 ) * 0.003 * ( 1.0 + 3.0 * weed );
+    float dirt = smoothstep( 0.05, 0.5, mid + sml * 0.5 + big * 0.3 ); s.c = mix( s.c, uPal[ ${Mat.Dirt} ] * ( 1.0 + 0.3 * ( g.g - 0.5 ) ), dirt * 0.3 );
+    float weed = ( 0.3 + 0.7 * max( joint( q.x, sl.x, 0.16, f ), joint( q.y, sl.y, 0.16, f ) ) ) /* mostly along the joints, no camouflage */ * smoothstep( 0.62, 0.84, texture2D( uNoise, w / 6.1 ).r + 0.25 * ( g.g - 0.5 ) ) * ( 1.0 - uDry * 0.7 ); s.c = mix( s.c, uPal[ ${Mat.Grass} ] * 0.9, weed * 0.55 ); s.h = -0.003 * j + ( g.g - 0.5 ) * 0.003 * ( 1.0 + 3.0 * weed );
   } else if ( m == ${Mat.Grass} || m == ${Mat.Cemetery} || m == ${Mat.Pitch} ) {
     vec2 a = w * vec2( 1.0, 0.35 ) / 0.42, b = w.yx * vec2( 1.0, 0.4 ) / 0.47; vec4 g = texture2D( uNoise, a ), g2 = texture2D( uNoise, b ), g3 = texture2D( uNoise, w / 1.9 ); float blade = ( g.g + g2.g ) * 0.5 - 0.5, clump = g3.r - 0.5;
     float wear = smoothstep( 0.16, 0.4, mid + big * 0.8 + clump * 0.35 - 0.06 + uDry * 0.12 );
