@@ -139,7 +139,7 @@ export class Journey {
   private drawNext(p: Playback) {
     const up = this.upcoming(p), key = up.length ? `${p.frame.leg}|${up.map((u) => u.name).join('|')}` : ''; this.next.hidden = !up.length; if (key === this.nextKey) return; this.nextKey = key; if (!up.length) { fillEl(this.next); return; }
     const show = up.length > 4 ? [...up.slice(0, 2), null, up[up.length - 1]] : up;
-    fillEl(this.next, h('span', 'nx-h', this.c.i.t(up.length === 1 ? 'yourStop' : 'nextStop')), h('ol', { 'data-n': show.length }, show.map((u) => (u ? h('li', { class: u.last ? 'last' : null }, h('i'), h('span', { dir: 'auto' }, u.name)) : h('li', 'gap', h('i'), h('span', null, `+${up.length - 3}`))))));
+    fillEl(this.next, h('span', 'nx-h', this.c.i.t(p.route.legs[p.frame.leg]?.mode === 'ferry' ? (up.length === 1 ? 'yourPier' : 'nextPier') : up.length === 1 ? 'yourStop' : 'nextStop')), h('ol', { 'data-n': show.length }, show.map((u) => (u ? h('li', { class: u.last ? 'last' : null }, h('i'), h('span', { dir: 'auto' }, u.name)) : h('li', 'gap', h('i'), h('span', null, `+${up.length - 3}`))))));
   }
   private drawTip(p: Playback, now: number) {
     const t = tipFor(this.c, p), id = t ? `${p.frame.leg}:${t.key}` : '', cur = this.tipNow ? this.tip.dataset.id : '', age = now - this.tipAt;

@@ -10,12 +10,12 @@ import { Frame, latOfTile, tileKey, tileX, tileY, wrapX } from '../../geo/frame'
 import { decode } from '../../geo/tiles';
 import type { LandLook } from './palette';
 import { mix, Pen, type LandMesh } from './pen';
-import { buildPrint, readGreens, readRoads, type Green, type PrintBox, type PrintMesh, type Road } from './print';
+import { bridging, buildPrint, readGreens, readRoads, type Green, type PrintBox, type PrintMesh, type Road } from './print';
 import { ROW } from './ranges';
+import { NEAR_Z, ROADS_Z, SHORE_Z, WIDE_Z } from './wave';
 
-/** elevation and cover around the visitor, elevation out to the horizon: one or two dozen kilometres and 150 of them per tile */
-export const NEAR_Z = 10, WIDE_Z = 7;
-const TOP = 8 /* biggest square of the tree */, M = 4 /* facets per side of a square */, U = GRID / M /* steps of the city's height grid per facet of a cell */, PX = 1024 /* pixels of the cover map of a tile */;
+export { NEAR_Z, WIDE_Z };
+const TOP = 8 /* biggest square of the tree */, M = 4 /* facets per side of a square */, U = GRID / M /* steps of the city's height grid per facet of a cell */, PX = 1024 /* pixels of the cover map of a tile, half of them for a fine one */;
 /** metres around the visitor where a far town stands as dense as a real one */
 const THICK = 1150;
 const enum K { None, Town, Forest, Shrub, Crop, Bare, Snow }
@@ -24,9 +24,10 @@ export interface FarPlan {
   x: number; z: number; /** metres */ reach: number; /** within these metres every square is a cell, so that a new cell can take its place at once */ fine: number; /** size of a square per metre of distance */ split: number; /** clay blocks reach that far, 0 = none */ town: number;
   /** keys of the loaded cells; those with an open side bring the heights of their edges: north, south, west, east, GRID + 1 each */
   covered: Float64Array; rim: Float64Array; rims: Float32Array;
+  /** the part of the world that is looked at from above: its banks are cut as fine as those of the city */ map?: { x: number; z: number; r: number };
 }
 export interface FarMesh { land: LandMesh; sea: LandMesh; /** z, x, y of every square and its first vertex and number of vertices in `land` */ spans: Float64Array; /** where the squares lie and which indices are theirs (ranges.ts); they stand in a circle around the visitor */ round: Float32Array; roundSea: Float32Array }
-interface Cover { cls: Uint8Array; kind: Uint8Array /* 1 inland water, 2 sea */; sd: Float32Array /* metres to the waterline, negative on the water */ }
+interface Cover { px: number; cls: Uint8Array; kind: Uint8Array /* 1 inland water, 2 sea */; sd: Float32Array /* metres to the waterline, negative on the water */ }
 
 /** The open model holds broken points: needles of 300-4000 m in harbours and suburbs (Sydney, Rio, Hong Kong). What rises steeper than any real mountain of that size falls back to the land around it. */
 export function despike(t: Float32Array, mpp: number): Float32Array {
@@ -41,6 +42,7 @@ function plains(t: Float32Array, mpp: number): void {
   const S = 256, R = Math.max(1, Math.round(500 / mpp)); let a = t; if (R > 12) return; for (let axis = 0; axis < 2; axis++) { const o = new Float32Array(S * S), p = axis ? S : 1, q = axis ? 1 : S; for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { let m = 0; for (let k = Math.max(0, i - R); k <= Math.min(S - 1, i + R); k++) m = Math.max(m, a[j * q + k * p]); o[j * q + i * p] = m; } a = o; }
   for (let i = 0; i < S * S; i++) { const f = Math.min(1, Math.max(0, 1 - (a[i] - 17) / 10)); if (f > 0 && t[i] > 1.4) t[i] = 1.4 + (t[i] - 1.4) * (1 - 0.8 * f * f * (3 - 2 * f)); }
 }
+const pixels = (z: number) => (z > NEAR_Z ? PX / 2 : PX);
 /** metres above which snow stays all year */
 export const snowLine = (lat: number) => Math.max(500, 5000 - Math.max(0, Math.abs(lat) - 18) * 88);
 
@@ -51,8 +53,8 @@ export class FarLand {
     const { data, ch } = await decodePng(b), o = new Float32Array(65536), r = this.f.rect(z, x, y), mpp = (r.x1 - r.x0) / 256; for (let i = 0; i < 65536; i++) o[i] = data[i * ch] * 256 + data[i * ch + 1] + data[i * ch + 2] / 256 - 32768;
     const t = despike(fromSea(o, z, wrapX(x, z), y), mpp); plains(t, mpp); this.dem.set(`${z}/${x}/${y}`, t);
   }
-  addCover(x: number, y: number, b: ArrayBuffer): void {
-    const r = this.f.rect(NEAR_Z, x, y), sx = (r.x1 - r.x0) / PX, sz = (r.z1 - r.z0) / PX, cls = new Uint8Array(PX * PX), kind = new Uint8Array(PX * PX), L = decode(b, this.f, NEAR_Z, x, y, ['land_cover', 'land_use', 'land', 'water']); this.green.set(`${x}/${y}`, readGreens(L));
+  addCover(x: number, y: number, b: ArrayBuffer, z = NEAR_Z): void {
+    const PX = pixels(z), r = this.f.rect(z, x, y), sx = (r.x1 - r.x0) / PX, sz = (r.z1 - r.z0) / PX, cls = new Uint8Array(PX * PX), kind = new Uint8Array(PX * PX), L = decode(b, this.f, z, x, y, ['land_cover', 'land_use', 'land', 'water']); this.green.set(`${z}/${x}/${y}`, readGreens(L));
     for (const q of L.land_cover ?? []) { const k = q.type === 3 ? (COVER[q.sub] ?? COVER[q.cls]) : 0; if (k) rasterize(q.parts, PX, r.x0, r.z0, sx, sz, cls, k); }
     for (const q of L.water ?? []) if (q.type === 3 && q.sub !== 'human_made') rasterize(q.parts, PX, r.x0, r.z0, sx, sz, kind, q.sub === 'ocean' || /^(ocean|sea|strait|bay)$/.test(q.cls) ? 2 : 1);
     const land = new Uint8Array(PX * PX), wet = new Uint8Array(PX * PX); let nw = 0; for (let i = 0; i < PX * PX; i++) if (kind[i]) nw++; else land[i] = 1; const m = (sx + sz) / 2, sd = new Float32Array(PX * PX).fill(nw ? -5000 : 5000);
@@ -60,12 +62,12 @@ export class FarLand {
       const dl = distance(land, PX).d, core = new Uint8Array(PX * PX); let any = false; for (let i = 0; i < PX * PX; i++) if (dl[i] * m > 42) { core[i] = 1; any = true; } const dc = any ? distance(core, PX).d : null;
       for (let i = 0; i < PX * PX; i++) if (kind[i] && dc && dc[i] * m < 60) wet[i] = 1; const dw = any ? distance(wet, PX).d : null; for (let i = 0; i < PX * PX; i++) sd[i] = wet[i] ? (0.5 - dl[i]) * m : dw ? Math.min(5000, (dw[i] - 0.5) * m) : 5000;
     }
-    this.cover.set(`${x}/${y}`, { cls, kind, sd });
+    this.cover.set(`${z}/${x}/${y}`, { px: PX, cls, kind, sd });
   }
   addRoads(z: number, x: number, y: number, b: ArrayBuffer): void { const r = this.f.rect(z, x, y); this.roads.set(`${z}/${x}/${y}`, readRoads(decode(b, this.f, z, x, y, ['segment']).segment ?? [], (a, c) => a >= r.x0 && a < r.x1 && c >= r.z0 && c < r.z1)); }
   /** the map on the land inside a box, with the roads of one level */
   print(box: PrintBox, z: number): PrintMesh {
-    const f = this.f, y0 = this.area.y0, at = (x: number, q: number) => [tileX(f.lon(x), 0), tileY(f.lat(q), 0)] as const; return buildPrint(box, [...this.roads].flatMap(([k, l]) => (k.startsWith(`${z}/`) ? l : [])), [...this.green.values()].flat(), this.look, {
+    const f = this.f, y0 = this.area.y0, at = (x: number, q: number) => [tileX(f.lon(x), 0), tileY(f.lat(q), 0)] as const; return buildPrint(box, [...this.roads].flatMap(([k, l]) => (k.startsWith(`${z}/`) ? l : [])), [...this.green].flatMap(([k, l]) => (k.startsWith(`${z === ROADS_Z ? NEAR_Z : SHORE_Z}/`) ? l : [])), this.look, {
       y: (x, q) => Math.max(1.2, this.raw(...at(x, q))) - y0, shore: (x, q) => { const c = this.at(...at(x, q)); return c ? c.c.sd[c.i] : 0; }, cell: (x, q) => f.cellAt(x, q), rect: (k) => f.rect(CELL_Z, k % 2 ** CELL_Z, Math.floor(k / 2 ** CELL_Z)) });
   }
   has(kind: 'dem' | 'cover', k: string) { return this[kind].has(k); }
@@ -76,7 +78,18 @@ export class FarLand {
       const tx = Math.floor(u * 2 ** z) * 256, ty = Math.floor(v * 2 ** z) * 256, p = (x: number, y: number) => { const t = this.dem.get(`${z}/${x >> 8}/${y >> 8}`); return t ? t[(y & 255) * 256 + (x & 255)] : own[Math.min(255, Math.max(0, y - ty)) * 256 + Math.min(255, Math.max(0, x - tx))]; };
       return (p(ix, iy) * (1 - a) + p(ix + 1, iy) * a) * (1 - b) + (p(ix, iy + 1) * (1 - a) + p(ix + 1, iy + 1) * a) * b; } return 0;
   }
-  private at(u: number, v: number): { c: Cover; i: number } | null { const x = u * 2 ** NEAR_Z, y = v * 2 ** NEAR_Z, tx = Math.floor(x), ty = Math.floor(y), c = this.cover.get(`${tx}/${ty}`); return c ? { c, i: Math.min(PX - 1, Math.floor((y - ty) * PX)) * PX + Math.min(PX - 1, Math.floor((x - tx) * PX)) } : null; }
+  /** neither the hills nor the map of this place are there */
+  private blank(u: number, v: number): boolean { return ![NEAR_Z, WIDE_Z].some((z) => this.dem.has(`${z}/${Math.floor(u * 2 ** z)}/${Math.floor(v * 2 ** z)}`)); }
+  /** the finest map of a place */
+  private at(u: number, v: number): { c: Cover; i: number } | null { for (const z of [SHORE_Z, NEAR_Z]) { const x = u * 2 ** z, y = v * 2 ** z, tx = Math.floor(x), ty = Math.floor(y), c = this.cover.get(`${z}/${tx}/${ty}`); if (c) return { c, i: Math.min(c.px - 1, Math.floor((y - ty) * c.px)) * c.px + Math.min(c.px - 1, Math.floor((x - tx) * c.px)) }; } return null; }
+  /** Land, water and bridges as a grid (routing/shores.ts): what an estimated way must not cross. A square counts as water when any part of it is; null = no map of the place yet */
+  shores(x0: number, z0: number, step: number, n: number, m: number): Uint8Array | null {
+    const f = this.f, K = 3, U = Array.from({ length: n * K }, (_, i) => tileX(f.lon(x0 + ((i + 0.5) / K) * step), 0)), W = Array.from({ length: m * K }, (_, i) => tileY(f.lat(z0 + ((i + 0.5) / K) * step), 0)), o = new Uint8Array(n * m); let known = false;
+    W.forEach((v, j) => U.forEach((u, i) => { const q = this.at(u, v), k = Math.floor(j / K) * n + Math.floor(i / K); if (q) known = true; if (o[k]) return; if (q ? q.c.sd[q.i] < 0 : !this.blank(u, v) && this.raw(u, v) <= (this.low ? -7 : 0)) o[k] = 1; })); if (!known) return null;
+    const shore = (x: number, z: number) => { const c = this.at(tileX(f.lon(x), 0), tileY(f.lat(z), 0)); return c ? c.c.sd[c.i] : 0; };
+    for (const l of this.roads.values()) for (const r of l) { if (!bridging(r, shore)) continue; const p = r.p; for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], N = Math.ceil(Math.hypot(dx, dz) / (step * 0.4)) || 1; for (let k = 0; k <= N; k++) { const a = Math.floor((p[i - 2] + (dx * k) / N - x0) / step), b = Math.floor((p[i - 1] + (dz * k) / N - z0) / step), q = b * n + a; if (a >= 0 && b >= 0 && a < n && b < m && o[q]) o[q] = r.fast ? (o[q] === 2 ? 2 : 3) : 2; } } }
+    return o;
+  }
 
   mesh(p: FarPlan): FarMesh {
     const f = this.f, { look } = this, L = look.far, y0 = this.area.y0, W = 2 ** CELL_Z * GRID, cov = new Set<number>(p.covered), rim = new Map<number, number>(); p.rim.forEach((k, i) => rim.set(k, i * 4 * (GRID + 1)));
@@ -88,6 +101,7 @@ export class FarLand {
       let deep = z < TOP + 1 || (z < CELL_Z && (d < p.fine || s > Math.max(300, d * p.split))); if (!deep && z < CELL_Z && d < 16000) { // a shore and a rugged mountain need smaller facets
         const u0 = x / 2 ** z, v0 = y / 2 ** z, e = 1 / 2 ** z, h = [0, 0.5, 1].flatMap((b) => [0, 0.5, 1].map((a) => this.raw(u0 + e * a, v0 + e * b))), bend = Math.max(Math.abs(h[4] - (h[0] + h[8]) / 2), Math.abs(h[4] - (h[2] + h[6]) / 2), Math.abs(h[1] - (h[0] + h[2]) / 2), Math.abs(h[5] - (h[2] + h[8]) / 2)); deep = bend > d * 0.03 + 25;
         if (!deep && s > Math.max(300, d * p.split * 0.45)) { const c = this.at(u0 + e / 2, v0 + e / 2), n = this.at(u0 + e * 0.25, v0 + e * 0.25), o = this.at(u0 + e * 0.75, v0 + e * 0.75); for (const q of [c, n, o]) if (q && Math.abs(q.c.sd[q.i]) < s * 0.45) deep = true; }
+        const m = p.map; if (!deep && m && Math.hypot((r.x0 + r.x1) / 2 - m.x, (r.z0 + r.z1) / 2 - m.z) < Math.min(m.r, 9000) + s * 0.7) for (const a of [0.17, 0.5, 0.83]) for (const b of [0.17, 0.5, 0.83]) { const q = this.at(u0 + e * a, v0 + e * b); if (q && Math.abs(q.c.sd[q.i]) < s * 0.25) deep = true; }
       }
       if (!deep && z < CELL_Z && holds(z, x, y)) deep = true;
       if (!deep) { if (gone(z, x, y)) leaves.set(id(z, x, y), 2); else { leaves.set(id(z, x, y), 1); list.push([z, x, y]); } return; } for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) walk(z + 1, x * 2 + i, y * 2 + j);
@@ -100,7 +114,7 @@ export class FarLand {
     const zOf = (v: number) => { let z = rows.get(v); if (z === undefined) { const c = Math.floor(v / GRID), a = f.z(latOfTile(c, CELL_Z)); z = v % GRID ? a + ((f.z(latOfTile(c + 1, CELL_Z)) - a) * (v % GRID)) / GRID : a; rows.set(v, z); } return z; }, xOf = (u: number) => f.x((u / W) * 360 - 180);
     const add = (x: number, y: number, z: number, s: number, q: number) => { X.push(x); Y.push(y); Z.push(z); S.push(s); Q.push(q); return X.length - 1; };
     const field = (u: number, v: number, x: number, z: number): number => {
-      const a = u / W, b = v / W, h = this.raw(a, b), c = this.at(a, b); let s: number, q = 0; if (c) { s = c.c.sd[c.i]; if (s < 0 && c.c.kind[c.i] !== 2) q = h < -20 ? h : Math.max(this.low ? -0.5 : 0, h); } else s = h <= (this.low ? -7 : 0) ? -60 : Math.min(400, h * 12 + 6);
+      const a = u / W, b = v / W, h = this.raw(a, b), c = this.at(a, b); let s: number, q = 0; if (c) { s = c.c.sd[c.i]; if (s < 0 && c.c.kind[c.i] !== 2) q = h < -20 ? h : Math.max(this.low ? -0.5 : 0, h); } else s = this.blank(a, b) ? 400 /* nobody knows: rather land than a sea that is not there */ : h <= (this.low ? -7 : 0) ? -60 : Math.min(400, h * 12 + 6);
       return add(x, (s < 0 ? q : Math.max(h, h < -20 && c ? -440 : 1.2)) - y0, z, s, q - y0);
     };
     /** corner on the grid; on the edge of a bigger neighbour it lies on that neighbour's line, on the edge of a loaded cell on its very ground */

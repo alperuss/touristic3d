@@ -2,6 +2,7 @@
 import type { Leg, Mode, WalkStep } from '../contracts';
 import type { Playback } from './api';
 import { headOf, headSign, legEnd, lineOf, roadName, roadSign, stopName, stopSign, type Ctx } from './ctx';
+import { GO, haltOf } from './i18n';
 import { turnIcon, type IconName } from './icons';
 import { TURN_KEY } from './strip';
 
@@ -21,7 +22,7 @@ export function guideFor(c: Ctx, p: Playback): Guide {
     const d = walked(p, l), steps = l.steps ?? [], now = steps.filter((s) => s.at <= d + 0.5), street = [...now].reverse().find((s) => s.street)?.street ?? '', on = (s: string) => ({ sub: roadName(c, s), loc: roadSign(c, s), subDir: 'auto' as const }), step: WalkStep | undefined = steps.find((s) => s.at > d + 0.5 && s.turn !== 'start'), last = now[now.length - 1];
     if (f.phase === 'crossing') return { ...g, id: `${f.leg}x${last?.at ?? 0}`, icon: 'cross', title: i.t('goCross'), ...on(street) };
     if (f.phase === 'stairs' && last && (last.turn === 'stairsUp' || last.turn === 'stairsDown')) return { ...g, id: `${f.leg}s${last.at}`, icon: turnIcon(last.turn), title: i.t(TURN_KEY[last.turn]), ...on(street), count: i.dist(Math.max(1, last.length - (d - last.at))) };
-    if (!step || step.turn === 'arrive') { const toStop = next?.kind === 'ride' && next.mode !== 'taxi'; return { ...g, id: `${f.leg}e`, icon: toStop ? next.mode! : f.remain < 40 ? 'arrive' : 'straight', title: toStop ? i.t('goStop') : i.t('goStraight'), sub: legEnd(c, l.to), loc: stopSign(c, l.to.stop), subDir: 'auto', count: i.dist(Math.max(1, f.remain)) }; }
+    if (!step || step.turn === 'arrive') { const toStop = next?.kind === 'ride' && next.mode !== 'taxi'; return { ...g, id: `${f.leg}e`, icon: toStop ? next.mode! : f.remain < 40 ? 'arrive' : 'straight', title: toStop ? i.t(GO[haltOf(next.mode)]) : i.t('goStraight'), sub: legEnd(c, l.to), loc: stopSign(c, l.to.stop), subDir: 'auto', count: i.dist(Math.max(1, f.remain)) }; }
     const gap = step.at - d; if (gap > FAR) return { ...g, id: `${f.leg}f${step.at}`, title: i.t('goStraight'), ...on(street), count: i.dist(gap) };
     return { ...g, id: `${f.leg}t${step.at}`, icon: turnIcon(step.turn), title: i.t(TURN_KEY[step.turn]), ...on(step.street ?? street), count: i.dist(Math.max(1, gap)) };
   }
@@ -39,8 +40,8 @@ export function guideFor(c: Ctx, p: Playback): Guide {
     case 'alight': return { ...r, icon: 'alight', title: i.t('alightNow'), sub: stopName(c, l.to.stop, to), loc: stopSign(c, l.to.stop), tone: 'alert' };
     default: {
       if (taxi) return { ...r, id: `${f.leg}ride`, title: i.t('mTaxi'), sub: to, count: i.minutes(Math.max(30, l.t0 + l.duration - p.t)) };
-      if (f.remain <= 1) return { ...r, id: `${f.leg}last`, icon: 'alight', title: i.t('nextIsYours'), sub: to, loc: stopSign(c, l.to.stop), tone: 'alert' };
-      return { ...r, id: `${f.leg}ride`, title: i.t('rideUntil', { n: to }), sub: head, count: i.num(f.remain), unit: i.n('stopsLeft', f.remain) };
+      if (f.remain <= 1) return { ...r, id: `${f.leg}last`, icon: 'alight', title: i.t(mode === 'ferry' ? 'nextPierIsYours' : 'nextIsYours'), sub: to, loc: stopSign(c, l.to.stop), tone: 'alert' };
+      return { ...r, id: `${f.leg}ride`, title: i.getOff(to, haltOf(mode)), sub: head, count: i.num(f.remain), unit: i.n(mode === 'ferry' ? 'piersLeft' : 'stopsLeft', f.remain) };
     }
   }
 }

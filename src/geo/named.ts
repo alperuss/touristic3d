@@ -1,5 +1,6 @@
 /** What a city map writes along the streets: the named edges of one block, joined to lines as long as possible. Runs in the workers. */
 import type { Quarter, StreetLines } from '../contracts';
+import { quarterName } from '../core/names';
 import { latinNames } from './context';
 import { lineLength, simplify, type RoadEdge } from './roads';
 import type { Feat } from './tiles';
@@ -39,11 +40,11 @@ export function chains(list: RoadEdge[]): { pts: number[]; rank: number }[] {
 }
 
 /** squares and offices are no quarters: they have a plate of their own, or nobody says these names */
-const NOT_ONE = /^(place|cour|rue|square|esplanade|rond-point|allée|piazza|piazzale|largo|plaza|plaça|praça|platz|πλατεία|пл\.|площадь|ميدان|แขวง|เขต|ชุมชน)(\s|(?=\p{Script=Thai}))|(\s|-)(square|meydanı|mahallesi|circle|platz|plein|kwartier \d+)$|(plein|platz|markt)$|arrondissement|community board|kommissariat|丁目|\d{2}/iu;
+const NOT_ONE = /^(place|cour|rue|square|esplanade|rond-point|allée|piazza|piazzale|largo|plaza|plaça|praça|platz|πλατεία|пл\.|площадь|ميدان|แขวง|เขต|ชุมชน)(\s|(?=\p{Script=Thai}))|(\s|-)(square|meydanı|circle|platz|plein|kwartier \d+)$|(plein|platz|markt)$|arrondissement|community board|kommissariat|丁目|\d{2}/iu;
 /** Quarters of a town, the best known first: those that many languages have a name for. Only what comes from OpenStreetMap. */
 export function quartersOf(list: Feat[], country: string): Quarter[] {
   const best = new Map<string, Quarter>(), latin = new Map(latinNames(list, country)); for (const f of list) {
-    if (f.type !== 1 || !f.name || NOT_ONE.test(f.name) || !(/^(macrohood|neighborhood|microhood)$/.test(f.sub) || (f.sub === 'locality' && f.cls !== 'city' && f.cls !== 'hamlet')) || !/OpenStreetMap/.test(String(f.p.sources ?? '')) || /geoBoundaries/.test(String(f.p.sources))) continue;
-    const w = Object.keys(f.json<{ common?: object }>('names')?.common ?? {}).length + (f.p.wikidata ? 5 : 0) + (f.sub === 'macrohood' ? 2 : f.sub === 'locality' ? 5 : 0), o = best.get(f.name); if (!o || o.w < w) best.set(f.name, { name: f.name, latin: latin.get(f.name), x: f.parts[0][0], z: f.parts[0][1], w });
+    const name = quarterName(f.name ?? ''); if (f.type !== 1 || !name || NOT_ONE.test(f.name!) || NOT_ONE.test(name) || !(/^(macrohood|neighborhood|microhood)$/.test(f.sub) || (f.sub === 'locality' && f.cls !== 'city' && f.cls !== 'hamlet')) || !/OpenStreetMap/.test(String(f.p.sources ?? '')) || /geoBoundaries/.test(String(f.p.sources))) continue;
+    const w = Object.keys(f.json<{ common?: object }>('names')?.common ?? {}).length + (f.p.wikidata ? 5 : 0) + (f.sub === 'macrohood' ? 2 : f.sub === 'locality' ? 5 : 0) - (/mahallesi$/i.test(f.name!) ? 20 /* few visitors look for it */ : 0), l = latin.get(f.name!), o = best.get(name); if (!o || o.w < w) best.set(name, { name, latin: l && quarterName(l), x: f.parts[0][0], z: f.parts[0][1], w });
   } return [...best.values()].sort((a, b) => b.w - a.w).slice(0, 90);
 }

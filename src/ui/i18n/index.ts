@@ -1,5 +1,5 @@
 import { getOffTr, walkToTr } from './suffix';
-import type { Lang } from '../../contracts';
+import type { Lang, Mode } from '../../contracts';
 import type { Dict, Plural, PluralKey, TextKey } from './types';
 export type { Dict, Plural, PluralKey, TextKey } from './types';
 
@@ -26,8 +26,13 @@ export function detectLang(): Lang {
 export type Params = Record<string, string | number>;
 const fill = (s: string, p?: Params) => (p ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in p ? String(p[k]) : m)) : s);
 
+/** what people call the place where one gets in: a stop in the street, a station of the metro, one of the railway, a pier */
+export type Halt = 'stop' | 'station' | 'rail' | 'pier';
+export const haltOf = (m: Mode | undefined): Halt => (m === 'ferry' ? 'pier' : m === 'rail' ? 'rail' : m === 'metro' || m === 'monorail' || m === 'funicular' ? 'station' : 'stop');
+export const GO: Record<Halt, TextKey> = { stop: 'goStop', station: 'goStation', rail: 'goStation', pier: 'goPier' };
+const WALK: Record<Halt, TextKey> = { stop: 'fWalkStop', station: 'fWalkStation', rail: 'fWalkRail', pier: 'fWalkPier' };
 /** names that say already what they are */
-const STATION = /(^|[\s-])(station|stop|pier|terminal|gare|bahnhof|hbf|stazione|estaci[oó]n|iskelesi|durağı|istasyonu|вокзал|станция)($|[\s)-])|[駅站]$|^محطة/iu;
+const STATION = /(^|[\s-])(station|stop|pier|terminal|gare|bahnhof|hauptbahnhof|hbf|stazione|estaci[oó]n|iskelesi|durağı|istasyonu|вокзал|станция)($|[\s)-])|bahnhof$|[駅站]$|^محطة/iu;
 
 /** Text and number formatting of one language. */
 export class I18n {
@@ -40,8 +45,9 @@ export class I18n {
   t = (k: TextKey, p?: Params): string => fill(this.d[k], p);
   /** walk to a stop or a place; `turkish`: the name is spelled the Turkish way, so its case ending is known */
   /** the same with the distance: "Walk 370 m to the Karaköy stop" */
-  walkFor(d: string, n: string, stop: boolean, turkish: boolean): string { return !n ? `${this.t('mWalk')}, ${d}` : this.lang === 'tr' ? walkToTr(n, stop, turkish, d) : this.t(stop && !STATION.test(n) ? 'fWalkStop' : 'fWalk', { d, n }); }
-  getOff(n: string): string { return this.lang === 'tr' ? getOffTr(n) : this.t('getOff', { n }); }
+  walkFor(d: string, n: string, halt: Halt | null, turkish: boolean): string { return !n ? `${this.t(halt ? GO[halt] : 'mWalk')}, ${d}` : this.lang === 'tr' ? walkToTr(n, halt, turkish, d) : this.t(halt && !STATION.test(n) ? WALK[halt] : 'fWalk', { d, n }); }
+  /** `n` empty: the name cannot be read by this visitor */
+  getOff(n: string, halt: Halt = 'stop'): string { return !n ? this.t('alightNow') : this.lang === 'tr' ? getOffTr(n, halt) : this.t('getOff', { n }); }
   /** text for a count; {n} is the count */
   n = (k: PluralKey, n: number, p?: Params): string => { const f: Plural = this.d[k]; this.rules ??= new Intl.PluralRules(this.locale); return fill(f[this.rules.select(n)] ?? f.other, { n: this.num(n), ...p }); };
   private fmt(key: string, o: Intl.NumberFormatOptions) { let f = this.nf.get(key); if (!f) this.nf.set(key, f = new Intl.NumberFormat(this.locale, o)); return f; }

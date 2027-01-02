@@ -11,7 +11,7 @@ import { append, before, outside, straight, treePath, walkSeconds, walkTree, typ
 export interface RouteEnd { x: number; y: number; z: number; name: string; names?: { en?: string }; place?: string; /** y is not known yet: the ground there is not loaded */ guess?: boolean; /** metres across, of a building or monument */ size?: number }
 export type Hop = { kind: 'walk' } | { kind: 'ride'; pattern: number; from: number; to: number } | { kind: 'taxi' };
 /** `ends`: pavement nodes where the trip starts and ends */
-export interface Itinerary { hops: Hop[]; tags: RouteTag[]; score: number; ends: [number, number]; sea?: boolean /* no road known to go there */; main?: boolean /* its ends lie on the next real street, not on the nearest path */ }
+export interface Itinerary { hops: Hop[]; tags: RouteTag[]; score: number; ends: [number, number]; sea?: boolean /* no road known to go there */; main?: boolean /* its ends lie on the next real street, not on the nearest path */; guess?: boolean /* some of its ways are only estimated */ }
 export interface DrivePath { pts: number[]; length: number; time: number }
 
 export interface RouterDeps {
@@ -27,6 +27,8 @@ export interface RouterDeps {
   kerbs?(e: RouteEnd): Kerb[];
   /** are the streets there loaded? Where they are not, walks are estimated from the distance. Without it all of them count as known */
   known?(x: number, z: number): boolean;
+  /** What the map of the whole city says about a way through streets that are not loaded: its metres and its line, around the water. null = water and no bridge, undefined = it does not know */
+  guess?(a: { x: number; z: number }, b: { x: number; z: number }, car: boolean): { length: number; pts: number[] } | null | undefined;
   /** a wall at a person's height, where houses are known */
   solid?(x: number, y: number, z: number): boolean;
 }
@@ -55,7 +57,7 @@ type Parent = { round: number; stop: number; pat: number; from: number; to: numb
 type Calm<T> = Generator<void, T>;
 const run = <T>(g: Calm<T>): T => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
 /** m of street per m of distance, where the streets are not known */
-const WINDING = 1.3, guessed = (d: number) => walkSeconds(Walk.Sidewalk, d * WINDING, 0);
+const WINDING = 1.3, AROUND = 2.4 /* the same for a road when nobody knows where it gets over the water */;
 export class Router {
   private pats: Pat[] = []; private ref: [number, number][] = []; private at: number[][] = []; private near = new Map<number, [number, number][]>(); private grid = new Map<string, number[]>();
   private lines = new Map<string, TransitLine>(); private trees = new Map<string, WalkTree>(); private treesOf = -1; private span = MAX_WALK; private detour = 1.35; private fronts = new Map<number, [node: number, extra: number][]>(); private stands = new Map<string, Kerb | null>();
@@ -97,12 +99,19 @@ export class Router {
   private known(p: { x: number; z: number }) { return this.d.known?.(p.x, p.z) ?? true; }
   /** the way from one to the other leads through streets that are not loaded */
   private dark(a: { x: number; z: number }, b: { x: number; z: number }): boolean { if (!this.d.known) return false; const n = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 200); for (let i = 0; i <= n; i++) if (!this.d.known(a.x + ((b.x - a.x) * i) / (n || 1), a.z + ((b.z - a.z) * i) / (n || 1))) return true; return false; }
+  /** seconds of a walk through streets that are not loaded; Infinity = through water */
+  private guessed(a: { x: number; z: number }, b: { x: number; z: number }): number { const g = this.d.guess?.(a, b, false); return g === null ? Infinity : walkSeconds(Walk.Sidewalk, g ? g.length : Math.hypot(a.x - b.x, a.z - b.z) * WINDING, 0); }
+  /** the line of such a walk */
+  private assumed(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): WalkPath | null {
+    const g = this.dark(a, b) ? this.d.guess?.(a, b, false) : undefined; if (!g) return g === null ? null : straight(a, b); const n = g.pts.length / 2, w = straight(a, b), k = g.length / (w.length || 1); w.length = g.length; w.time = walkSeconds(Walk.Sidewalk, g.length, b.y - a.y); if (n < 3 || !(k > 0)) return w;
+    w.pts = []; w.kinds = []; w.names = []; for (let i = 0; i < n; i++) { w.pts.push(g.pts[i * 2], a.y + ((b.y - a.y) * i) / (n - 1), g.pts[i * 2 + 1]); if (i) { w.kinds.push(Walk.Link); w.names.push(''); } } return w;
+  }
   /** stops with their pavement nodes; none = its streets are not loaded */
   private *stopsAround(e: RouteEnd, max: number): Calm<Map<number, number[]>> { const o = new Map<number, number[]>(), S = this.d.transit.stops; let k = 0; for (let i = 0; i < S.length; i++) { const s = S[i]; if (!this.at[i].length || Math.hypot(s.x - e.x, s.z - e.z) >= max * 1.2) continue; if (!this.known(s)) { o.set(i, []); continue; } const n = this.accessNodes(s); if (n.length) o.set(i, n); if (!(++k & 7)) yield; } return o; }
   /** perceived seconds between a walk tree root and each stop */
   private reach(tree: WalkTree | null, stops: Map<number, number[]>, max: number, e: RouteEnd): Map<number, number> {
     const out = new Map<number, number>(), S = this.d.transit.stops;
-    for (const [i, nodes] of stops) { let best = tree && nodes.length ? Infinity : guessed(Math.hypot(S[i].x - e.x, S[i].z - e.z)); if (tree) for (const n of nodes) best = Math.min(best, tree.cost[n]); if (best < max) out.set(i, best + (S[i].underground ? 75 : 0)); }
+    for (const [i, nodes] of stops) { let best = tree && nodes.length ? Infinity : this.guessed(e, S[i]); if (tree) for (const n of nodes) best = Math.min(best, tree.cost[n]); if (best < max) out.set(i, best + (S[i].underground ? 75 : 0)); }
     return out;
   }
   /** walk trees are kept until the street graph changes: ids stay, but a split edge would cut the paths short */
@@ -166,7 +175,7 @@ export class Router {
   /** walking and public transport between two pavement nodes */
   private *between(a: number, b: number, from: RouteEnd, to: RouteEnd, dist: number, max = MAX_WALK): Calm<Itinerary[]> {
     if ((a < 0 && this.known(from)) || (b < 0 && this.known(to))) return []; this.span = max; const near = dist > 220 /* a cable railway is that short */, sa: Map<number, number[]> = near ? yield* this.stopsAround(from, max) : new Map(), sb: Map<number, number[]> = near ? yield* this.stopsAround(to, max) : new Map(), out: Itinerary[] = []; // first all nodes, then the trees
-    yield; const ta = a >= 0 ? this.tree(a, false, dist < 6000 ? 9000 : max) : null; yield; const tb = b >= 0 ? this.tree(b, true, max) : null; yield; let all = ta && b >= 0 ? Math.min(ta.cost[b], ...(this.fronts.get(b) ?? []).map(([n, c]) => ta.cost[n] + c)) : Infinity; if (all === Infinity && dist < 6000 && this.dark(from, to)) all = guessed(dist); if (Number.isFinite(all)) out.push({ hops: [{ kind: 'walk' }], tags: ['walkOnly'], score: all, ends: [a, b] });
+    yield; const ta = a >= 0 ? this.tree(a, false, dist < 6000 ? 9000 : max) : null; yield; const tb = b >= 0 ? this.tree(b, true, max) : null; yield; let all = ta && b >= 0 ? Math.min(ta.cost[b], ...(this.fronts.get(b) ?? []).map(([n, c]) => ta.cost[n] + c)) : Infinity; if (all === Infinity && dist < 6000 && this.dark(from, to)) all = this.guessed(from, to); if (Number.isFinite(all)) out.push({ hops: [{ kind: 'walk' }], tags: ['walkOnly'], score: all, ends: [a, b] });
     if (near) { const A = this.reach(ta, sa, max, from), B = this.reach(tb, sb, max, to); if (A.size && B.size) { for (const p of PROFILES) { for (const it of this.raptor(p, A, B, all)) out.push({ ...it, ends: [a, b] }); yield; } for (const it of this.direct(A, B)) out.push({ ...it, ends: [a, b] }); } }
     return out;
   }
@@ -247,14 +256,15 @@ export class Router {
   /** null when the itinerary turns out to be impossible. `exact`: all streets are loaded, so a taxi without a drivable way counts as impossible. */
   realize(it: Itinerary, from: RouteEnd, to: RouteEnd, exact = false): RouteOption | null {
     type Point = { p: RouteEnd | TransitStop; nodes: number[]; name: string; stop?: number; place?: string };
-    const legs: Leg[] = [], S = this.d.transit.stops; let t = 0, climb = 0, walk = 0, end: { x: number; z: number } = to;
+    const legs: Leg[] = [], S = this.d.transit.stops; it.guess = false; let wet = false, t = 0, climb = 0, walk = 0, end: { x: number; z: number } = to;
     const door = (e: RouteEnd, i: 0 | 1): Point => ({ p: e, nodes: it.ends[i] >= 0 ? [it.ends[i]] : [], name: e.name, place: e.place });
     const point = (i: number, side: 'start' | 'end'): Point => { // the hop after (side end) or before (side start) this walk
       const h = it.hops[i]; if (!h || h.kind !== 'ride') return side === 'start' ? door(from, 0) : door(to, 1);
       const k = side === 'end' ? h.from : h.to, s = this.pats[h.pattern].stops[k], pose = this.line(h.pattern).pattern.poses?.[k], p = pose ? { ...S[s], ...pose } : S[s]; return { p, nodes: this.accessNodes(p), name: S[s].name, stop: s };
     };
     const stroll = (a: Point, b: Point, car = false): void => {
-      const known = (p: Point) => (p.stop === undefined ? !(p.p as RouteEnd).guess : !Number.isNaN(S[p.stop].heading)), w = this.walkBetween(a, b) ?? (car ? null : straight(a.p, known(a) && known(b) ? b.p : { ...b.p, y: a.p.y })); // heights of stops are unknown until their streets are loaded
+      const known = (p: Point) => (p.stop === undefined ? !(p.p as RouteEnd).guess : !Number.isNaN(S[p.stop].heading)), found = this.walkBetween(a, b), w = found ?? (car ? null : this.assumed(a.p, known(a) && known(b) ? b.p : { ...b.p, y: a.p.y })); // heights of stops are unknown until their streets are loaded
+      if (!found && !car) { it.guess = true; if (!w) wet = true; }
       if (!w || w.length < 1 || (car && w.length > Math.max(1200, 3 * Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z)))) return; // nobody leaves a taxi to walk around a mountain
       legs.push({ kind: 'walk', from: { name: a.name, stop: a.stop, place: a.place }, to: { name: b.name, stop: b.stop, place: b.place }, duration: w.time, distance: w.length, t0: t, path: w.pts, kinds: w.kinds, steps: walkSteps(w) });
       t += w.time; climb += w.climb; walk += w.length; end = { x: w.pts[w.pts.length - 3], z: w.pts[w.pts.length - 1] };
@@ -274,12 +284,12 @@ export class Router {
         const c0 = this.kerb(from, it.ends[0], false), c1 = this.kerb(to, it.ends[1], true), dr = this.d.drive?.(c0 ? { ...from, ...c0 } : from, c1 ? { ...to, ...c1 } : to), n = dr?.pts.length ?? 0; if (!dr && (exact || it.sea)) return null;
         const k0 = dr && n >= 6 ? { x: dr.pts[0], y: dr.pts[1], z: dr.pts[2] } : c0 ?? from, k1 = dr && n >= 6 ? { x: dr.pts[n - 3], y: dr.pts[n - 2], z: dr.pts[n - 1] } : c1 ?? to, far = (e: RouteEnd, k: { x: number; z: number }) => Math.hypot(e.x - k.x, e.z - k.z) > KERB, at = (k: { x: number; y: number; z: number }): Point => { const m = this.d.nearest(k.x, k.z, 80); return { p: { x: k.x, y: k.y, z: k.z, name: '' }, nodes: m >= 0 ? [m] : [], name: '' }; };
         if (far(from, k0)) stroll(door(from, 0), at(k0), true); end = k1;
-        const d = dr?.length ?? Math.hypot(k0.x - k1.x, k0.z - k1.z) * this.detour, ride = dr?.time ?? (d * 1.25) / (6.2 + Math.min(2.5, Math.max(0, d - 9000) / 9000)) + (this.d.kerbs ? 240 : 0) /* old towns: one-way streets, and some way on foot to the car */, wait = 240;
-        legs.push({ kind: 'ride', mode: 'taxi', from: { name: from.name, place: from.place }, to: { name: to.name, place: to.place }, duration: wait + ride, distance: d, t0: t, wait, stopsBetween: 0, path: dr?.pts }); t += wait + ride;
+        const g = dr ? undefined : this.d.guess?.(k0, k1, true), air = Math.hypot(k0.x - k1.x, k0.z - k1.z), d = dr?.length ?? (g === null ? air * AROUND : g?.length ?? air * this.detour), ride = dr?.time ?? (d * 1.25) / (6.2 + Math.min(2.5, Math.max(0, d - 9000) / 9000)) + (this.d.kerbs ? 240 : 0) /* old towns: one-way streets, and some way on foot to the car */, wait = 240;
+        legs.push({ kind: 'ride', mode: 'taxi', from: { name: from.name, place: from.place }, to: { name: to.name, place: to.place }, duration: wait + ride, distance: d, t0: t, wait, stopsBetween: 0, path: dr?.pts }); if (!dr) it.guess = true; t += wait + ride;
         if (far(to, k1)) stroll(at(k1), door(to, 1), true);
       }
     }
-    if (!legs.length) return null;
+    if (!legs.length || wet) return null;
     const rides = legs.filter((l) => l.kind === 'ride'), gap = Math.hypot(to.x - end.x, to.z - end.z);
     return { id: it.hops.map((h) => (h.kind === 'ride' ? `${this.line(h.pattern).pattern.id}.${h.from}-${h.to}` : h.kind)).join('_'), legs, duration: t, walk, transfers: Math.max(0, rides.length - 1), climb, tags: it.tags.slice(), modes: rides.map((l) => l.mode!), ...(gap > KERB ? { gap } : {}) };
   }

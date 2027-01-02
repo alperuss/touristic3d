@@ -10,6 +10,7 @@ import type { Crowd } from '../model/people/crowd';
 import type { SourceDef } from '../geo/worker';
 import { HousesLayer } from '../model/houses';
 import type { Backdrop } from '../model/land/Backdrop';
+import type { ShoreGrid } from '../routing/shores';
 import { GroundLayer } from '../model/land/GroundLayer';
 import { Water } from '../model/land/Water';
 import { Ways } from '../model/land/Ways';
@@ -81,6 +82,10 @@ export class Scenery {
   private land: Promise<Backdrop | null> = Promise.resolve(null); private wish: { x: number; z: number; r: number } | null = null;
   /** resolves with true when the map of the city stands in the picture, with false when it will not come */
   async overview(): Promise<boolean> { const b = await this.land.catch(() => null); return !!b && b.chart(0, 0); }
+  /** a way is being looked for: what is only a nicer view leaves the line to its streets */
+  quiet(on: boolean) { if (this.backdrop) this.backdrop.quiet = on; }
+  /** land, water and bridges of a part of the city, for the search */
+  async shores(g: Omit<ShoreGrid, 'cell'>): Promise<Uint8Array | null> { const b = await this.land.catch(() => null); return b ? b.shores(g).catch(() => null) : null; }
   /** the way that is shown lies in this circle: the overview covers it, null = what is around the visitor */
   survey(w: { x: number; z: number; r: number } | null) { this.wish = w; this.backdrop?.survey(w); }
   /** what street furniture needs to know about its surroundings */

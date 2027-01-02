@@ -69,7 +69,7 @@ export interface AppActions {
   cancelPick(): void;
 
   // --- routes
-  search(from: Endpoint, to: Endpoint, first?: (r: RouteOption[]) => void /* the same list with estimated walks, much sooner */): Promise<RouteOption[]>;
+  search(from: Endpoint, to: Endpoint, first?: (r: RouteOption[]) => string | void /* the same list with estimated walks, much sooner, and again when the one that is shown (its id is the answer) is exact */): Promise<RouteOption[]>;
   /**
    * Draws the way on the 3D map and plays its film from above (src/tour/tour.ts) at once: the whole trip in half a minute.
    * This is the main thing the app shows. The UI gets UiHandle.tour() every frame and shows the steps with it. null = nothing.

@@ -3,7 +3,7 @@ export { GroundLayer } from './GroundLayer';
 export { Water, type BlockPart } from './Water';
 export { Bridges } from './Bridges';
 export { Ways, wayLift } from './Ways';
-export { Backdrop } from './Backdrop';
+export { Backdrop, fetchAhead } from './Backdrop';
 export { lookOf, type LandLook } from './palette';
 export { LIFT } from './surface';
 export { RAIL_TOP } from './tracks';

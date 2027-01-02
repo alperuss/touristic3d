@@ -14,7 +14,7 @@ export const ja: Dict = {
   stData: '地図データ', stWorld: '道路と建物', stTransit: '停留所と路線', stFinish: '仕上げ', stReady: '準備完了',
   buildNote: '街はオープンな地図データから、お使いの端末の中で組み立てられます。大都市は少し時間がかかります。',
   // --- steps of a trip, and a graphics card that stopped
-  sWalk: '歩く', sToStop: '停留所へ', sWait: '待つ', sBoard: '乗る', sRide: '移動', sChange: '乗り換え', sArrive: '到着',
+  sWalk: '歩く', sToStop: '停留所へ', sToStation: '駅へ', sToPier: '桟橋へ', sWait: '待つ', sBoard: '乗る', sRide: '移動', sChange: '乗り換え', sArrive: '到着',
   tripSoon: '旅の準備をしています。少しお待ちください…', gpuPause: 'まもなく表示が戻ります…', problemGpuTitle: '画面が止まりました', problemGpu: 'グラフィックカードが一時停止しました。負荷が高いと起こることがあります。失われたものはありません。軽い設定でもう一度始めると、なめらかに動くはずです。', retryLight: '軽い設定で再開', problemWebglTitle: 'ここでは3Dを表示できません',
   problemTitle: '読み込めませんでした', problemOffline: 'インターネットに接続されていないようです。地図データはその場で読み込むため、接続が必要です。',
   problemWebgl: 'このブラウザーは3Dグラフィックス（WebGL 2）に対応していません。Chrome、Edge、Firefox、Safariの最新版を試すか、ブラウザーの設定でハードウェアアクセラレーションを有効にしてください。',
@@ -34,21 +34,21 @@ export const ja: Dict = {
   airport: '空港', pier: '桟橋', hotel: 'ホテル', building: '建物', nature: '自然', other: '見どころ',
 
   // --- the film from above: one sentence for every step
-  fOpen: '{n}まで合計{t}', fWalk: '{n}まで{d}歩く', fWalkStop: '「{n}」の乗り場まで{d}歩く', fWalkTaxi: 'タクシーまで{d}歩く', fTake: '{l}の{h}方面に乗る', fTakeLine: '{l}に乗る', fTaxi: 'タクシーに乗る', fRide: { other: '{n}区間乗車、{t}' }, fDrive: '{d}乗車、{t}', fEvery: '{t}間隔', fWait: '待ち時間 約{t}', fDone: '到着です。合計{t}', stepsTitle: '行き方の手順', closer: '近くで見る', backToWay: '道のりに戻る', seeking: '検索中…', print: '手順を印刷',
+  fOpen: '{n}まで合計{t}', fWalk: '{n}まで{d}歩く', fWalkStop: '「{n}」の乗り場まで{d}歩く', fWalkStation: '{n}駅まで{d}歩く', fWalkRail: '{n}駅まで{d}歩く', fWalkPier: '{n}桟橋まで{d}歩く', fWalkTaxi: 'タクシーまで{d}歩く', fTake: '{l}の{h}方面に乗る', fTakeLine: '{l}に乗る', fTaxi: 'タクシーに乗る', fRide: { other: '{n}区間乗車、{t}' }, fRidePier: { other: '船で桟橋{n}つ先まで、{t}' }, fCross: 'フェリーで渡る、{t}', fDrive: '{d}乗車、{t}', fEvery: '{t}間隔', fWait: '待ち時間 約{t}', fDone: '到着です。合計{t}', stepsTitle: '行き方の手順', closer: '近くで見る', backToWay: '道のりに戻る', seeking: '検索中…', print: '手順を印刷',
 
   waysTitle: '行き方', searching: '最適な行き方を探しています…', noRoutes: 'この2地点を結ぶ道が見つかりません。通りに近い出発地をお試しください。',
   noTransit: 'この地域には公共交通のオープンデータがまだないため、徒歩とタクシーを表示しています。',
   fewTransit: 'この街の公共交通データはまだ不完全です。現地にはここに出ていない路線もあるかもしれません。', goneTaxi: 'タクシーを一覧から外しました。この地図では二つの場所を結ぶ道路が見つかりません。間に水面があるか、データが欠けている可能性があります。', goneTrip: 'この行き方を一覧から外しました。途中の道が地図にありません。ほかの行き方か、別の出発地をお試しください。', stopPlain: '停留所',
   fastest: '最速', fastestPublic: '公共交通で最速', lessWalking: '歩きが少ない', fewestTransfers: '乗り換えが少ない', scenic: '景色がよい', walkOnly: '徒歩', rail: '鉄道', busTag: 'バス', ferryTag: '船', taxiTag: 'タクシー', lastByCable: '最後はロープウェイ、{d}',
   onFoot: '徒歩{d}', uphill: '上り{n}', transfersN: { other: '乗り換え{n}回' }, direct: '直通',
-  details: '詳細', wait: '待ち時間 {t}', approx: '目安', towards: '{h}方面', getOff: '{n}で下車', stopsN: { other: '{n}駅' },
+  details: '詳細', wait: '待ち時間 {t}', approx: '目安', towards: '{h}方面', getOff: '{n}で下車', stopsN: { other: '{n}駅' }, piersN: { other: '桟橋{n}か所' },
   via: '{s}経由', estimate: '所要時間と運行間隔は目安です。リアルタイムの時刻表ではありません。', start: '出発地', destination: '目的地',
   mWalk: '徒歩', mBus: 'バス', mTrolleybus: 'トロリーバス', mTram: '路面電車', mMetro: '地下鉄', mRail: '電車', mFunicular: 'ケーブルカー', mMonorail: 'モノレール', mFerry: 'フェリー', mTaxi: 'タクシー',
 
   goStart: '出発', goStraight: '直進', goLeft: '左に曲がる', goRight: '右に曲がる', goSlightLeft: '左方向へ', goSlightRight: '右方向へ', goCross: '道路を渡る',
-  goStairsUp: '階段を上る', goStairsDown: '階段を下りる', goBridge: '橋を渡る', goUnderpass: '地下道を通る', goArrive: '到着です', goStop: '停留所へ',
-  waitFor: 'ここで待つ', boardNow: '乗車', alightNow: 'ここで下車', rideUntil: '{n}で下車', nextIsYours: '次で下車',
-  gate: '改札にカードをタッチ', descend: 'ホームへ下りる', ascend: '地上へ出る', taxiWait: 'タクシーが向かっています', nextStop: '次は', yourStop: '降りる場所', stopsLeft: { other: '駅先' },
+  goStairsUp: '階段を上る', goStairsDown: '階段を下りる', goBridge: '橋を渡る', goUnderpass: '地下道を通る', goArrive: '到着です', goStop: '停留所へ', goStation: '駅へ', goPier: '桟橋へ',
+  waitFor: 'ここで待つ', boardNow: '乗車', alightNow: 'ここで下車', nextIsYours: '次で下車',
+  gate: '改札にカードをタッチ', descend: 'ホームへ下りる', ascend: '地上へ出る', taxiWait: 'タクシーが向かっています', nextStop: '次は', yourStop: '降りる場所', stopsLeft: { other: '駅先' }, nextPier: '次の桟橋', yourPier: '降りる桟橋', nextPierIsYours: '次の桟橋で下船', piersLeft: { other: 'つ先の桟橋' },
 
   play: '再生', pause: '一時停止', prevLeg: '前の区間', nextLeg: '次の区間', speed: '速度', timeline: '旅のタイムライン', camera: 'カメラ', camTps: '後ろから', camFps: '自分の目線', camBird: '上空から', camCinema: '映画風', camFree: '自由',
   dayTime: '時刻', soundOn: '音声オン', soundOff: '音声オフ', exit: '旅を終える', recenter: '旅行者に戻る', ofTotal: '{a} / {b}', tip: '知っておくと便利',
@@ -65,10 +65,10 @@ export const ja: Dict = {
   wayBack: '帰り道', anotherPlace: '別の場所', playAgain: 'もう一度見る',
 
   language: '言語', quality: '画質', qAuto: '自動', qLow: '軽い', qMedium: '中', qHigh: '高', qUltra: '最高', qNote: '自動は端末の性能に合わせます。',
-  labels: '3D表示の地名', labelsNote: '見どころ、停留所、通り', sound: '音', soundNote: '街の音、乗り物、案内放送', keys: 'キーボード',
-  kPlay: '再生・一時停止', kSeek: '10秒戻る・進む', kLeg: '前・次の区間', kCamera: 'カメラを切り替える', kSound: '音', kEsc: '閉じる・戻る', space: 'スペース',
+  labels: '地図上の名前', labelsNote: '見どころ、停留所、通り', sound: '音', soundNote: '通りで：街の音、乗り物、案内放送', keys: 'キーボード',
+  kPlay: '再生・一時停止', kSeek: '少し戻る・進む', kLeg: '前・次の手順', kCamera: 'カメラを切り替える（通りで）', kSound: '音', kEsc: '閉じる・戻る', space: 'スペース',
 
-  abIntro: 'Touristic3Dは、世界中どこでも、実在の街の3Dモデルの中で旅を予行演習できるアプリです。モデルはオープンな地図データから端末内でその場で作られます。',
+  abIntro: 'Touristic3Dは、世界中どこでも、見どころまでの行き方を、実在の街の3Dモデルを上空から見る短い映像で案内します。通りの名前、停留所、路線番号もわかります。「近くで見る」を押すと、通りに降りて歩けます。モデルはオープンな地図データから端末内でその場で作られます。',
   abOwn: '形、乗り物、人、アイコン、音はすべてこのアプリのために作られました。写真、衛星画像、企業の塗装、ロゴは使用していません。',
   abEst: '所要時間、待ち時間、運行間隔は目安で、リアルタイムではありません。大切な移動の前には交通事業者にご確認ください。',
   abAff: 'Touristic3Dは独立したアプリで、交通事業者、都市、観光施設とは関係ありません。名称と路線番号は道案内のためにだけ使っています。',

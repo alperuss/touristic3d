@@ -42,7 +42,8 @@
 .t3 .gh { display: block; height: 13px; width: 100%; max-width: 230px; border-radius: 7px; background: var(--tint); animation: t3-ghost 1.2s ease-in-out infinite alternate; } .t3 .gh-t .gh { height: 24px; width: 180px; margin: 3px 0; } .t3 .fm-s .gh { width: 230px; height: 11px; margin-top: 5px; } .t3 .gh-p { pointer-events: none; }
 .t3 .seek { padding: 10px 10px 12px; } .t3 .seek p { margin-top: 10px; color: var(--ink-2); }
 
-/* the steps to read */
+/* the steps to read. The way into the street has its button on the picture; only the open sheet of a phone hides that one */
+.t3 .quick .down { display: none; }
 .t3 .fs-l { padding: 6px 10px 2px; } .t3 .fs { position: relative; }
 .t3 .fs-b { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 6px 10px; border-radius: 13px; transition: background .15s; } .t3 .fs-b:hover { background: var(--paper); } .t3 .fs-b[aria-current] { background: var(--tint); }
 .t3 .fs-i { width: 34px; height: 34px; border-radius: 11px; background: var(--tint); color: var(--ink); } .t3 .fs-i[data-n] { border-radius: 50%; } .t3 .fs-i[data-tone='ride']:not([data-n]) { background: var(--tint); color: var(--ink); } .t3 .fs-i b { font: 600 16px/1 var(--display); }
@@ -56,13 +57,14 @@
 @media (max-width: 719px) {
   .t3 .film { position: relative; padding: 20px 14px 0; } .t3 .fm-run { inset-inline: 40%; top: 9px; height: 4px; border-radius: 2px; z-index: 3; }
   .t3 .fm-say { gap: 12px; height: 74px; } /* two lines and one more: the sheet and with it the picture stay as they are from step to step */ .t3 .fm-i { width: 46px; height: 46px; } .t3 .fm-t { font-size: 19px; line-height: 1.2; } .t3 .fm-t.long { font-size: 17px; line-height: 1.18; } .t3 .fm-s { font-size: 14px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .t3 .fm-s.two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
-  .t3 .fm-row { gap: 14px; margin-top: 2px; } .t3 .fm-min { display: none; } .t3 .fm-row .sq.big { width: 46px; height: 46px; } .t3 .fm-end { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -14px; padding: 14px 14px 12px; } .t3 .fm-end .btn { flex: none; padding-inline: 14px; }
+  .t3 .fm-row { gap: 14px; margin-top: 2px; } .t3 .fm-min { display: none; } .t3 .fm-row .sq.big { width: 46px; height: 46px; } /* what next: four in one row, the word below its sign, as high as the row of ways that it stands for */
+  .t3 .fm-end { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 4px 0 6px; } .t3 .fm-end .btn { flex-direction: column; justify-content: flex-start; gap: 3px; min-height: 57px; padding: 7px 2px 5px; border-radius: 14px; font-size: 12.5px; line-height: 1.15; text-align: center; white-space: normal; overflow-wrap: anywhere; } .t3 .fm-end .btn .ic { width: 21px; height: 21px; }
   .t3 .film.over + .picks { display: none; } /* the same height as before: the picture does not jump. The other ways are one swipe away */ .t3 .panel:not([data-snap='low']) .film.over + .picks { display: flex; }
   .t3 .fabs { inset-inline: var(--gap); max-width: none; }
   .t3 .trip, .t3[dir='rtl'] .trip { position: absolute; top: calc(var(--gap) + var(--st)); inset-inline: var(--gap) calc(var(--gap) + 52px); padding: 0; padding-inline-end: 16px; min-height: 44px; border-radius: 22px; background: var(--card); box-shadow: var(--lift-s); pointer-events: auto; } .t3 .trip h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-block: 3px; font: 600 14.5px/1.22 var(--text); letter-spacing: 0; } .t3 .trip h1 .ic { margin-inline: 5px; vertical-align: -2px; }
   .t3[data-screen='routes'] .tools [data-a='hour'] { display: none; } /* the picture first */
-  .t3 .picks { display: flex; gap: 7px; padding: 6px 14px 8px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; } .t3 .pick { flex: none; width: auto; grid-template-columns: auto auto; justify-content: start; gap: 3px 9px; min-height: 56px; padding: 6px 12px; } .t3 .pk-t { font-size: 16px; } .t3 .pk-w { grid-row: 1; grid-column: 2; justify-self: end; font-size: 13px; } .t3 .pk-l { grid-column: 1 / -1; flex-wrap: nowrap; } .t3 .pk-g { display: none; } .t3 .pick .badge { height: 21px; font-size: 12.5px; padding-inline: 6px; } .t3 .gh-p { width: 116px; } .t3 .gh-p .gh { grid-column: 1 / -1; width: 90px; }
-  .t3:has(.panel[data-snap='full']:not([hidden])) :is(.fabs, .trip) { visibility: hidden; }
+  .t3 .picks { display: flex; gap: 7px; padding: 6px 14px 8px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; } .t3 .pick { flex: none; width: auto; grid-template-columns: auto auto; justify-content: start; gap: 3px 9px; min-height: 56px; padding: 6px 12px; } .t3 .pk-t { font-size: 16px; } .t3 .pk-w { grid-row: 1; grid-column: 2; justify-self: end; font-size: 13px; } .t3 .pk-l { grid-column: 1 / -1; flex-wrap: nowrap; } .t3 .pk-g { display: none; } .t3 .pick .badge { height: 21px; font-size: 12.5px; padding-inline: 6px; } .t3 .pick :is(.pk-t, .pk-w) { transition: opacity .15s; } .t3 .pick .cut { opacity: 0; } /* half a number tells something else */ .t3 .gh-p { width: 116px; } .t3 .gh-p .gh { grid-column: 1 / -1; width: 90px; }
+  .t3:has(.panel[data-snap='full']:not([hidden])) :is(.fabs, .trip) { visibility: hidden; } .t3 .panel[data-snap='full'] .quick .down { display: inline-flex; }
 }
 /* on paper: the steps and nothing else */
 @media print {

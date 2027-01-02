@@ -4,7 +4,7 @@ import { sightList } from '../geo/places';
 import type { Description, Endpoint } from './api';
 import { GROUPS, badge, catTile, cityName, endIcon, endName, groupOf, lineOf, localName, nameOf, position, stopName, type Ctx } from './ctx';
 import { debounce, fillEl, h, setAttr } from './dom';
-import { fold, matchName, type TextKey } from './i18n';
+import { fold, haltOf, matchName, type TextKey } from './i18n';
 import { icon } from './icons';
 import { isPhone, type Panel } from './panel';
 
@@ -140,7 +140,7 @@ export class Explore {
   }
   private drawStop() {
     const { c } = this, { i } = c, e = this.stop!, lines = (e.lines ?? c.act.transit().stops[e.stop]?.lines ?? []).map((l) => lineOf(c, l)).filter((x) => x !== null);
-    fillEl(this.p.body, h('article', 'card', h('div', 'card-top', h('button', { class: 'sq', a: 'cardBack', 'aria-label': i.t('back') }, icon('back', 22, 'flip')), h('span', 'card-cat', i.t('grpStops'))),
+    fillEl(this.p.body, h('article', 'card', h('div', 'card-top', h('button', { class: 'sq', a: 'cardBack', 'aria-label': i.t('back') }, icon('back', 22, 'flip')), h('span', 'card-cat', i.t(({ stop: 'stopPlain', station: 'station', rail: 'station', pier: 'pier' } as const)[haltOf(e.mode ?? c.act.transit().stops[e.stop]?.mode)]))),
       h('div', 'card-name', h('span', { class: 'tile', style: 'width:52px;height:52px' }, icon(endIcon(e), 30)), h('h2', { dir: 'auto' }, stopName(c, e.stop, e.name))),
       h('div', 'acts', h('button', { class: 'btn go', a: 'goTo', p: e }, icon('arrive', 22), i.t('takeMe')), h('button', { class: 'btn', a: 'startAt', p: e }, icon('start', 20), i.t('startHere'))),
       lines.length > 0 && [h('h3', null, i.t('linesHere')), h('ul', 'lines', lines.slice(0, 24).map((l) => h('li', null, badge(c, l, l.mode), h('span', { dir: 'auto' }, nameOf(c, { name: l.name, names: { en: l.nameEn } })))))]));

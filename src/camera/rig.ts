@@ -56,6 +56,8 @@ export class CameraRig {
   /** the camera of the film from above (src/tour): exactly this view, until the visitor drags the map */
   follow(v: { x: number; y: number; z: number; dist: number; yaw: number; pitch: number }) { const w = this.want; this.at.set(v.x, v.y, v.z); this.dist = v.dist; this.yaw = v.yaw; this.pitch = v.pitch; w.x = v.x; w.z = v.z; w.dist = v.dist; w.yaw = v.yaw; w.pitch = v.pitch; this.flight = 0; this.led = true; }
   private led = false;
+  /** what `c` would see from there: for those who have to know the picture of a moment later */
+  foresee(v: { x: number; y: number; z: number; dist: number; yaw: number; pitch: number }, c: THREE.PerspectiveCamera) { c.position.set(v.x, v.y, v.z).addScaledVector(dir(v.yaw, -Math.max(v.pitch, 0.12), v2), -v.dist); c.position.y = Math.max(c.position.y, this.world.ground(c.position.x, c.position.z) + 2); c.quaternion.setFromRotationMatrix(m4.lookAt(c.position, v1.set(v.x, v.y + 1.5, v.z), UP)); c.updateMatrixWorld(); c.projectionMatrix.copy(this.camera.projectionMatrix); }
   /** somebody took the map into the own hands */ onGrab?: () => void;
 
   // --- input -----------------------------------------------------------------------------

@@ -78,6 +78,8 @@ export class Tour {
     const S = this.legs[p.leg].stops, L = p.m1 - p.m0; if (p.part !== 'ride' || L < 1) return k; if (!S || S.length < 3 || S.length > 14) return smooth(k) * 0.6 + k * 0.4;
     const n = S.length - 1, w = (i: number) => Math.sqrt(Math.max(60, S[i + 1] - S[i])); let sum = 0; for (let i = 0; i < n; i++) sum += w(i); let u = k * sum; for (let i = 0; i < n; i++) { if (u <= w(i) || i === n - 1) { const q = clamp(u / w(i), 0, 1); return clamp((S[i] - S[0] + (S[i + 1] - S[i]) * lerp(q, smooth(q), 0.8)) / Math.max(1, S[n] - S[0]), 0, 1); } u -= w(i); } return 1;
   }
+  /** For visitors who asked their device for less movement: the film as still pictures, the middle of every step; a long step in several. */
+  still(f: number): number { const p = this.piece(f), d = p.f1 - p.f0; if (p.part === 'open') return p.f0; if (p.part !== 'walk' && p.part !== 'ride') return p.f1 - d * 0.05; const n = Math.max(1, Math.round(d / 4.5)), k = Math.min(n - 1, Math.floor(((f - p.f0) / d) * n)); return p.f0 + ((k + 0.5) / n) * d; }
   frame(f: number): TourFrame {
     f = clamp(f, 0, this.length); const p = this.piece(f), k = clamp((f - p.f0) / Math.max(1e-6, p.f1 - p.f0), 0, 1), m = p.m0 + (p.m1 - p.m0) * this.run(p, k), l = this.lines[p.leg], o = { f, part: p.part, leg: p.leg, k, x: 0, y: 0, z: 0, heading: this.ahead, m, speed: 0, trip: lerp(p.t0, p.t1, k), stop: undefined as number | undefined }; if (!l) return o;
     l.at(m, this.a); o.x = this.a.x; o.y = this.a.y; o.z = this.a.z; const span = clamp(l.length * 0.02, 1.5, 12); l.at(m - span, this.a); l.at(m + span, this.b); if (Math.hypot(this.b.x - this.a.x, this.b.z - this.a.z) > 0.05) o.heading = Math.atan2(this.b.x - this.a.x, -(this.b.z - this.a.z));

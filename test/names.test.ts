@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RoadEdge } from '../src/geo/roads';
 import { chains, namedLines, quartersOf } from '../src/geo/named';
 import type { Feat } from '../src/geo/tiles';
-import { along, bow, linesOf, meets, places, plain, rankAt, Shelf, spread, turned, written } from '../src/tour/names';
+import { along, bent, bow, letters, linesOf, meets, places, plain, rankAt, spread, turned, written } from '../src/tour/names';
 
 const edge = (a: string, b: string, pts: number[], name = 'Main Street', o: Partial<RoadEdge> = {}): RoadEdge => ({ id: a + b, seg: a, a, b, pts, len: Math.hypot(pts[pts.length - 2] - pts[0], pts[pts.length - 1] - pts[1]), kind: 'road', cls: 'residential', sub: '', name, osm: [], bridge: false, tunnel: false, covered: false, level: 0, oneway: 0, car: true, foot: true, bus: false, hw: 3, sl: 1, sr: 1, freeL: 9, freeR: 9, speed: 30, lanes: 2, ...o });
 
@@ -51,16 +51,15 @@ describe('the way', () => {
   });
 });
 
-describe('the picture of the words', () => {
-  it('gives room to new words when old ones are idle, never to the cost of shown ones', () => {
-    const s = new Shelf<{ n: number }>(100, 20, 10), w = [0, 1, 2, 3, 4].map((n) => ({ n })), gone: number[] = [], busy = new Set([w[0], w[1]]), put = (i: number) => s.put(w[i], 60, (o) => busy.has(o), (o) => gone.push(o.n)); expect(put(0)).toEqual({ x: 0, y: 0 }); expect(put(1)).toEqual({ x: 0, y: 10 }); expect(put(2)).toBeNull(); busy.delete(w[0]); expect(put(3)).toEqual({ x: 0, y: 0 }); expect(gone).toEqual([0]);
-  });
+describe('the picture of a word', () => {
+  it('is painted again only when the street has bent by about a pixel', () => { expect(bent(0, 0.8)).toBe(0); expect(bent(0, 1.2)).toBe(1); expect(bent(1, 0.4)).toBe(1); expect(bent(1, 0.1)).toBe(0); expect(bent(-3, -4.4)).toBe(-4); });
+  it('keeps marks on their letters', () => { expect(letters('Çağ')).toEqual(['Ç', 'a', 'ğ']); expect(letters('C\u0327a\u0306')).toEqual(['C\u0327', 'a\u0306']); expect(letters('明治通り').length).toBe(4); });
 });
 
 describe('quarters', () => {
   const f = (name: string, sub: string, n: number, o: Partial<{ cls: string; src: string }> = {}) => ({ id: name, layer: 'division', sub, cls: o.cls ?? '', name, type: 1 as const, parts: [[1, 2]], p: { sources: o.src ?? '[{"dataset":"OpenStreetMap"}]' }, json: (k: string) => (k === 'names' ? { common: Object.fromEntries(Array.from({ length: n }, (_, i) => [`l${i}`, name])) } : undefined), tags: {} }) as unknown as Feat;
   it('takes the well-known ones, without squares, offices and foreign sources', () => {
-    const l = quartersOf([f('Karaköy', 'microhood', 6), f('Hobyar Mahallesi', 'macrohood', 9), f('Taksim Meydanı', 'microhood', 20), f('İstanbul', 'locality', 60, { cls: 'city' }), f('Fatih', 'locality', 7, { cls: 'town' }), f('Place de la Concorde', 'microhood', 9), f('Bulaq', 'macrohood', 9, { src: '[{"dataset":"geoBoundaries"}]' }), f('Paris 6e Arrondissement', 'neighborhood', 12), f('Quartier latin', 'macrohood', 9)], 'TR'); expect(l.map((q) => q.name)).toEqual(['Fatih', 'Quartier latin', 'Karaköy']);
+    const l = quartersOf([f('Karaköy', 'microhood', 6), f('Hobyar Mahallesi', 'macrohood', 9), f('Taksim Meydanı', 'microhood', 20), f('İstanbul', 'locality', 60, { cls: 'city' }), f('Fatih', 'locality', 7, { cls: 'town' }), f('Place de la Concorde', 'microhood', 9), f('Bulaq', 'macrohood', 9, { src: '[{"dataset":"geoBoundaries"}]' }), f('Paris 6e Arrondissement', 'neighborhood', 12), f('Quartier latin', 'macrohood', 9)], 'TR'); expect(l.map((q) => q.name)).toEqual(['Fatih', 'Quartier latin', 'Karaköy', 'Hobyar']);
   });
 });
 

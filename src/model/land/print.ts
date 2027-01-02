@@ -12,11 +12,9 @@ import { polygons, type Feat } from '../../geo/tiles';
 import type { LandLook } from './palette';
 import { Pen, type LandMesh } from './pen';
 
-/** level of the road tiles: a city of 15 km across, and what is farther than one looks at once */
-export const STREETS_Z = 11, ROADS_Z = 10;
 export const enum Rank { Main, Second, Street, Track }
 /** x,z pairs in local metres */
-export interface Road { p: number[]; rank: Rank; /** carries a class of its own */ sure: boolean }
+export interface Road { p: number[]; rank: Rank; /** carries a class of its own */ sure: boolean; /** not for people on foot */ fast?: boolean }
 export interface Green { rings: number[][]; mat: Mat.Grass | Mat.Wood }
 /** `cells`: key of a cell, first vertex and number of vertices of its woods, the same of its roads */
 export interface PrintMesh extends LandMesh { cells: Float64Array }
@@ -39,7 +37,7 @@ export function readRoads(segments: Feat[], inside: (x: number, z: number) => bo
     if (f.type !== 2 || f.sub === 'water' || SMALL.has(f.cls)) continue; const rail = f.sub === 'rail'; if (rail && /subway|funicular/.test(f.cls)) continue;
     if (`${f.p.road_flags ?? ''}${f.p.rail_flags ?? ''}`.includes('is_tunnel') && [...(f.json<{ values?: string[]; between?: number[] }[]>('road_flags') ?? []), ...(f.json<{ values?: string[]; between?: number[] }[]>('rail_flags') ?? [])].some((q) => q.values?.includes('is_tunnel') && (!q.between || q.between[1] - q.between[0] > 0.5))) continue;
     for (const p of f.parts) {
-      const r: Road = { p, rank: rail ? Rank.Track : CLASS[f.cls] ?? Rank.Street, sure: !!f.cls || rail }; if (rail && f.cls !== 'tram') for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], n = Math.ceil(Math.hypot(dx, dz) / 15) || 1; for (let k = 0; k <= n; k++) { const q = at(p[i - 2] + (dx * k) / n, p[i - 1] + (dz * k) / n); for (const o of [0, 1, -1, 1e6, -1e6]) yard.add(q + o); } }
+      const r: Road = { p, rank: rail ? Rank.Track : CLASS[f.cls] ?? Rank.Street, sure: !!f.cls || rail, fast: rail || f.cls === 'motorway' || f.cls === 'trunk' }; if (rail && f.cls !== 'tram') for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], n = Math.ceil(Math.hypot(dx, dz) / 15) || 1; for (let k = 0; k <= n; k++) { const q = at(p[i - 2] + (dx * k) / n, p[i - 1] + (dz * k) / n); for (const o of [0, 1, -1, 1e6, -1e6]) yard.add(q + o); } }
       (r.sure ? out : blank).push(r);
     }
   }
@@ -67,6 +65,10 @@ export function clip(r: number[], b: PrintBox): number[] {
   let a = r; for (let s = 0; s < 4 && a.length; s++) { const ax = s & 1, lim = [b.x0, b.z0, b.x1, b.z1][s], up = s < 2, o: number[] = [], on = (i: number) => (up ? a[i + ax] >= lim : a[i + ax] <= lim); for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) { const p = on(i), q = on(j); if (p !== q) { const t = (lim - a[j + ax]) / (a[i + ax] - a[j + ax]); const c = a[j + 1 - ax] + (a[i + 1 - ax] - a[j + 1 - ax]) * t; if (ax) o.push(c, lim); else o.push(lim, c); } if (p) o.push(a[i], a[i + 1]); } a = o; } return a.length > 5 ? a : [];
 }
 
+/** a road over water is a bridge, unless it is one of the ferries that have lost their class */
+export function bridging({ p, rank, sure }: Road, shore: (x: number, z: number) => number): boolean {
+  if (!sure || rank === Rank.Street) for (let i = 2; i < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 250) || 1; for (let k = 0; k <= n; k++) if (shore(p[i - 2] + ((p[i] - p[i - 2]) * k) / n, p[i - 1] + ((p[i + 1] - p[i - 1]) * k) / n) < -DEEP) return false; } return true;
+}
 /** everything inside the box, cell by cell, so that each can leave when the real streets come */
 export function buildPrint(box: PrintBox, roads: Road[], greens: Green[], look: LandLook, g: Ground): PrintMesh {
   const cells = new Map<number, { green: [number[][], Mat][]; way: [number, number, number, number, Rank][] }>(), at = (k: number) => { let c = cells.get(k); if (!c) cells.set(k, (c = { green: [], way: [] })); return c; }, M = 2 ** CELL_Z, inBox = (x: number, z: number) => x > box.x0 && x < box.x1 && z > box.z0 && z < box.z1;
@@ -75,7 +77,7 @@ export function buildPrint(box: PrintBox, roads: Road[], greens: Green[], look: 
     const a = g.cell(x0, z0), b = g.cell(x1, z1); for (let y = Math.floor(a / M); y <= Math.floor(b / M); y++) for (let x = a % M; x <= b % M; x++) { const k = y * M + x, r = g.rect(k), c = rings.map((q) => clip(q, r)); if (c[0].length) at(k).green.push([c.filter((q) => q.length), mat]); }
   }
   for (const { p, rank, sure } of roads) {
-    let wet = false; if (!sure || rank === Rank.Street) for (let i = 2; i < p.length && !wet; i += 2) { const n = Math.ceil(Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 250) || 1; for (let k = 0; k <= n && !wet; k++) wet = g.shore(p[i - 2] + ((p[i] - p[i - 2]) * k) / n, p[i - 1] + ((p[i + 1] - p[i - 1]) * k) / n) < -DEEP; } if (wet) continue;
+    if (!bridging({ p, rank, sure }, g.shore)) continue;
     for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], n = Math.ceil(Math.hypot(dx, dz) / 160) || 1; for (let k = 0; k < n; k++) { const a = k / n, b = (k + 1) / n, x = p[i - 2] + dx * (a + b) / 2, z = p[i - 1] + dz * (a + b) / 2; if (inBox(x, z)) at(g.cell(x, z)).way.push([p[i - 2] + dx * a, p[i - 1] + dz * a, p[i - 2] + dx * b, p[i - 1] + dz * b, rank]); } }
   }
   const P = new Pen(), list = new Float64Array(cells.size * 5); let n = 0;

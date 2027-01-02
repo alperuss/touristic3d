@@ -1,7 +1,7 @@
 /** The trip as a few steps on one line: to the stop, wait, ride, change, walk, arrive. Pure functions, so they can be tested. */
 import type { Leg, Mode } from '../contracts';
 import type { Tour, TourPart } from '../tour/tour';
-import type { TextKey } from './i18n';
+import { haltOf, type TextKey } from './i18n';
 import type { IconName } from './icons';
 
 export interface Step { key: TextKey; icon: IconName; /** seconds */ t0: number; t1: number; leg: number; ride?: { line: string | undefined; mode: Mode } }
@@ -12,7 +12,7 @@ export function stepsOf(legs: readonly Leg[], duration: number): Step[] {
   const out: Step[] = [], end = legs.length ? legs[legs.length - 1].t0 + legs[legs.length - 1].duration : 0, last = Math.max(end, duration);
   legs.forEach((l, k) => {
     const t0 = l.t0, t1 = legs[k + 1]?.t0 ?? end, next = legs[k + 1];
-    if (l.kind === 'walk') { const change = legs[k - 1]?.kind === 'ride' && next?.kind === 'ride' && next.mode !== 'taxi'; out.push({ key: change ? 'sChange' : next?.kind === 'ride' && next.mode !== 'taxi' ? 'sToStop' : 'sWalk', icon: change ? 'transfer' : 'walk', t0, t1, leg: k }); return; }
+    if (l.kind === 'walk') { const change = legs[k - 1]?.kind === 'ride' && next?.kind === 'ride' && next.mode !== 'taxi'; out.push({ key: change ? 'sChange' : next?.kind === 'ride' && next.mode !== 'taxi' ? ({ stop: 'sToStop', station: 'sToStation', rail: 'sToStation', pier: 'sToPier' } as const)[haltOf(next.mode)] : 'sWalk', icon: change ? 'transfer' : 'walk', t0, t1, leg: k }); return; }
     const mode = l.mode ?? 'bus', wait = Math.min(l.wait ?? 0, t1 - t0), cut = wait >= SHORT ? t0 + wait : t0; if (cut > t0) out.push({ key: 'sWait', icon: 'clock', t0, t1: cut, leg: k }); out.push({ key: 'sRide', icon: mode, t0: cut, t1, leg: k, ride: { line: l.line, mode } });
   });
   for (let i = out.length - 2; i > 0; i--) { const s = out[i]; if (s.key === 'sChange' && s.t1 - s.t0 < SHORT) { out[i + 1].t0 = s.t0; out.splice(i, 1); } } // from one platform to the next

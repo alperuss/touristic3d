@@ -14,7 +14,7 @@ export const zh: Dict = {
   stData: '地图数据', stWorld: '街道和建筑', stTransit: '车站和线路', stFinish: '最后修饰', stReady: '就绪',
   buildNote: '城市由开放地图数据在你的设备上实时搭建。大城市需要稍长时间。',
   // --- steps of a trip, and a graphics card that stopped
-  sWalk: '步行', sToStop: '走到车站', sWait: '候车', sBoard: '上车', sRide: '乘车', sChange: '换乘', sArrive: '到达',
+  sWalk: '步行', sToStop: '走到车站', sToStation: '走到车站', sToPier: '走到码头', sWait: '候车', sBoard: '上车', sRide: '乘车', sChange: '换乘', sArrive: '到达',
   tripSoon: '正在准备行程，请稍候…', gpuPause: '画面马上恢复…', problemGpuTitle: '画面停住了', problemGpu: '显卡暂时停止了工作，负载过高时可能会这样。没有任何内容丢失：用轻量设置重新开始，应该就能流畅运行。', retryLight: '用轻量设置重新开始', problemWebglTitle: '这里无法启动 3D',
   problemTitle: '加载失败', problemOffline: '似乎没有网络连接。地图数据是实时加载的，因此需要联网。',
   problemWebgl: '此浏览器不提供 3D 图形（WebGL 2）。请使用最新版的 Chrome、Edge、Firefox 或 Safari，或在浏览器设置中开启硬件加速。',
@@ -34,21 +34,21 @@ export const zh: Dict = {
   airport: '机场', pier: '码头', hotel: '酒店', building: '建筑', nature: '自然', other: '景点',
 
   // --- the film from above: one sentence for every step
-  fOpen: '到{n}共{t}', fWalk: '步行{d}到{n}', fWalkStop: '步行{d}到{n}站', fWalkTaxi: '步行{d}到出租车', fTake: '乘坐{l}，开往{h}', fTakeLine: '乘坐{l}', fTaxi: '乘坐出租车', fRide: { other: '坐{n}站，{t}' }, fDrive: '行驶{d}，{t}', fEvery: '每{t}一班', fWait: '约等{t}', fDone: '到了，全程{t}', stepsTitle: '分步说明', closer: '走近看看', backToWay: '回到路线', seeking: '搜索中…', print: '打印步骤',
+  fOpen: '到{n}共{t}', fWalk: '步行{d}到{n}', fWalkStop: '步行{d}到{n}站', fWalkStation: '步行{d}到{n}站', fWalkRail: '步行{d}到{n}站', fWalkPier: '步行{d}到{n}码头', fWalkTaxi: '步行{d}到出租车', fTake: '乘坐{l}，开往{h}', fTakeLine: '乘坐{l}', fTaxi: '乘坐出租车', fRide: { other: '坐{n}站，{t}' }, fRidePier: { other: '乘船{n}站，{t}' }, fCross: '乘渡轮过去，{t}', fDrive: '行驶{d}，{t}', fEvery: '每{t}一班', fWait: '约等{t}', fDone: '到了，全程{t}', stepsTitle: '分步说明', closer: '走近看看', backToWay: '回到路线', seeking: '搜索中…', print: '打印步骤',
 
   waysTitle: '怎么去', searching: '正在寻找最佳路线…', noRoutes: '两点之间没有找到路线。请选择离街道更近的起点。',
   noTransit: '这一地区暂无开放的公共交通数据，因此只显示步行和出租车。',
   fewTransit: '这座城市的公共交通数据还不完整。当地的线路可能比这里显示的更多。', goneTaxi: '我们已从列表中去掉出租车：地图上没有道路连接这两个地点，中间可能隔着水，也可能是数据缺失。', goneTrip: '我们已从列表中去掉这条路线：地图上缺少其中一段。请试试其他方式或换一个起点。', stopPlain: '车站',
   fastest: '最快', fastestPublic: '公共交通最快', lessWalking: '少走路', fewestTransfers: '换乘最少', scenic: '风景好', walkOnly: '步行', rail: '轨道交通', busTag: '公交', ferryTag: '轮渡', taxiTag: '出租车', lastByCable: '最后乘缆车，{d}',
   onFoot: '步行 {d}', uphill: '上坡 {n}', transfersN: { other: '换乘 {n} 次' }, direct: '直达',
-  details: '详情', wait: '等待 {t}', approx: '大约', towards: '开往{h}', getOff: '在{n}下车', stopsN: { other: '{n} 站' },
+  details: '详情', wait: '等待 {t}', approx: '大约', towards: '开往{h}', getOff: '在{n}下车', stopsN: { other: '{n} 站' }, piersN: { other: '{n}个码头' },
   via: '经{s}', estimate: '时间和班次间隔均为估计值，并非实时时刻表。', start: '起点', destination: '终点',
   mWalk: '步行', mBus: '公交车', mTrolleybus: '无轨电车', mTram: '有轨电车', mMetro: '地铁', mRail: '火车', mFunicular: '缆索铁路', mMonorail: '单轨列车', mFerry: '渡轮', mTaxi: '出租车',
 
   goStart: '出发', goStraight: '直行', goLeft: '左转', goRight: '右转', goSlightLeft: '靠左走', goSlightRight: '靠右走', goCross: '过马路',
-  goStairsUp: '上台阶', goStairsDown: '下台阶', goBridge: '过桥', goUnderpass: '走地下通道', goArrive: '到了', goStop: '走到车站',
-  waitFor: '在这里等', boardNow: '上车', alightNow: '在这里下车', rideUntil: '在{n}下车', nextIsYours: '下一站下车',
-  gate: '在闸机刷卡', descend: '下到站台', ascend: '上到街面', taxiWait: '出租车正在赶来', nextStop: '下一站', yourStop: '下车站', stopsLeft: { other: '站后下车' },
+  goStairsUp: '上台阶', goStairsDown: '下台阶', goBridge: '过桥', goUnderpass: '走地下通道', goArrive: '到了', goStop: '走到车站', goStation: '走到车站', goPier: '走到码头',
+  waitFor: '在这里等', boardNow: '上车', alightNow: '在这里下车', nextIsYours: '下一站下车',
+  gate: '在闸机刷卡', descend: '下到站台', ascend: '上到街面', taxiWait: '出租车正在赶来', nextStop: '下一站', yourStop: '下车站', stopsLeft: { other: '站后下车' }, nextPier: '下一个码头', yourPier: '下船码头', nextPierIsYours: '下一个码头下船', piersLeft: { other: '个码头后下船' },
 
   play: '播放', pause: '暂停', prevLeg: '上一段', nextLeg: '下一段', speed: '速度', timeline: '行程时间轴', camera: '视角', camTps: '跟随', camFps: '第一人称', camBird: '俯瞰', camCinema: '电影', camFree: '自由',
   dayTime: '一天中的时间', soundOn: '声音已开', soundOff: '声音已关', exit: '结束行程', recenter: '回到旅行者', ofTotal: '{a} / {b}', tip: '小贴士',
@@ -65,10 +65,10 @@ export const zh: Dict = {
   wayBack: '返程', anotherPlace: '其他地方', playAgain: '再看一次',
 
   language: '语言', quality: '画质', qAuto: '自动', qLow: '轻量', qMedium: '中', qHigh: '高', qUltra: '极高', qNote: '自动模式会适应设备速度。',
-  labels: '3D 视图中的名称', labelsNote: '景点、车站和街道', sound: '声音', soundNote: '街道、车辆、报站', keys: '键盘',
-  kPlay: '播放或暂停', kSeek: '后退或前进 10 秒', kLeg: '上一段或下一段', kCamera: '切换视角', kSound: '声音', kEsc: '关闭或返回', space: '空格',
+  labels: '地图上的名称', labelsNote: '景点、车站和街道', sound: '声音', soundNote: '街景中：车流、车辆、报站', keys: '键盘',
+  kPlay: '播放或暂停', kSeek: '稍微后退或前进', kLeg: '上一步或下一步', kCamera: '切换视角（街景中）', kSound: '声音', kEsc: '关闭或返回', space: '空格',
 
-  abIntro: 'Touristic3D 让你在真实城市的 3D 模型中预演行程，世界各地都可以。模型由开放地图数据在你的设备上实时生成。',
+  abIntro: 'Touristic3D 在真实城市的 3D 模型中，用一段从空中俯瞰的短片告诉你怎么去景点，世界各地都可以：街道名、车站、线路号一目了然。点“走近看看”就能下到街上。模型由开放地图数据在你的设备上实时生成。',
   abOwn: '所有形状、车辆、人物、图标和声音都是为本应用制作的。不使用照片、卫星图像、企业涂装或标志。',
   abEst: '行程时间、等待时间和班次间隔都是估计值，并非实时信息。重要出行前请向运营方确认。',
   abAff: 'Touristic3D 是独立应用，与任何交通运营方、城市或景点均无关联。名称和线路编号仅用于帮助你认路。',

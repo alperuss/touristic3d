@@ -7,6 +7,7 @@ import { demTile } from '../geo/dem';
 import { Frame, keyTile, makeArea, tileX, tileY } from '../geo/frame';
 import { lastRelease, latestRelease } from '../geo/tiles';
 import { makeSource, type SourceDef } from '../geo/worker';
+import { AROUND, NEAR_Z, tilesFor } from '../model/land/wave';
 import type { LonLat } from '../ui/api';
 import { BlockPool } from '../world/blocks';
 
@@ -39,19 +40,21 @@ export class Ahead {
     const { lon, lat } = t, id = `${lon.toFixed(5)},${lat.toFixed(5)}`, old = this.lead; if (old?.id === id) { if (build) this.begin(old); return old; }
     const def = this.map, f = new Frame(makeArea(lon, lat)), far = (k: number) => { const [x, y] = keyTile(BLOCK_Z, k), r = f.rect(BLOCK_Z, x, y); return Math.hypot(Math.max(r.x0, 0, -r.x1), Math.max(r.z0, 0, -r.z1)); }, own = f.blockAt(0, 0);
     const keys = f.tilesAround(BLOCK_Z, 0, 0, VIEW).filter((k) => this.o.only?.(k) ?? true).sort((a, b) => (a === own ? -1 : b === own ? 1 : far(a) - far(b)));
-    const known = 'pop' in t && (!t.sort || t.sort === 'area') ? t : this.o.known(lon, lat), cc = country || ('country' in t && t.country) || '', late = !!cc && !known, city = known || late ? Promise.resolve(known) : this.o.town(lon, lat).catch(() => null), hills = this.baseline(def, lon, lat);
+    const known = 'pop' in t && (!t.sort || t.sort === 'area') ? t : this.o.known(lon, lat), cc = country || ('country' in t && t.country) || '', late = !!cc && !known, city = known || late ? Promise.resolve(known) : this.o.town(lon, lat).catch(() => null), hills = this.baseline(def, lon, lat); this.chart(def, f);
     const area = Promise.all([cc ? null : city, Promise.race([hills, wait(2500, { y0: 0, flat: false }) /* only a comfort for the numbers, not worth a longer wait */])]).then(([c, low]) => ({ area: makeArea(lon, lat, low.y0, cc || c?.country || '', this.o.name(t) || c?.name || ''), def: low.flat && def.kind === 'live' ? { ...def, flat: true } : def }));
     void area.then(() => { if (!this.pool.held) this.pool.warm(def, keys); }); // not before: on a slow line they would hold up the one tile that everything waits for
     const l: Lead = { id, lon, lat, keys, city, late, hills, area, begun: false }; this.lead = l; if (build) this.begin(l); return l;
   }
+  /** the map of the whole city, water first */
+  private chart(def: SourceDef, f: Frame) { if (def.kind === 'live' && typeof Worker !== 'undefined') void import('../model/land').then((m) => m.fetchAhead(def, tilesFor(f, { x: 0, z: 0, r: AROUND }).first)).catch(() => {}); }
   private begin(l: Lead) { if (l.begun) return; l.begun = true; void l.area.then(({ area, def }) => { if (this.lead !== l) return; this.pool.start(area, def); l.keys.forEach((k, i) => this.pool.ahead(k, -3 + i * 0.01)); /* houses and land; the streets follow when the city is really opened */ }); }
   /** the city is being opened, the last one is gone: the lead belongs to it now */
   take(l: Lead, area: AreaDef, def: SourceDef) { if (this.lead === l) this.lead = null; if (!l.begun) { l.begun = true; this.pool.start(area, def); } }
   /** without a terrain server: the same place on flat land */
   flat(t: City | LonLat, country?: string): Lead { this.lead = null; const l = this.prime(t, country, false); this.lead = null; l.hills = Promise.resolve({ y0: 0, flat: true }); l.area = l.area.then(({ area, def }) => ({ area: { ...area, y0: 0 }, def: def.kind === 'live' ? { ...def, flat: true } : def })); return l; }
-  /** the sea stays at 0; inland areas are lowered so that fog and shadows work with small numbers */
+  /** The sea stays at 0; inland areas are lowered so that fog and shadows work with small numbers. The tile is one that the map of the city needs anyway, of it the twenty kilometres around */
   private async baseline(def: SourceDef, lon: number, lat: number): Promise<{ y0: number; flat: boolean }> {
-    try { const z = 11, d = await demTile(makeSource(def), z, Math.floor(tileX(lon, z)), Math.floor(tileY(lat, z))); let m = Infinity; for (let i = 0; i < (d?.length ?? 0); i += 7) if (d![i] > -100 && d![i] < m) m = d![i]; return { y0: d && m > 25 ? Math.floor(m) : 0, flat: false }; }
+    try { const u = tileX(lon, NEAR_Z), v = tileY(lat, NEAR_Z), x = Math.floor(u), y = Math.floor(v), d = await demTile(makeSource(def), NEAR_Z, x, y), i = (u - x) * 256, j = (v - y) * 256; let m = Infinity; for (let b = Math.max(0, Math.floor(j - 64)); d && b < Math.min(256, j + 64); b += 2) for (let a = Math.max(0, Math.floor(i - 64)); a < Math.min(256, i + 64); a += 2) { const h = d[b * 256 + a]; if (h > -100 && h < m) m = h; } return { y0: d && m > 25 ? Math.floor(m) : 0, flat: false }; }
     catch { return { y0: 0, flat: (globalThis.navigator as Navigator | undefined)?.onLine !== false }; }
   }
 }

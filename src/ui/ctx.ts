@@ -1,5 +1,6 @@
 /** What every view shares: the app's actions, the current language, the state, and naming helpers. */
 import type { City, Lang, Mode, Place, PlaceCat, Quality, RouteOption, TransitLine, TransitPattern } from '../contracts';
+import { sameName, spelled } from '../core/names';
 import { romanize } from '../core/romanize';
 import { hard, plain } from '../geo/places';
 import type { AppActions, AreaInfo, Endpoint, UiInit } from './api';
@@ -39,11 +40,13 @@ const MODE_COLOR: Record<Mode, string> = { bus: '#1746cc', trolleybus: '#0c717b'
 type Named = { name: string; names?: Partial<Record<Lang, string>>; cat?: PlaceCat; country?: string };
 /** scripts a reader of that language can read; everybody else gets the English name when there is one */
 const READS: Partial<Record<Lang, RegExp>> = { ja: /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u, zh: /\p{Script=Han}/u, ru: /\p{Script=Cyrillic}/u, ar: /\p{Script=Arabic}/u }, FOREIGN = /(?!\p{Script=Latin})\p{L}/u;
-export const nameOf = (c: Ctx, o: Named) => { const l = c.i.lang, t = o.names?.[l]; return t !== undefined ? plain(t, o.name, o.names?.en) : (o.names?.en && (FOREIGN.test(o.name) || hard(o)) && !READS[l]?.test(o.name) ? o.names.en : o.name); };
+export const nameOf = (c: Ctx, o: Named) => { const l = c.i.lang, t = o.names?.[l]; return t !== undefined ? ('pop' in o ? t /* a town has a name of its own abroad: Istanbul, Zurich */ : spelled(plain(t, o.name, o.names?.en), o.name)) : (o.names?.en && (FOREIGN.test(o.name) || hard(o)) && !READS[l]?.test(o.name) ? o.names.en : o.name); };
 /** a region or another name from the data that has no translation: spelled in Latin letters where a rule knows how, left out where nobody could read it */
 export const legible = (c: Ctx, s: string | undefined, country?: string) => (!s || !FOREIGN.test(s) || READS[c.i.lang]?.test(s) ? s : romanize(s, country) ?? undefined);
-/** the name written on signs there, when it differs from the one shown */
-export const localName = (c: Ctx, o: Named) => (o.name !== nameOf(c, o) ? o.name : '');
+/** can this visitor read it? */
+export const readable = (c: Ctx, s: string) => !FOREIGN.test(s) || !!READS[c.i.lang]?.test(s);
+/** the name written on signs there, when it tells more than the one shown: not the same word in another spelling */
+export const localName = (c: Ctx, o: Named) => { const n = nameOf(c, o); return o.name !== n && !sameName(o.name, n) ? o.name : ''; };
 export const cityName = (c: Ctx, a: AreaInfo | null) => (a?.city ? nameOf(c, a.city) : a ? c.i.country(a.country) || c.i.t('openCountry') : '');
 /** a street in letters the visitor can read, and as it stands on the street sign when that differs */
 export const roadName = (c: Ctx, street: string) => { const en = street && c.act.latin(street); return en ? nameOf(c, { name: street, names: { en } }) : street; };

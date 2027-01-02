@@ -15,7 +15,7 @@ export const en = {
   stData: 'Map data', stWorld: 'Streets and buildings', stTransit: 'Stops and lines', stFinish: 'Last touches', stReady: 'Ready',
   buildNote: 'The city is being built on your device from open map data. Large cities take a little longer.',
   // --- steps of a trip, and a graphics card that stopped
-  sWalk: 'Walk', sToStop: 'To the stop', sWait: 'Wait', sBoard: 'Board', sRide: 'Ride', sChange: 'Change', sArrive: 'Arrive',
+  sWalk: 'Walk', sToStop: 'To the stop', sToStation: 'To the station', sToPier: 'To the pier', sWait: 'Wait', sBoard: 'Board', sRide: 'Ride', sChange: 'Change', sArrive: 'Arrive',
   tripSoon: 'Getting your trip ready. Just a moment…', gpuPause: 'The picture will be back in a moment…', problemGpuTitle: 'The picture has stopped', problemGpu: 'Your graphics card took a break. That happens when it has a lot to do. Nothing is lost: start again in the light setting and it should run smoothly.', retryLight: 'Start again, light setting', problemWebglTitle: '3D does not start here',
   problemTitle: 'We could not get there', problemOffline: 'There seems to be no internet connection. The map data is loaded live, so it is needed here.',
   problemWebgl: 'This browser does not offer 3D graphics (WebGL 2). Please try a current Chrome, Edge, Firefox or Safari, or turn on hardware acceleration in the browser settings.',
@@ -37,7 +37,7 @@ export const en = {
   airport: 'Airport', pier: 'Pier', hotel: 'Hotel', building: 'Building', nature: 'Nature', other: 'Sight',
 
   // --- the film from above: one sentence for every step
-  fOpen: '{n}: {t} in all', fWalk: 'Walk {d} to {n}', fWalkStop: 'Walk {d} to the {n} stop', fWalkTaxi: 'Walk {d} to the taxi', fTake: 'Take the {l} towards {h}', fTakeLine: 'Take the {l}', fTaxi: 'Take a taxi', fRide: { one: 'Ride {n} stop, {t}', other: 'Ride {n} stops, {t}' }, fDrive: 'Ride {d}, {t}', fEvery: 'every {t}', fWait: 'wait about {t}', fDone: 'You are there: {t} in all', stepsTitle: 'Step by step', closer: 'Look closer', backToWay: 'Back to the way', seeking: 'Searching…', print: 'Print the steps',
+  fOpen: '{n}: {t} in all', fWalk: 'Walk {d} to {n}', fWalkStop: 'Walk {d} to the {n} stop', fWalkStation: 'Walk {d} to {n} station', fWalkRail: 'Walk {d} to {n} station', fWalkPier: 'Walk {d} to {n} pier', fWalkTaxi: 'Walk {d} to the taxi', fTake: 'Take the {l} towards {h}', fTakeLine: 'Take the {l}', fTaxi: 'Take a taxi', fRide: { one: 'Ride {n} stop, {t}', other: 'Ride {n} stops, {t}' }, fRidePier: { one: 'Stay on for {n} pier, {t}', other: 'Stay on for {n} piers, {t}' }, fCross: 'Cross by ferry, {t}', fDrive: 'Ride {d}, {t}', fEvery: 'every {t}', fWait: 'wait about {t}', fDone: 'You are there: {t} in all', stepsTitle: 'Step by step', closer: 'Look closer', backToWay: 'Back to the way', seeking: 'Searching…', print: 'Print the steps',
 
   // --- routes
   waysTitle: 'Ways to get there', searching: 'Looking for the best ways…', noRoutes: 'No way was found between these two points. Try a start closer to a street.',
@@ -45,15 +45,15 @@ export const en = {
   fewTransit: 'The public transport data for this city is still incomplete. You may find more lines on the spot than are shown here.', goneTaxi: 'We took the taxi off the list: on our map no road joins these two places. There may be water in between, or a gap in the data.', goneTrip: 'We took that trip off the list: part of its way is missing on our map. Please try one of the others or another start.', stopPlain: 'Stop',
   fastest: 'Fastest', fastestPublic: 'Fastest public transport', lessWalking: 'Little walking', fewestTransfers: 'Fewest changes', scenic: 'Scenic', walkOnly: 'On foot', rail: 'By rail', busTag: 'By bus', ferryTag: 'By boat', taxiTag: 'Taxi', lastByCable: 'then by cable car, {d}',
   onFoot: '{d} on foot', uphill: '{n} uphill', transfersN: { one: '{n} change', other: '{n} changes' }, direct: 'Direct',
-  details: 'Details', wait: 'wait {t}', approx: 'approx.', towards: 'towards {h}', getOff: 'Get off at {n}', stopsN: { one: '{n} stop', other: '{n} stops' },
+  details: 'Details', wait: 'wait {t}', approx: 'approx.', towards: 'towards {h}', getOff: 'Get off at {n}', stopsN: { one: '{n} stop', other: '{n} stops' }, piersN: { one: '{n} pier', other: '{n} piers' },
   via: 'via {s}', estimate: 'Times and intervals are estimates, not a live timetable.', start: 'Start', destination: 'Destination',
   mWalk: 'Walk', mBus: 'Bus', mTrolleybus: 'Trolleybus', mTram: 'Tram', mMetro: 'Metro', mRail: 'Train', mFunicular: 'Funicular', mMonorail: 'Monorail', mFerry: 'Ferry', mTaxi: 'Taxi',
 
   // --- journey: instructions
   goStart: 'Set off', goStraight: 'Go straight on', goLeft: 'Turn left', goRight: 'Turn right', goSlightLeft: 'Keep left', goSlightRight: 'Keep right', goCross: 'Cross the street',
-  goStairsUp: 'Up the stairs', goStairsDown: 'Down the stairs', goBridge: 'Over the bridge', goUnderpass: 'Through the underpass', goArrive: 'You are there', goStop: 'To the stop',
-  waitFor: 'Wait here', boardNow: 'Get on', alightNow: 'Get off here', rideUntil: 'Get off at {n}', nextIsYours: 'Get off at the next stop',
-  gate: 'Tap your card at the gate', descend: 'Down to the platform', ascend: 'Up to the street', taxiWait: 'Your taxi is coming', nextStop: 'Next stop', yourStop: 'Your stop', stopsLeft: { one: 'stop left', other: 'stops left' },
+  goStairsUp: 'Up the stairs', goStairsDown: 'Down the stairs', goBridge: 'Over the bridge', goUnderpass: 'Through the underpass', goArrive: 'You are there', goStop: 'To the stop', goStation: 'To the station', goPier: 'To the pier',
+  waitFor: 'Wait here', boardNow: 'Get on', alightNow: 'Get off here', nextIsYours: 'Get off at the next stop',
+  gate: 'Tap your card at the gate', descend: 'Down to the platform', ascend: 'Up to the street', taxiWait: 'Your taxi is coming', nextStop: 'Next stop', yourStop: 'Your stop', stopsLeft: { one: 'stop left', other: 'stops left' }, nextPier: 'Next pier', yourPier: 'Your pier', nextPierIsYours: 'Get off at the next pier', piersLeft: { one: 'pier left', other: 'piers left' },
 
   // --- journey: controls
   play: 'Play', pause: 'Pause', prevLeg: 'Previous part', nextLeg: 'Next part', speed: 'Speed', timeline: 'Timeline of the trip', camera: 'Camera', camTps: 'Follow', camFps: 'My eyes', camBird: 'From above', camCinema: 'Film', camFree: 'Free',
@@ -74,11 +74,11 @@ export const en = {
 
   // --- settings
   language: 'Language', quality: 'Picture quality', qAuto: 'Automatic', qLow: 'Light', qMedium: 'Medium', qHigh: 'High', qUltra: 'Ultra', qNote: 'Automatic follows the speed of your device.',
-  labels: 'Names in the 3D view', labelsNote: 'Sights, stops and streets', sound: 'Sound', soundNote: 'Street, vehicles, announcements', keys: 'Keyboard',
-  kPlay: 'Play or pause', kSeek: '10 seconds back or forward', kLeg: 'Previous or next part', kCamera: 'Change camera', kSound: 'Sound', kEsc: 'Close or go back', space: 'Space',
+  labels: 'Names on the map', labelsNote: 'Sights, stops and streets', sound: 'Sound', soundNote: 'In the street: traffic, vehicles, announcements', keys: 'Keyboard',
+  kPlay: 'Play or pause', kSeek: 'A little back or forward', kLeg: 'Previous or next step', kCamera: 'Change camera (in the street)', kSound: 'Sound', kEsc: 'Close or go back', space: 'Space',
 
   // --- about
-  abIntro: 'Touristic3D rehearses a trip in a 3D model of the real city, anywhere in the world. The model is made on your device, live, from open map data.',
+  abIntro: 'Touristic3D shows you the way to a sight as a short film from above, in a 3D model of the real city, anywhere in the world: street names, stops, line numbers. “Look closer” takes you down into the street. The model is made on your device, live, from open map data.',
   abOwn: 'All shapes, vehicles, people, icons and sounds were made for this app. No photos, no satellite pictures, no brand liveries and no logos are used.',
   abEst: 'Travel times, waiting times and intervals are estimates. They are not live. Check with the operator before an important trip.',
   abAff: 'Touristic3D is independent. It is not connected with any transport operator, city or sight; names and line numbers only help you to find your way.',

@@ -1,4 +1,5 @@
 import type { AreaDef, Lang, Mode, TransitData, TransitLine, TransitPattern, TransitStop } from '../contracts';
+import { calm } from '../core/names';
 import { inflate } from '../core/pack';
 import { pinyin, type Pinyin } from '../core/pinyin';
 import { romanize } from '../core/romanize';
@@ -169,7 +170,7 @@ export class TransitWorld {
     const lon0 = frame.lon(bbox.x0), lon1 = frame.lon(bbox.x1), lat0 = frame.lat(bbox.z1), lat1 = frame.lat(bbox.z0);
     const over = lon1 > 180 ? -360 : lon0 < -180 ? 360 : 0; // the part of the box beyond the date line
     const files = ix.shards.filter((s) => ((s[1] < lon1 && s[3] > lon0) || (over !== 0 && s[1] < lon1 + over && s[3] > lon0 + over)) && s[2] < lat1 && s[4] > lat0);
-    const [han, ...parts] = await Promise.all([files.length ? this.reader(area.country) : null, ...files.map((f) => this.shard(f[0], ix.langs))]), spell = (n: string) => romanize(n, area.country) ?? han?.(n) ?? undefined;
+    const [han, ...parts] = await Promise.all([files.length ? this.reader(area.country) : null, ...files.map((f) => this.shard(f[0], ix.langs))]), spell = (n: string) => romanize(n, area.country) ?? han?.(n) ?? undefined, tidy = (n: string) => calm(n.split(';')[0]!.trim(), area.country);
     const a = lon0 * 1e5, b = lon1 * 1e5, c = lat0 * 1e5, d = lat1 * 1e5, o = over * 1e5;
 
     const stops: TransitStop[] = [], stopAt = new Map<string, number>(), lines = new Map<number, TransitLine>(), seen = new Set<string>();
@@ -181,10 +182,10 @@ export class TransitWorld {
         const mode = ix.modes[s.mode[i]!]!, id = `${GROUP[mode]}${(s.lon[i]! + 18000000).toString(36)}.${(s.lat[i]! + 9000000).toString(36)}`;
         let k = stopAt.get(id);
         if (k === undefined) {
-          const f = s.flags[i]!, en = s.names[i]?.en ? undefined : spell(s.name[i]!), names = en ? { ...s.names[i], en } : s.names[i]; // as on the signs in Latin letters
+          const f = s.flags[i]!, name = tidy(s.name[i]!), own = s.names[i], latin = !!name && !FOREIGN.test(name) /* the sign itself can be read: "Ponte Milvio" stands there, not "Milvian Bridge" */, en = latin || own?.en ? undefined : spell(name), names = en ? { ...own, en } : latin && own?.en ? { ...own, en: undefined } : own; // as on the signs in Latin letters
           stopAt.set(id, k = stops.length);
           stops.push({
-            id, name: s.name[i]!, names, mode, x: frame.x(s.lon[i]! / 1e5), y: 0, z: frame.z(s.lat[i]! / 1e5), heading: NaN,
+            id, name, names, mode, x: frame.x(s.lon[i]! / 1e5), y: 0, z: frame.z(s.lat[i]! / 1e5), heading: NaN,
             shelter: (f & StopFlag.Shelter) > 0, bench: (f & StopFlag.Bench) > 0, underground: (f & StopFlag.Underground) > 0, access: [], lines: [],
           });
         }
@@ -208,7 +209,7 @@ export class TransitWorld {
             if (l.en) line.nameEn = l.en.replace(ONE_WAY, '');
             lines.set(l.id, line);
           }
-          line.patterns.push(pattern(id, s.sign[q]!, list, mode, stops));
+          line.patterns.push(pattern(id, tidy(s.sign[q]!), list, mode, stops));
           if (s.pflags[q]! & 1) line.patterns.push(pattern(`${id}~`, '', list.slice().reverse(), mode, stops));
         }
       }

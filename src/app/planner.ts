@@ -5,12 +5,14 @@ import { Nets, Part } from '../geo/nets';
 import { ShapeBuilder } from '../geo/shapes';
 import { quickest } from '../routing/choose';
 import { Router, type Itinerary, type RouteEnd } from '../routing/router';
+import { gridFor, Shores, type ShoreGrid } from '../routing/shores';
 import { walkView } from '../routing/view';
 
 export interface Disc { x: number; z: number; r: number }
 export interface PlannerDeps { frame: Frame; nets: Nets; shapes: ShapeBuilder; transit: TransitData; 
   /** full street networks, as the city is built on them */ needNets(p: Disc[], progress?: Progress): Promise<void>;
-  /** The same without the houses around, for a fifth of the bytes. With it the search gets streets of its own, and a trip along streets where nobody walks loads only its lanes (`exact`) or tracks */ needWays?(p: Disc[], into: Nets, part: number, exact?: boolean, progress?: Progress): Promise<void> }
+  /** The same without the houses around, for a fifth of the bytes. With it the search gets streets of its own, and a trip along streets where nobody walks loads only its lanes (`exact`) or tracks */ needWays?(p: Disc[], into: Nets, part: number, exact?: boolean, progress?: Progress): Promise<void>;
+  /** land, water and bridges of a part of the city as cells (routing/shores.ts), from the map that is in the picture; null = there is none */ shores?(g: Omit<ShoreGrid, 'cell'>): Promise<Uint8Array | null> }
 type Progress = (done: number, all: number) => void;
 const STREET = new Set<number>([Walk.Sidewalk, Walk.Shared, Walk.Pedestrian]);
 /** metres of paths from which on a piece of the walking network is a quarter and not a garden */
@@ -28,6 +30,7 @@ const breath = () => new Promise<void>((r) => { setTimeout(r); });
 /** streets, the stops as they stand on them, and a router for both */
 class Desk {
   private refined = new Set<number>(); private lines = new Map<string, TransitLine>(); private made: Router | null = null;
+  /** what the map of the city knows about the trip that is looked for */ shores: Shores | null = null;
   constructor(readonly nets: Nets, readonly shapes: ShapeBuilder, readonly transit: TransitData, private frame: Frame, private twin?: Desk /* only part of its streets are loaded, and this one has the same lines */) { for (const l of transit.lines) this.lines.set(l.id, l); }
   line(id: string | undefined) { return id === undefined ? undefined : this.lines.get(id); }
   has(x: number, z: number) { return this.nets.has(this.frame.blockAt(x, z)); }
@@ -46,7 +49,7 @@ class Desk {
   get router(): Router {
     if (this.made) return this.made; const { nets, transit, shapes } = this, D = nets.drive;
     return (this.made = new Router({
-      walk: walkView(nets), transit, nearest: (x, z, m) => nets.nearestWalk(x, z, m)?.node ?? -1, mainland: (x, z, m) => nets.nearestWalk(x, z, m, (e) => STREET.has(nets.walk.ekind[e]), TOWN)?.node ?? -1, drive: (a, b) => nets.routeDrive([a.x, a.y, a.z], [b.x, b.y, b.z]), known: this.twin && ((x, z) => this.has(x, z)),
+      walk: walkView(nets), transit, nearest: (x, z, m) => nets.nearestWalk(x, z, m)?.node ?? -1, mainland: (x, z, m) => nets.nearestWalk(x, z, m, (e) => STREET.has(nets.walk.ekind[e]), TOWN)?.node ?? -1, drive: (a, b) => nets.routeDrive([a.x, a.y, a.z], [b.x, b.y, b.z]), known: this.twin && ((x, z) => this.has(x, z)), guess: this.twin && ((a, b, car) => this.shores?.way(a, b, car)),
       island: (n) => nets.walk.componentLength(n) < 2500, solid: (x, y, z) => y < shapes.terrain.at(x, z, y) + 2.5 /* who walks higher walks on a deck, as over the Rialto between its shops */ && (shapes.blocked?.(x, y, z) ?? false),
       kerbs: (e) => nets.kerbs(e.x, e.z).filter((q) => D.componentLength(D.to[q.h]) > 1500).map((q) => { const [x, y, z] = D.piece(q.h, q.s, q.s + 0.5), w = nets.walk.nearest(x, z, 30), W = nets.walk; return { x, y, z, d: Math.hypot(x - e.x, z - e.z), nodes: w ? [W.to[w.edge * 2], W.to[w.edge * 2 + 1]] : [] }; }),
     }, this.twin?.router));
@@ -83,15 +86,28 @@ export class Planner {
   /** The ground under an end of the trip. Its block is often not loaded when the visitor chooses it, and height 0 would let the way end in a pit or on a stilt. */
   private foot(e: RouteEnd, nets = this.desk.nets) { if (!e.guess) return; const y = this.d.shapes.terrain.at(e.x, e.z, NaN); e.guess = Number.isNaN(y); e.y = e.guess ? nets.nearestWalk(e.x, e.z, 250)?.y ?? e.y : y; }
 
-  /** @param first gets the same list with estimated walks, long before the streets are there */
-  async search(from: RouteEnd, to: RouteEnd, first?: (r: RouteOption[]) => void): Promise<RouteOption[]> {
+  /** @param first Gets the same list with estimated ways (`rough`), long before the streets are there, and once more when the way that it shows is exact; its answer = that way. A way through water is no estimate: without a map of the shores it is not called. */
+  async search(from: RouteEnd, to: RouteEnd, first?: (r: RouteOption[]) => string | void): Promise<RouteOption[]> {
     const turn = ++this.turn, rest = async () => { await breath(); if (turn !== this.turn) throw new Error('another search has begun'); }; this.found.clear(); await rest(); const desk = this.desk, near = desk === this.main ? ENDS : CLOSE;
     const D = Math.hypot(from.x - to.x, from.z - to.z), S = desk.transit.stops, pts: Disc[] = [{ x: from.x, z: from.z, r: near }, { x: to.x, z: to.z, r: near }]; if (D < NEAR) for (let t = 0.2; t < 0.85; t += 0.2) pts.push({ x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t, r: desk === this.main ? 350 : 150 });
-    const ways = async (exact: boolean) => { await rest(); return desk.router.calmly(from, to, 6, exact, rest); }, keep = (l: { option: RouteOption; itinerary: Itinerary }[]) => { for (const { option, itinerary } of l) this.found.set(option.id, { option, itinerary, from, to }); return l.map((q) => q.option); };
+    const ways = async (exact: boolean) => { await rest(); return desk.router.calmly(from, to, 6, exact, rest); }, keep = (l: { option: RouteOption; itinerary: Itinerary }[]) => {
+      // a trip that is being worked out already, and has not changed, stays the same one
+      const was = new Map(this.found); this.found.clear(); return l.map(({ option, itinerary }) => { const o = was.get(option.id); if (o?.work && !option.rough && Math.abs(o.option.duration - option.duration) < 5) { o.option.tags = option.tags; this.found.set(option.id, o); return o.option; } this.found.set(option.id, { option, itinerary, from, to }); return option; });
+    };
     /** the walks to and from the vehicles that lead through streets nobody has seen yet */
     const blank = (l: { option: RouteOption }[]) => l.flatMap(({ option: o }) => (o.modes.length ? o.legs : []).filter((q) => q.kind === 'walk' && (q.from.stop === undefined || q.to.stop === undefined)).flatMap((q) => along(q.path ?? [], 220, 120)));
     const quick = (l: { option: RouteOption }[]) => Math.min(...l.filter((q) => q.option.modes.length && !q.option.modes.includes('taxi')).map((q) => q.option.duration)); let hoped = Infinity;
-    if (desk !== this.main) { const l = await ways(false); hoped = quick(l); pts.push(...blank(l)); if (first && l.length) { const o = keep(l); for (const r of o) r.rough = true; quickest(o); first(o); } }
+    if (desk !== this.main) {
+      const { shores } = this.d, g = shores && gridFor(from, to), cell = g ? await shores(g).catch(() => null) : null; await rest(); desk.shores = g && cell ? new Shores({ ...g, cell }) : null;
+      const l = await ways(false); hoped = quick(l); pts.push(...blank(l)); if (first && l.length && (cell || !shores)) {
+        const show = (l: { option: RouteOption; itinerary: Itinerary }[]) => { for (const q of l) if (q.itinerary.guess) q.option.rough = true; const o = keep(l); quickest(o); return first(o); }; for (const q of l) q.itinerary.guess = true; let id = show(l), now = l;
+        // the streets of the one that is in the picture first: its film can begin while the others are still looked at
+        if (!desk.nets.liftFeet(to.x, to.z).length) for (let i = 0; i < 3; i++) {
+          const top = now.find((q) => q.option.id === id) ?? now[0]; if (!top || (i && !top.itinerary.guess)) break; const need = top.option.legs.filter((q) => q.kind === 'walk').flatMap((q) => along(q.path ?? [], 200, 40)); if (!top.option.legs.length || top.option.modes.includes('taxi') || (i && need.every((q) => desk.has(q.x, q.z)))) break;
+          await this.load(need); await rest(); this.foot(from); this.foot(to); await desk.settle(rest); now = await ways(false); const t = now.find((q) => q.option.id === id) ?? now[0]; if (t && !t.itinerary.guess) { id = show(now); if (!now.find((q) => q.option.id === id)?.itinerary.guess) break; }
+        }
+      }
+    }
     await this.load(pts); await rest(); this.foot(from); this.foot(to); const a = await this.valley(from), b = await this.valley(to); from = a ?? from; to = b ?? to; await desk.settle(rest); let list = await ways(D < NEAR);
     // The exact walks made another stop the better one; or the way there is much longer than hoped, perhaps only because it leads through streets that are not loaded (onto a bridge from behind)
     if (desk !== this.main) for (let i = 0, wide = false; i < 4; i++) { let more = blank(list).filter((q) => !desk.has(q.x, q.z)); if (!more.length && !wide && quick(list) > hoped * 1.15 + 120) { wide = true; more = [from, to].map((e) => ({ x: e.x, z: e.z, r: ENDS })); } if (!more.length) break; await this.load(more); await desk.settle(rest); list = await ways(D < NEAR); }
@@ -102,7 +118,7 @@ export class Planner {
     if (D > 1500 && list.every((l) => l.option.modes.includes('taxi')) && [from, to].every((e) => S.some((s) => s.lines.length && Math.hypot(s.x - e.x, s.z - e.z) < 3400))) { await this.load([from, to].map((e) => ({ x: e.x, z: e.z, r: 2600 }))); await desk.settle(rest); list = await ways(D < NEAR); }
     // stops on the way where the traveller changes: their street gives them a name
     const legs = list.flatMap((l) => l.option.legs), mute = [...new Set(legs.flatMap((l) => [l.from.stop, l.to.stop]))].filter((i): i is number => i !== undefined && !S[i].name); if (mute.length) { await this.load(mute.map((i) => ({ x: S[i].x, z: S[i].z, r: 60 }))); await desk.settle(rest); for (const l of legs) for (const e of [l.from, l.to]) if (e.stop !== undefined && !e.name) e.name = S[e.stop].name; }
-    await rest(); this.found.clear(); if (b) for (const { option } of list) byLift(option, b); const out = keep(list);
+    await rest(); if (b) for (const { option } of list) byLift(option, b); const out = keep(list);
     // a road goes up as well, but most people take the cable car
     const v = b ? null : await this.valley(to, true), best = v && (await desk.router.calmly(from, v, 6, D < NEAR, rest)).find((l) => !l.option.modes.includes('taxi'));
     if (v && best) { const o = byLift(best.option, v); if (out.every((q) => q.modes.includes('taxi') || q.duration > o.duration * 1.1)) { o.id = `lift_${o.id}`; this.found.set(o.id, { option: o, itinerary: best.itinerary, from, to: v }); out.unshift(o); } }

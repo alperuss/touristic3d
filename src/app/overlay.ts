@@ -1,6 +1,7 @@
-/** Things drawn into the 3D view that are not part of the city: route ribbons, pins and name plates. */
+/** Things over the 3D view that are not part of the city: route ribbons (in the picture), the dot of the traveller and name plates (on the sheet above it). */
 import * as THREE from 'three';
 import { GLSL_GLOBALS, globalUniforms } from '../core/env';
+import { settle, type Sheet, type Stamp } from './sheet';
 
 /** a way on foot with its corners cut round, so that the dots stay round there too */
 export function rounded(p: ArrayLike<number>, r = 1.3): number[] {
@@ -70,21 +71,19 @@ export function wrap(t: string, max = 24): string[] {
   for (let k = 1; k < t.length; k++) { if (!/[\s\-–,/]/.test(t[k - 1]) && !(wide(t[k - 1]) && wide(t[k]))) continue; const l = Math.max(len(t.slice(0, k).trimEnd()), len(t.slice(k))); if (l < best) { best = l; at = k; } }
   return at ? [cut(t.slice(0, at).trimEnd()), cut(t.slice(at))] : [cut(t)];
 }
-interface Item { p: Plate; /** the card stands to the right (1) or left (-1) of its line, where the middle would leave the picture */ lean: number; /** height used now */ y: number; sprite: THREE.Sprite; /** of the card with its leader line; the picture is a little larger, for the shadow */ w: number; h: number; tw: number; th: number; a: number; sx: number; sy: number; on: boolean }
+interface Item { p: Plate; /** the card stands to the right (1) or left (-1) of its line, where the middle would leave the picture */ lean: number; /** height used now */ y: number; pic: Stamp | null; /** its foot in whole pixels of the sheet */ px: number; py: number; /** of the card with its leader line; the picture is a little larger, for the shadow */ w: number; h: number; a: number; sx: number; sy: number; on: boolean }
 const FONT = '"T3D Text", "Noto Sans", system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK SC", sans-serif';
 
 /** The traveller on the map: a dot with a nose, always on top. */
 export class Puck {
-  readonly object: THREE.Sprite; private a = new THREE.Vector3(); private b = new THREE.Vector3();
-  constructor() {
-    const c = document.createElement('canvas'), x = c.getContext('2d')!; c.width = c.height = 128; x.translate(64, 64); x.fillStyle = 'rgba(57,206,212,.34)'; x.beginPath(); x.arc(0, 0, 60, 0, 7); x.fill(); x.fillStyle = '#ffffff'; x.beginPath(); x.moveTo(-17, -24); x.lineTo(0, -52); x.lineTo(17, -24); x.fill(); x.beginPath(); x.arc(0, 0, 33, 0, 7); x.fill(); x.fillStyle = '#f37a2c'; x.beginPath(); x.arc(0, 0, 25, 0, 7); x.fill();
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.object = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false, fog: false, toneMapped: false })); this.object.renderOrder = 58; this.object.visible = false;
-  }
+  private pic: Stamp | null = null; private on = false; private x = 0; private y = 0; private turn = 0; private a = new THREE.Vector3(); private b = new THREE.Vector3();
   /** what it covers of the picture */
-  box(cam: THREE.PerspectiveCamera, W: number, H: number): number[][] { if (!this.object.visible) return []; const p = this.a.copy(this.object.position).project(cam), x = (p.x * 0.5 + 0.5) * W, y = (0.5 - p.y * 0.5) * H; return [[x - 24, y - 24, x + 24, y + 24]]; }
-  update(at: THREE.Vector3 | null, heading: number, cam: THREE.PerspectiveCamera, H: number) {
-    this.object.visible = !!at; if (!at) return; const o = this.object, k = (46 * 2 * Math.tan((cam.fov * Math.PI) / 360)) / H; o.position.copy(at); o.scale.set(k, k, 1);
-    this.a.copy(at).project(cam); this.b.set(at.x + Math.sin(heading) * 3, at.y, at.z - Math.cos(heading) * 3).project(cam); o.material.rotation = Math.atan2(this.b.y - this.a.y, (this.b.x - this.a.x) * cam.aspect) - Math.PI / 2;
+  get box(): number[][] { return this.on ? [[this.x - 24, this.y - 24, this.x + 24, this.y + 24]] : []; }
+  update(at: THREE.Vector3 | null, heading: number, cam: THREE.PerspectiveCamera, W: number, H: number) {
+    this.on = !!at; if (!at) return; const a = this.a.copy(at).project(cam), b = this.b.set(at.x + Math.sin(heading) * 3, at.y, at.z - Math.cos(heading) * 3).project(cam); this.x = (a.x * 0.5 + 0.5) * W; this.y = (0.5 - a.y * 0.5) * H; this.turn = Math.atan2((a.y - b.y) * H, (b.x - a.x) * W) + Math.PI / 2;
+  }
+  draw(ink: Sheet) {
+    if (!this.on) return; if (ink.old(this.pic)) this.pic = ink.stamp(46, 46, 23, 23, (x) => { x.scale(46 / 128, 46 / 128); x.translate(64, 64); x.fillStyle = 'rgba(57,206,212,.34)'; x.beginPath(); x.arc(0, 0, 60, 0, 7); x.fill(); x.fillStyle = '#ffffff'; x.beginPath(); x.moveTo(-17, -24); x.lineTo(0, -52); x.lineTo(17, -24); x.fill(); x.beginPath(); x.arc(0, 0, 33, 0, 7); x.fill(); x.fillStyle = '#f37a2c'; x.beginPath(); x.arc(0, 0, 25, 0, 7); x.fill(); }, 2); ink.put(this.pic!, this.x, this.y, 1, this.turn);
   }
 }
 
@@ -93,48 +92,49 @@ interface Cover { top: number; left: number; right: number; bottom: number; /** 
 export interface PlateRules { /** free line from the camera to a plate */ see?(p: THREE.Vector3): boolean; /** the traveller on screen: x0, y0, x1, y1 in pixels */ keep?: [number, number, number, number] | null; /** most sights at a time */ sights?: number; /** where no plate may stand: x0, y0, x1, y1 in pixels */ away?: number[][]; /** pixels at the top that belong to buttons: a plate with a foot stays below them */ top?: number }
 /** Names as small white cards on a thin line with a dot at the thing itself. Constant size, they avoid each other. */
 export class Plates {
-  readonly object = new THREE.Group(); private items = new Map<string, Item>(); private v = new THREE.Vector3(); private clock = 0; enabled = true; max = 22; font = FONT; /** what the interface covers at the edges: no card looks out from under a panel */ cover: Cover = { top: 0, left: 0, right: 0, bottom: 0 };
-  /** the typeface arrives after the first cards are painted: paint them again */
-  constructor() { if (typeof document !== 'undefined') document.fonts?.addEventListener?.('loadingdone', this.again); }
-  private again = () => { for (const i of this.items.values()) if (i.sprite) { this.kill(i); i.sprite = null as never; } };
+  private items = new Map<string, Item>(); private v = new THREE.Vector3(); private clock = 0; enabled = true; /** they are in the picture now */ visible = false; max = 22; font = FONT; /** what the interface covers at the edges: no card looks out from under a panel */ cover: Cover = { top: 0, left: 0, right: 0, bottom: 0 };
   set(list: Plate[]) {
-    const keep = new Set(list.map((p) => p.id)); for (const [k, i] of this.items) if (!keep.has(k)) { this.kill(i); this.items.delete(k); }
-    for (const p of list) { const o = this.items.get(p.id); if (o && o.p.text === p.text && o.p.sub === p.sub && o.p.kind === p.kind && o.p.chip === p.chip) { o.p = p; continue; } if (o) this.kill(o); this.items.set(p.id, { p, lean: 0, y: p.y, sprite: null as never, w: 0, h: 0, tw: 0, th: 0, a: 0, sx: 0, sy: 0, on: false }); }
+    const keep = new Set(list.map((p) => p.id)); for (const k of this.items.keys()) if (!keep.has(k)) this.items.delete(k);
+    for (const p of list) { const o = this.items.get(p.id); if (o && o.p.text === p.text && o.p.sub === p.sub && o.p.kind === p.kind && o.p.chip === p.chip) { o.p = p; continue; } this.items.set(p.id, { p, lean: 0, y: p.y, pic: null, px: NaN, py: NaN, w: 0, h: 0, a: 0, sx: 0, sy: 0, on: false }); }
   }
-  private kill(i: Item) { if (!i.sprite) return; this.object.remove(i.sprite); i.sprite.material.map?.dispose(); i.sprite.material.dispose(); }
-  private paint(i: Item) {
-    const p = i.p, k = 2, M = 11 /* room for the shadow */, c = document.createElement('canvas'), x = c.getContext('2d')!, big = p.kind === 'to' || p.kind === 'from', street = p.kind === 'street', fs = big ? 15 : p.kind === 'sight' ? 13 : 12.5, fs2 = fs * 0.82, f = `600 ${fs}px ${this.font}`, f2 = `500 ${fs2}px ${this.font}`, cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…` : t), t = wrap(p.text), s = p.sub && cut(p.sub, 34), ref = p.kind === 'stop' ? cut(p.chip ?? '', 6) : '';
+  private paint(i: Item, ink: Sheet) {
+    const p = i.p, M = 11 /* room for the shadow */, x = (pen ??= document.createElement('canvas').getContext('2d')!), big = p.kind === 'to' || p.kind === 'from', street = p.kind === 'street', fs = big ? 15 : p.kind === 'sight' ? 13 : 12.5, fs2 = Math.max(12, fs * 0.82), f = `600 ${fs}px ${this.font}`, f2 = `500 ${fs2}px ${this.font}`, cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…` : t), t = wrap(p.text), s = p.sub && cut(p.sub, 34), ref = p.kind === 'stop' ? cut(p.chip ?? '', 6) : '';
     x.font = f; let tw = Math.max(...t.map((l) => x.measureText(l).width)); const cw = p.kind === 'stop' ? (ref ? Math.max(20, x.measureText(ref).width + 10) : 12) : p.kind === 'from' ? 9 : 0, lead = cw ? cw + 7 : 0; if (s) { x.font = f2; tw = Math.max(tw, x.measureText(s).width); } const pad = big ? 12 : 10, w = Math.ceil(tw + pad * 2 + lead), one = fs + 14, step = fs + 3.5, last = (t.length - 1) * step, h = Math.round(one + last + (s ? fs2 + 2 : 0)), tail = street ? 0 : big ? 26 : 18;
-    c.width = (w + M * 2) * k; c.height = (h + tail + M * 2) * k; x.scale(k, k); x.translate(M, M); x.textBaseline = 'middle'; const ink = '#0b1b4d', goal = p.kind === 'to', foot = w * (0.5 - LEAN * i.lean) /* where the line stands */;
-    if (street) { x.font = f; x.lineWidth = 4; x.lineJoin = 'round'; x.strokeStyle = 'rgba(247,249,252,.92)'; x.fillStyle = ink; t.forEach((l, k) => { x.strokeText(l, pad, one / 2 + k * step); x.fillText(l, pad, one / 2 + k * step); }); }
-    else {
-      const m = foot, e = h + tail; x.lineCap = 'round'; for (const [q, v] of [['rgba(255,255,255,.75)', 3.4], [goal ? '#00218e' : ink, 1.5]] as const) { x.strokeStyle = q; x.lineWidth = v; x.beginPath(); x.moveTo(m, h - 1); x.lineTo(m, e); x.stroke(); } x.fillStyle = '#fff'; x.beginPath(); x.arc(m, e, 4.6, 0, 7); x.fill(); x.fillStyle = goal ? '#00218e' : p.kind === 'from' ? '#f37a2c' : ink; x.beginPath(); x.arc(m, e, 3, 0, 7); x.fill();
-      x.save(); x.shadowColor = 'rgba(11,27,77,.24)'; x.shadowBlur = 9 * k; x.shadowOffsetY = 2.5 * k; x.fillStyle = goal ? '#00218e' : '#fff'; x.beginPath(); x.roundRect(0, 0, w, h, 8); x.fill(); x.restore();
-      if (p.kind === 'from') { x.fillStyle = '#f37a2c'; x.beginPath(); x.arc(pad + 4.5, one / 2, 4.5, 0, 7); x.fill(); }
-      else if (cw) { const q = p.color ?? '#1746cc', y = one / 2, r = ref ? 9.5 : 6; x.fillStyle = q; x.beginPath(); x.roundRect(pad - 2, y - r, cw, r * 2, ref ? 5 : 3); x.fill(); if (ref) { x.font = `700 ${fs - 1}px ${this.font}`; x.fillStyle = bright(q) ? ink : '#fff'; x.textAlign = 'center'; x.fillText(ref, pad - 2 + cw / 2, y + 0.5); x.textAlign = 'left'; } }
-      x.font = f; x.fillStyle = goal ? '#fff' : ink; t.forEach((l, k) => x.fillText(l, pad + lead, one / 2 + 0.5 + k * step)); if (s) { x.font = f2; x.fillStyle = goal ? 'rgba(255,255,255,.8)' : '#46557a'; x.fillText(s, pad + lead, one + last + fs2 / 2 - 4); }
-    }
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; const m = new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false, fog: false, toneMapped: false }); i.sprite = new THREE.Sprite(m); i.w = w; i.h = h + tail; i.tw = w + M * 2; i.th = h + tail + M * 2; i.sprite.center.set((M + foot) / i.tw, M / i.th); i.sprite.renderOrder = 60; this.object.add(i.sprite);
+    const dark = '#0b1b4d', goal = p.kind === 'to', foot = w * (0.5 - LEAN * i.lean) /* where the line stands */; i.w = w; i.h = h + tail;
+    i.pic = ink.stamp(w + M * 2, h + tail + M * 2, M + foot, h + tail + M, (x, r) => { x.translate(M, M); x.textBaseline = 'middle';
+      if (street) { x.font = f; x.lineWidth = 4; x.lineJoin = 'round'; x.strokeStyle = 'rgba(247,249,252,.92)'; x.fillStyle = dark; t.forEach((l, k) => { x.strokeText(l, pad, one / 2 + k * step); x.fillText(l, pad, one / 2 + k * step); }); }
+      else {
+        const m = foot, e = h + tail; x.lineCap = 'round'; for (const [q, v] of [['rgba(255,255,255,.75)', 3.4], [goal ? '#00218e' : dark, 1.5]] as const) { x.strokeStyle = q; x.lineWidth = v; x.beginPath(); x.moveTo(m, h - 1); x.lineTo(m, e); x.stroke(); } x.fillStyle = '#fff'; x.beginPath(); x.arc(m, e, 4.6, 0, 7); x.fill(); x.fillStyle = goal ? '#00218e' : p.kind === 'from' ? '#f37a2c' : dark; x.beginPath(); x.arc(m, e, 3, 0, 7); x.fill();
+        x.save(); x.shadowColor = 'rgba(11,27,77,.24)'; x.shadowBlur = 9 * r; x.shadowOffsetY = 2.5 * r; x.fillStyle = goal ? '#00218e' : '#fff'; x.beginPath(); x.roundRect(0, 0, w, h, 8); x.fill(); x.restore();
+        if (p.kind === 'from') { x.fillStyle = '#f37a2c'; x.beginPath(); x.arc(pad + 4.5, one / 2, 4.5, 0, 7); x.fill(); }
+        else if (cw) { const q = p.color ?? '#1746cc', y = one / 2, e = ref ? 9.5 : 6; x.fillStyle = q; x.beginPath(); x.roundRect(pad - 2, y - e, cw, e * 2, ref ? 5 : 3); x.fill(); if (ref) { x.font = `700 ${Math.max(12, fs - 1)}px ${this.font}`; x.fillStyle = bright(q) ? dark : '#fff'; x.textAlign = 'center'; x.fillText(ref, pad - 2 + cw / 2, y + 0.5); x.textAlign = 'left'; } }
+        x.font = f; x.fillStyle = goal ? '#fff' : dark; t.forEach((l, k) => x.fillText(l, pad + lead, one / 2 + 0.5 + k * step)); if (s) { x.font = f2; x.fillStyle = goal ? 'rgba(255,255,255,.8)' : '#46557a'; x.fillText(s, pad + lead, one + last + fs2 / 2 - 4); }
+      }
+    });
   }
   update(dt: number, cam: THREE.PerspectiveCamera, W: number, H: number, hidden = false, rules: PlateRules = {}) {
-    this.clock -= dt; const choose = this.clock <= 0; if (choose) this.clock = 0.2; this.object.visible = this.enabled && !hidden; if (!this.object.visible) return;
+    this.clock -= dt; const choose = this.clock <= 0; if (choose) this.clock = 0.2; this.visible = this.enabled && !hidden; if (!this.visible) return;
     const cov = this.cover, boxes: number[][] = [...(cov.boxes ?? []), ...(rules.keep ? [rules.keep] : []), ...(rules.away ?? [])]; let n = 0, sights = 0; const list = [...this.items.values()];
     for (const i of list) { i.y = i.p.y; if (i.p.foot !== undefined) { const top = 1 - (2 * ((i.h || 38) + (rules.top ?? 10))) / H, at = (y: number) => this.v.set(i.p.x, y, i.p.z).project(cam).y; if (this.v.set(i.p.x, i.p.foot, i.p.z).applyMatrix4(cam.matrixWorldInverse).z < -8 && at(i.p.y) > top && at(i.p.foot) < top) { let a = i.p.foot, b = i.p.y; for (let k = 0; k < 9; k++) { const m = (a + b) / 2; if (at(m) > top) b = m; else a = m; } i.y = a; } }
-      const d = this.v.set(i.p.x, i.y, i.p.z).distanceTo(cam.position); this.v.project(cam); i.sx = (this.v.x * 0.5 + 0.5) * W; i.sy = (0.5 - this.v.y * 0.5) * H; const behind = this.v.set(i.p.x, i.y, i.p.z).applyMatrix4(cam.matrixWorldInverse).z > -1; if (choose) i.on = !behind && i.sx > -80 && i.sx < W + 80 && i.sy > -20 && i.sy < H + 60 && d < (i.p.far ?? 1e9) && d > 6; }
-    if (choose) for (const i of list.filter((q) => q.on).sort((a, b) => b.p.prio - a.p.prio)) { const w = i.w || Math.min(24, i.p.text.length) * 8 + 30, h = i.h || 34, x0 = cov.left ? cov.left + 4 : 0, x1 = W - (cov.right ? cov.right + 4 : 0), lean = i.p.kind === 'sight' || i.p.kind === 'street' ? 0 : i.sx - w / 2 < x0 ? 1 : i.sx + w / 2 > x1 ? -1 : 0, m = i.sx + lean * LEAN * w, b = [m - w / 2 - 4, i.sy - h - 3, m + w / 2 + 4, i.sy + 3]; if (n >= this.max || b[0] < x0 - 4 || b[2] > x1 + 4 /* half a name helps nobody */ || (cov.bottom && i.sy - h * 0.4 > H - cov.bottom) || (i.p.kind === 'sight' && sights >= (rules.sights ?? 1e9)) || b[1] < (cov.top || (i.p.kind !== 'to' && i.p.kind !== 'from') ? rules.top ?? cov.top : 0) - 8 || boxes.some((q) => q[0] < b[2] && q[2] > b[0] && q[1] < b[3] && q[3] > b[1]) || (rules.see && !rules.see(this.v.set(i.p.x, i.y, i.p.z)))) { i.on = false; continue; } if (lean !== i.lean) { this.kill(i); i.sprite = null as never; i.lean = lean; } boxes.push(b); n++; if (i.p.kind === 'sight') sights++; }
-    const k = (2 * Math.tan((cam.fov * Math.PI) / 360)) / H;
-    let left = 2; // writing on a small canvas takes a few milliseconds: a full map of names comes over some frames
-    for (const i of list) { if (i.on && !i.sprite && left-- > 0) this.paint(i); if (!i.sprite) continue; i.a += ((i.on ? 1 : 0) - i.a) * Math.min(1, dt * 9); i.sprite.visible = i.a > 0.02; i.sprite.material.opacity = i.a; i.sprite.position.set(i.p.x, i.y, i.p.z); i.sprite.scale.set(i.tw * k, i.th * k, 1); }
+      const d = this.v.set(i.p.x, i.y, i.p.z).distanceTo(cam.position); this.v.project(cam); i.sx = (this.v.x * 0.5 + 0.5) * W; i.sy = (0.5 - this.v.y * 0.5) * H; const behind = this.v.set(i.p.x, i.y, i.p.z).applyMatrix4(cam.matrixWorldInverse).z > -1; if (choose) i.on = !behind && i.sx > -80 && i.sx < W + 80 && i.sy > -20 && i.sy < H + 60 && d < (i.p.far ?? 1e9) && d > 6; if (behind) i.a = 0; }
+    if (choose) for (const i of list.filter((q) => q.on).sort((a, b) => b.p.prio - a.p.prio)) { const w = i.w || Math.min(24, i.p.text.length) * 8 + 30, h = i.h || 34, x0 = cov.left ? cov.left + 4 : 0, x1 = W - (cov.right ? cov.right + 4 : 0), lean = i.p.kind === 'sight' || i.p.kind === 'street' ? 0 : i.sx - w / 2 < x0 ? 1 : i.sx + w / 2 > x1 ? -1 : 0, m = i.sx + lean * LEAN * w, b = [m - w / 2 - 4, i.sy - h - 3, m + w / 2 + 4, i.sy + 3]; if (n >= this.max || b[0] < x0 - 4 || b[2] > x1 + 4 /* half a name helps nobody */ || (cov.bottom && i.sy - h * 0.4 > H - cov.bottom) || (i.p.kind === 'sight' && sights >= (rules.sights ?? 1e9)) || b[1] < (cov.top || (i.p.kind !== 'to' && i.p.kind !== 'from') ? rules.top ?? cov.top : 0) - 8 || boxes.some((q) => q[0] < b[2] && q[2] > b[0] && q[1] < b[3] && q[3] > b[1]) || (rules.see && !rules.see(this.v.set(i.p.x, i.y, i.p.z)))) { i.on = false; continue; } if (lean !== i.lean) { i.pic = null; i.lean = lean; } boxes.push(b); n++; if (i.p.kind === 'sight') sights++; }
+    for (const i of list) if (i.pic) i.a += ((i.on ? 1 : 0) - i.a) * Math.min(1, dt * 9);
+  }
+  draw(ink: Sheet) {
+    if (!this.visible) return; const r = ink.ratio; let left = 2; // writing on a small canvas takes a millisecond or two: a full map of names comes over some frames
+    for (const i of this.items.values()) { if (i.on && ink.old(i.pic) && left-- > 0) this.paint(i, ink); if (!i.pic || i.a < 0.02) { i.px = i.py = NaN; continue; } i.px = settle(i.px, i.sx * r); i.py = settle(i.py, i.sy * r); ink.put(i.pic, i.px / r, i.py / r, i.a); }
   }
   /** the names on them, for those who write into the same picture */
   get said(): string[] { const o: string[] = []; for (const i of this.items.values()) if (i.on && i.w) o.push(i.p.text); return o; }
   /** what the cards cover now: x0, y0, x1, y1 */
   get taken(): number[][] { const o: number[][] = []; for (const i of this.items.values()) if (i.on && i.w) { const m = i.sx + i.lean * LEAN * i.w; o.push([m - i.w / 2 - 4, i.sy - i.h - 3, m + i.w / 2 + 4, i.sy + 5]); } return o; }
+  /** what they will cover in another picture, `m` its projection */
+  foresee(m: ArrayLike<number>, W: number, H: number, out: number[][]) { if (this.visible) for (const i of this.items.values()) { const w = m[3] * i.p.x + m[7] * i.y + m[11] * i.p.z + m[15]; if (!i.on || !i.w || w < 1) continue; const x = ((m[0] * i.p.x + m[4] * i.y + m[8] * i.p.z + m[12]) / w * 0.5 + 0.5) * W + i.lean * LEAN * i.w, y = (0.5 - ((m[1] * i.p.x + m[5] * i.y + m[9] * i.p.z + m[13]) / w) * 0.5) * H; out.push([x - i.w / 2 - 4, y - i.h - 3, x + i.w / 2 + 4, y + 5]); } }
   /** plate under a screen point */
-  hit(x: number, y: number): Plate | null { if (!this.object.visible) return null; for (const i of this.items.values()) if (i.on && i.a > 0.4 && Math.abs(x - i.sx - i.lean * LEAN * i.w) < i.w / 2 + 4 && y < i.sy + 6 && y > i.sy - i.h - 6) return i.p; return null; }
+  hit(x: number, y: number): Plate | null { if (!this.visible) return null; for (const i of this.items.values()) if (i.on && i.a > 0.4 && Math.abs(x - i.sx - i.lean * LEAN * i.w) < i.w / 2 + 4 && y < i.sy + 6 && y > i.sy - i.h - 6) return i.p; return null; }
   clear() { this.set([]); }
-  dispose() { this.clear(); if (typeof document !== 'undefined') document.fonts?.removeEventListener?.('loadingdone', this.again); }
 }
+let pen: CanvasRenderingContext2D | null = null;
 /** how far a card moves aside, as a part of its width */
 const LEAN = 0.36;
 /** needs dark letters */

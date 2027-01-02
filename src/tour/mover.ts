@@ -1,8 +1,9 @@
 /** Who moves in the film from above: on foot an orange badge with a walking person, on a ride a small toy of the right vehicle in the colour of the line. Both keep their size on the screen, so they are found at once from any height. */
 import * as THREE from 'three';
 import type { Mode } from '../contracts';
+import { settle, type Sheet, type Stamp } from '../app/sheet';
 import { pathsOf, type IconName } from '../ui/icons';
-import { badge, brief, drop, light } from './pins';
+import { brief, light } from './pins';
 import type { Tour, TourFrame } from './tour';
 
 type Rgb = readonly [number, number, number];
@@ -36,27 +37,39 @@ function kindOf(mode: Mode | undefined): Kind {
 }
 
 export class Mover {
-  readonly object = new THREE.Group(); /** what it covers on the screen: x0, y0, x1, y1 */ box: number[] | null = null; private walker: [THREE.Sprite, THREE.Sprite]; private nose: THREE.Sprite; private rings: THREE.Sprite[] = []; private tag: THREE.Sprite | null = null; private tagW = 0; private tagKey = ''; private toy = new THREE.Group(); private line = { value: new THREE.Color() }; private skin: THREE.ShaderMaterial; private rim: THREE.ShaderMaterial; private grow = { value: 0 }; private kind: Kind | null = null; private mirrored = false; private time = 0;
+  readonly object = new THREE.Group(); /** what it covers on the screen: x0, y0, x1, y1 */ box: number[] | null = null; private pics: Partial<Record<'walker' | 'mirror' | 'nose' | 'ring' | 'tag', Stamp>> = {}; /** what the sheet shows of it: middle, how large the walker is, where his nose points, whether something is being done there, pixels from the middle up to the tag */ private flat = { x: 0, y: 0, foot: 0, nose: NaN, busy: false, tag: 0, size: 1, px: NaN, py: NaN }; private sign = { color: '#1746cc', ref: '', mode: 'bus' as IconName }; private tagKey = ''; private toy = new THREE.Group(); private line = { value: new THREE.Color() }; private skin: THREE.ShaderMaterial; private rim: THREE.ShaderMaterial; private grow = { value: 0 }; private kind: Kind | null = null; private mirrored = false; private time = 0;
   private a = { x: 0, y: 0, z: 0 }; private b = { x: 0, y: 0, z: 0 }; private v = new THREE.Vector3(); private w = new THREE.Vector3();
   /** nothing to see: with these in the scene the shaders are ready before the first ride */
   warm(): THREE.Object3D[] { return [this.rim, this.skin].map((m) => { const o = new THREE.Mesh(new Toy().box(0, 0, 0, 0, 0, 0, WHITE).geometry(), m); o.frustumCulled = false; return o; }); }
   constructor() {
-    const person = (flip: boolean) => badge(64, 64, (x) => { x.translate(32, 32); x.shadowColor = 'rgba(11,27,77,.4)'; x.shadowBlur = 10; x.shadowOffsetY = 3; x.fillStyle = '#fff'; x.beginPath(); x.arc(0, 0, 23.5, 0, 7); x.fill(); x.shadowColor = 'transparent'; x.fillStyle = '#ee6a17'; x.beginPath(); x.arc(0, 0, 20.5, 0, 7); x.fill(); if (flip) x.scale(-1, 1); glyph(x, 'walk', 31); }, 59, 3);
-    this.walker = [person(false), person(true)]; this.nose = badge(80, 80, (x) => { x.translate(40, 40); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(-15, -20); x.lineTo(0, -38); x.lineTo(15, -20); x.fill(); x.fillStyle = '#ee6a17'; x.beginPath(); x.moveTo(-10, -21); x.lineTo(0, -33); x.lineTo(10, -21); x.fill(); }, 58, 3);
-    for (let i = 0; i < 2; i++) this.rings.push(badge(128, 128, (x) => { const g = x.createRadialGradient(64, 64, 30, 64, 64, 62); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.8, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }, 53, 1));
     const mat = (rim: boolean) => new THREE.ShaderMaterial({ transparent: true, depthTest: !rim, depthWrite: !rim, side: rim ? THREE.DoubleSide : THREE.FrontSide, uniforms: { uLine: this.line, uGrow: rim ? this.grow : { value: 0 }, uRim: { value: rim ? 1 : 0 } },
       vertexShader: /* glsl */`attribute vec3 paint; uniform vec3 uLine; uniform float uGrow; varying vec3 vC; void main(){ vec3 n = normalize( mat3( modelMatrix ) * normal ); vC = paint.x < 0.0 ? mix( uLine * paint.y, vec3( 1.0 ), paint.z ) : pow( paint, vec3( 2.2 ) ); vC *= 0.66 + 0.24 * max( n.y, 0.0 ) + 0.26 * max( dot( n, normalize( vec3( -0.5, 0.6, 0.45 ) ) ), 0.0 ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position + vec3( normal.x, normal.y * 0.7, normal.z ) * uGrow, 1.0 ); }`,
       fragmentShader: /* glsl */`uniform float uRim; varying vec3 vC; void main(){ gl_FragColor = vec4( mix( min( vC, vec3( 1.0 ) ), vec3( 1.0 ), uRim ), 1.0 );
         #include <colorspace_fragment>
         }` });
-    this.skin = mat(false); this.rim = mat(true); this.object.add(this.toy, ...this.rings, this.nose, ...this.walker); this.object.visible = false; this.object.name = 'mover';
+    this.skin = mat(false); this.rim = mat(true); this.object.add(this.toy); this.object.visible = false; this.object.name = 'mover';
   }
   private build(mode: Mode | undefined, color: string, ref: string) {
     const kind = kindOf(mode), key = `${mode}|${color}|${ref}`; if (this.tagKey === key) return; this.tagKey = key; this.kind = kind; this.line.value.set(color); this.toy.clear();
     // drawn last, on a clean depth: no house cuts it, and it still hides its own far side
     kind.parts.forEach((p, i) => { const o = new THREE.Mesh(p.g, this.rim), q = new THREE.Mesh(p.g, this.skin); o.renderOrder = 55; q.renderOrder = 56; o.frustumCulled = q.frustumCulled = false; if (!i) q.onBeforeRender = (r) => r.clearDepth(); const g = new THREE.Group(); g.add(o, q); this.toy.add(g); });
-    drop(this.tag); const text = brief(ref), icon = (mode ?? 'bus') as IconName, dark = light(color); const probe = document.createElement('canvas').getContext('2d')!; const font = '700 15px "T3D Text", "Noto Sans", system-ui, sans-serif'; probe.font = font; const tw = text ? probe.measureText(text).width + 5 : 0, w = 34 + tw, h = 28; this.tagW = w;
-    this.tag = badge(w + 16, h + 16, (x) => { x.translate(8, 8); x.shadowColor = 'rgba(11,27,77,.35)'; x.shadowBlur = 8; x.shadowOffsetY = 2; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(0, 0, w, h, 14); x.fill(); x.shadowColor = 'transparent'; x.fillStyle = color; x.beginPath(); x.roundRect(2, 2, w - 4, h - 4, 12); x.fill(); x.save(); x.translate(17, h / 2); glyph(x, icon, 18, dark ? '#0b1b4d' : '#fff'); x.restore(); if (text) { x.font = font; x.fillStyle = dark ? '#0b1b4d' : '#fff'; x.textBaseline = 'middle'; x.fillText(text, 29, h / 2 + 1); } }, 61, 3); this.object.add(this.tag);
+    this.sign = { color, ref: brief(ref), mode: (mode ?? 'bus') as IconName }; this.pics.tag = undefined;
+  }
+  /** below everything else that is written: a soft pulse where something is to be done */
+  glow(ink: Sheet) { const f = this.flat; if (!this.object.visible || !f.busy || f.foot < 0.02) return; if (ink.old(this.pics.ring)) this.pics.ring = ink.stamp(128, 128, 64, 64, (x) => { const g = x.createRadialGradient(64, 64, 30, 64, 64, 62); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.8, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }); for (const o of [0, 0.5]) { const t = (this.time / 1.7 + o) % 1; ink.put(this.pics.ring!, f.x, f.y, (1 - t) * 0.85 * f.foot, 0, ((46 + t * 70) * f.size) / 128); } }
+  /** the walker; the toy of a ride is drawn in the city */
+  draw(ink: Sheet) {
+    const f = this.flat, r = ink.ratio, z = f.size; if (!this.object.visible) { f.px = NaN; return; } f.px = settle(f.px, f.x * r); f.py = settle(f.py, f.y * r); const x = f.px / r, y = f.py / r;
+    if (!Number.isNaN(f.nose)) { if (ink.old(this.pics.nose)) this.pics.nose = ink.stamp(80 * z, 80 * z, 40 * z, 40 * z, (c) => { c.scale(z, z); c.translate(40, 40); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(-15, -20); c.lineTo(0, -38); c.lineTo(15, -20); c.fill(); c.fillStyle = '#ee6a17'; c.beginPath(); c.moveTo(-10, -21); c.lineTo(0, -33); c.lineTo(10, -21); c.fill(); }, 1.5); ink.put(this.pics.nose!, x, y, 1, f.nose); }
+    const who = this.mirrored ? 'mirror' : 'walker'; if (f.foot > 0.02) { if (ink.old(this.pics[who])) this.pics[who] = ink.stamp(64 * z, 64 * z, 32 * z, 32 * z, (c, q) => { c.scale(z, z); c.translate(32, 32); c.shadowColor = 'rgba(11,27,77,.4)'; c.shadowBlur = 3.4 * q; c.shadowOffsetY = q; c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, 23.5, 0, 7); c.fill(); c.shadowColor = 'transparent'; c.fillStyle = '#ee6a17'; c.beginPath(); c.arc(0, 0, 20.5, 0, 7); c.fill(); if (this.mirrored) c.scale(-1, 1); glyph(c, 'walk', 31); }); ink.put(this.pics[who]!, x, y, 1, 0, f.foot > 0.995 ? 1 : f.foot); }
+  }
+  /** what it will cover in another picture: about as much as now, around the place where it is then */
+  foresee(f: TourFrame, m: ArrayLike<number>, W: number, H: number, out: number[][]) { const b = this.box, y = f.y + 3, w = m[3] * f.x + m[7] * y + m[11] * f.z + m[15]; if (!b || w < 1) return; const x = ((m[0] * f.x + m[4] * y + m[8] * f.z + m[12]) / w * 0.5 + 0.5) * W - this.flat.x, z = (0.5 - ((m[1] * f.x + m[5] * y + m[9] * f.z + m[13]) / w) * 0.5) * H - this.flat.y; out.push([b[0] + x, b[1] + z, b[2] + x, b[3] + z]); }
+  /** pictogram and number of the line above the toy, on top of everything */
+  label(ink: Sheet) { const f = this.flat; if (!this.object.visible || !f.tag) return; if (ink.old(this.pics.tag)) this.pics.tag = this.board(ink, f.size); ink.put(this.pics.tag!, f.px / ink.ratio, f.py / ink.ratio - Math.round(f.tag * ink.ratio) / ink.ratio); }
+  private board(ink: Sheet, z: number): Stamp {
+    const { color, ref: text, mode } = this.sign, dark = light(color), font = '700 15px "T3D Text", "Noto Sans", system-ui, sans-serif', probe = document.createElement('canvas').getContext('2d')!; probe.font = font; const w = Math.ceil(34 + (text ? probe.measureText(text).width + 5 : 0)), h = 28;
+    return ink.stamp((w + 16) * z, (h + 16) * z, (w / 2 + 8) * z, (h / 2 + 8) * z, (x, r) => { x.scale(z, z); x.translate(8, 8); x.shadowColor = 'rgba(11,27,77,.35)'; x.shadowBlur = 2.7 * r; x.shadowOffsetY = 0.7 * r; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(0, 0, w, h, 14); x.fill(); x.shadowColor = 'transparent'; x.fillStyle = color; x.beginPath(); x.roundRect(2, 2, w - 4, h - 4, 12); x.fill(); x.save(); x.translate(17, h / 2); glyph(x, mode, 18, dark ? '#0b1b4d' : '#fff'); x.restore(); if (text) { x.font = font; x.fillStyle = dark ? '#0b1b4d' : '#fff'; x.textBaseline = 'middle'; x.fillText(text, 29, h / 2 + 1); } });
   }
   /** @param legs colour and number of the line of every leg */
   update(dt: number, tour: Tour | null, f: TourFrame | null, legs: { color: string; ref?: string }[], cam: THREE.PerspectiveCamera, W: number, H: number, size = 1) {
@@ -65,13 +78,12 @@ export class Mover {
     const ease = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, there = !ride ? 0 : f.part === 'board' ? ease(0.35, 0.65, f.k) : f.part === 'off' ? 1 - ease(0.1, 0.5, f.k) : f.part === 'arrive' ? 0 : 1, foot = 1 - ease(0.2, 0.7, there);
     const at = this.v.set(f.x, f.y + lift, f.z), depth = -this.w.copy(at).applyMatrix4(cam.matrixWorldInverse).z; if (depth < 1) { this.object.visible = false; return; } const m = depth * k; /* metres of a pixel there */ this.w.copy(at).project(cam); const sx = (this.w.x * 0.5 + 0.5) * W, sy = (0.5 - this.w.y * 0.5) * H;
     this.w.set(f.x + Math.sin(f.heading) * m * 20, at.y, f.z - Math.cos(f.heading) * m * 20).project(cam); const ax = (this.w.x * 0.5 + 0.5) * W - sx, ay = (0.5 - this.w.y * 0.5) * H - sy; if (Math.abs(ax) > 3) this.mirrored = ax < 0;
-    this.walker.forEach((s, i) => { s.visible = foot > 0.02 && this.mirrored === !!i; s.position.copy(at); s.scale.set(64 * k * foot * size, 64 * k * foot * size, 1); }); this.nose.visible = foot > 0.6 && f.part === 'walk'; this.nose.position.copy(at); this.nose.scale.set(80 * k * size, 80 * k * size, 1); this.nose.material.rotation = Math.atan2(-ay, ax) - Math.PI / 2;
-    const busy = f.part === 'board' || f.part === 'off' || f.part === 'arrive' || (f.part === 'open' && f.f < 1.7); this.rings.forEach((r, i) => { const t = (this.time / 1.7 + i * 0.5) % 1, d = (46 + t * 70) * size; r.visible = busy; r.position.copy(at); r.scale.set(d * k, d * k, 1); r.material.opacity = (1 - t) * 0.85; });
-    this.toy.visible = there > 0.02; if (this.tag) this.tag.visible = there > 0.5 && f.part !== 'board'; /* the card of the stop names the line already */ let reachPx = 23 * size;
+    const F = this.flat; F.x = sx; F.y = sy; F.size = size; F.foot = foot; F.nose = foot > 0.6 && f.part === 'walk' ? Math.atan2(ay, ax) + Math.PI / 2 : NaN; F.busy = f.part === 'board' || f.part === 'off' || f.part === 'arrive' || (f.part === 'open' && f.f < 1.7); F.tag = 0;
+    this.toy.visible = there > 0.02; let reachPx = 23 * size;
     if (ride) {
       const L = legs[f.leg]; this.build(leg.mode, L?.color ?? '#1746cc', L?.ref ?? ''); const K = this.kind!, u = K.px * size * m * there; this.grow.value = 2.6 / (K.px * size); reachPx = (K.long * K.px * size) / 2;
       K.parts.forEach((p, i) => { const g = this.toy.children[i], c = f.m - p.z * u, h = p.half * u * 0.8; tour.point(f.leg, c + h, this.a); tour.point(f.leg, c - h, this.b); const dx = this.a.x - this.b.x, dz = this.a.z - this.b.z; g.position.set((this.a.x + this.b.x) / 2, Math.max(f.y, (this.a.y + this.b.y) / 2) + lift, (this.a.z + this.b.z) / 2); g.rotation.y = -(dx * dx + dz * dz > 0.01 ? Math.atan2(dx, -dz) : f.heading); g.scale.setScalar(Math.max(u, 1e-3)); });
-      if (this.tag) { const up = Math.max(24, Math.abs(ay) / Math.max(1, Math.hypot(ax, ay)) * reachPx * 0.95 + 14) * size; this.tag.position.copy(at); this.tag.scale.set((this.tagW + 16) * k * size, 44 * k * size, 1); this.tag.center.set(0.5, 0.5 - (up + 14) / 44); }
+      if (there > 0.5 && f.part !== 'board') /* the card of the stop names the line already */ F.tag = (Math.max(24, (Math.abs(ay) / Math.max(1, Math.hypot(ax, ay))) * reachPx * 0.95 + 14) + 14) * size;
     }
     const rx = there > 0.5 ? Math.max(26, (Math.abs(ax) / Math.max(1, Math.hypot(ax, ay))) * reachPx + 14) : 26 * size, ry = there > 0.5 ? Math.max(26, (Math.abs(ay) / Math.max(1, Math.hypot(ax, ay))) * reachPx + 12) : 26 * size; this.box = [sx - rx, sy - ry - (there > 0.5 ? 34 * size : 0), sx + rx, sy + ry];
   }

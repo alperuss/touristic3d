@@ -6,6 +6,7 @@
  * No DOM, no three.js: works in the page, in workers and in Node.
  */
 import type { City, Lang, Place, PlaceCat } from '../contracts';
+import { spelled } from '../core/names';
 import { inflate, parseZpk, type TypedArray } from '../core/pack';
 import { tileX, tileY } from './frame';
 import { fetchFile } from './store';
@@ -38,7 +39,7 @@ const HARD = new Set('VN HU CZ SK PL HR SI RS ME BA MK AL XK LV LT EE FI RO MT U
 export const hard = (p: { name: string; cat?: PlaceCat; country?: string }) => !!p.cat && !HUB.has(p.cat) && HARD.has(p.country ?? '');
 /** The name to show: in the visitor's language if known, the local name if they can read it, otherwise English. */
 export function nameIn(p: { name: string; names?: Partial<Record<Lang, string>>; cat?: PlaceCat; country?: string }, lang: Lang): string {
-  const t = p.names?.[lang]; return t !== undefined ? plain(t, p.name, p.names?.en) : (LATIN.test(p.name) && !(p.names?.en && hard(p)) || READABLE[lang]?.test(p.name) ? p.name : p.names?.en ?? p.name);
+  const t = p.names?.[lang]; return t !== undefined ? ('pop' in p ? t /* towns: Istanbul, Zurich */ : spelled(plain(t, p.name, p.names?.en), p.name)) : (LATIN.test(p.name) && !(p.names?.en && hard(p)) || READABLE[lang]?.test(p.name) ? p.name : p.names?.en ?? p.name);
 }
 
 /** The sights of a town for a first reading: famous ones first, a far one (the next town) a little later than one at the door. Stations, airports and ferry lines are means, not sights; fame below 10 is for the search only. */

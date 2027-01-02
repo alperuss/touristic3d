@@ -10,11 +10,11 @@ import { dative, walkToTr } from '../src/ui/i18n/suffix';
 describe('Turkish endings', () => {
   it('follow the last vowel, the possessive and the buffer letter', () => {
     for (const [n, e] of [['Karaköy', 'e'], ['Üsküdar', 'a'], ['Ayasofya', 'ya'], ['Topkapı Sarayı', 'na'], ['Galata Kulesi', 'ne'], ['Kapalı Çarşı', 'ya'], ['Yeni Cami', 'ye'], ['Sultanahmet Camii', 'ne'], ['Eminönü', 'ne'], ['Beyoğlu', 'na'], ['Mısır Çarşısı', 'na'], ['Taksim', 'e'], ['Sirkeci', 'ye'], ['Kızılay', 'a'], ['Tac Mahal', 'e'], ['Gülhane Parkı', 'na']] as const) expect([n, dative(n)]).toEqual([n, e]);
-    expect(dative('Châtelet')).toBe('e'); expect(dative('Shibuya Crossing 2')).toBeNull(); expect(dative('Louvre x')).toBeNull();
+    expect(dative('Châtelet')).toBe('e'); expect(dative('Shibuya Crossing 2')).toBe('ye'); expect(dative('Louvre x')).toBeNull();
   });
   it('a stop is called a stop unless its name says what it is; foreign names keep their spelling', () => {
-    expect(walkToTr('Sultanahmet', true, true)).toBe('Sultanahmet durağına yürü'); expect(walkToTr('Kabataş İskelesi', true, true)).toBe('Kabataş İskelesi’ne yürü');
-    expect(walkToTr('Galata Kulesi', false, true)).toBe('Galata Kulesi’ne yürü'); expect(walkToTr('Louvre', false, false)).toBe('Şuraya yürü: Louvre'); expect(walkToTr('Yatan Buda Tapınağı (Wat Pho)', false, true)).toBe('Yatan Buda Tapınağı’na (Wat Pho) yürü');
+    expect(walkToTr('Sultanahmet', 'stop', true)).toBe('Sultanahmet durağına yürü'); expect(walkToTr('Kabataş İskelesi', 'pier', true)).toBe('Kabataş İskelesi’ne yürü');
+    expect(walkToTr('Galata Kulesi', null, true)).toBe('Galata Kulesi’ne yürü'); expect(walkToTr('Louvre', null, false)).toBe('Şuraya yürü: Louvre'); expect(walkToTr('Yatan Buda Tapınağı (Wat Pho)', null, true)).toBe('Yatan Buda Tapınağı’na (Wat Pho) yürü');
   });
 });
 describe('clock', () => {

@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import { Plates, Ribbons, WAY, type Plate } from '../app/overlay';
+import type { Sheet } from '../app/sheet';
 import { Env, G } from '../core/env';
 import { clamp, lerp, smoothstep } from '../core/math';
 import { C, Kit, Part, Pool, blend, solid, type P3 } from './kit';
@@ -142,7 +143,7 @@ export class Diorama {
     const body = new Kit().box(0.46, 0.64, 0.27, 0, 0.8, 0, C.orange, { taper: [0.88, 0.92] }).box(0.36, 0.48, 0.21, 0, 0.9, 0.23, C.navy).box(0.24, 0.2, 0.06, 0, 0.94, 0.35, 0x1d3378, { edge: false }), hd = new Kit().ball(0.15, 0, 0.16, 0, C.skin).ball(0.167, 0, 0.215, 0.012, 0x5b4636, { squash: 0.8 }); this.head = add(hd, plain); this.head.position.set(0, 1.46, 0); this.man.add(add(body, plain), this.head);
     for (const [x, y, k] of [[0.105, 0.82, limb(0.16, 0.8, 0.19, 0x3d4a61, C.ink)], [-0.105, 0.82, limb(0.16, 0.8, 0.19, 0x3d4a61, C.ink)], [0.29, 1.4, limb(0.11, 0.6, 0.14, C.orange)], [-0.29, 1.4, limb(0.11, 0.6, 0.14, C.orange)]] as const) { const m = add(k, plain); m.position.set(x, y, 0); this.limbs.push(m); this.man.add(m); }
     const auto = new Kit().box(1.75, 0.62, 4.2, 0, 0.3, 0, 0xffffff, { part: Part.Tint, skip: 'b' }).box(1.6, 0.58, 2.3, 0, 0.92, 0.2, C.glass, { part: Part.Glass, taper: [0.86, 0.72], skip: 'b' }).box(1.3, 0.05, 1.5, 0, 1.5, 0.2, 0xffffff, { part: Part.Tint, edge: false }); auto.both((q) => { for (const z of [-1.3, 1.3]) auto.cyl(0.32, 0.32, 0.2, q * 0.82, 0.32, z, C.black, { axis: 'x', seg: 12 }); auto.pane(0.34, 0.14, q * 0.6, 0.68, -2.1, 0, -1, 0xfff2c8, { part: Part.Lamp }).pane(0.34, 0.14, q * 0.6, 0.7, 2.1, 0, 1, 0xd8402c, { part: Part.Brake }); });
-    this.cars = [solid({ tint: C.white }), solid({ tint: 0xb9c4bd })].map((m) => add(auto, m)); this.scene.add(...this.tram, this.man, ...this.cars, this.way.object, this.plates.object);
+    this.cars = [solid({ tint: C.white }), solid({ tint: 0xb9c4bd })].map((m) => add(auto, m)); this.scene.add(...this.tram, this.man, ...this.cars, this.way.object);
     yield;
     // the way: dotted on foot, solid by tram
     const ride: number[] = []; for (let s = A; s <= B; s += s > L1 - 2 && s < L1 + L2 ? 1.6 : 4) { const p = way(s); ride.push(p.x, 0.05, p.z); } this.way.set([{ pts: P0.slice(1).flat(), color: WAY, dotted: true }, { pts: ride, color: WAY, dotted: false }, { pts: P1.flat(), color: WAY, dotted: true }], 0.16);
@@ -165,6 +166,7 @@ export class Diorama {
     const v = this.cover, side = narrow ? 0 : v.left || v.right ? (0.36 - 0.18 * (smoothstep(20, 25, t) - smoothstep(34, 36, t)) /* the goal stands far to the right already */) * (v.right - v.left) : clamp((w - 700) / 900, 0.1, 1) * 0.2 * w * (this.rtl ? 1 : -1), sx = (this.aside = this.aside === null || narrow || this.still ? side : this.aside + (side - this.aside) * Math.min(1, dt * 3)), sy = narrow ? h * 0.24 : -h * 0.02; c.setViewOffset(w, h, sx, sy, w, h); c.updateProjectionMatrix(); c.updateMatrixWorld();
     if (this.sign) this.sign.far = t < 1.8 || (t > 14.8 && t < 34.5) ? 1 : 1e9; /* comes when he has passed behind it, fades once he has left; it would shine through the words */ this.env.shadowRadius = 46; this.env.update(t, this.look); this.way.update(w, h); this.way.ghost(false); this.plates.cover = v; this.plates.update(this.still ? 1 : dt, c, w, h, false, { top: 76 });
   }
+  write(s: Sheet) { this.plates.draw(s); }
   /** share of the last walk */
   private last(t: number) { return t < 29.2 ? ((t - 25) / 4.2) * LOOK : t < 31 ? LOOK : Math.min(1, LOOK + ((t - 31) / 3.3) * (1 - LOOK)); }
   private place(t: number) {
@@ -182,5 +184,5 @@ export class Diorama {
     const swing = Math.sin(t * 8.6) * 0.52 * v; [swing, -swing, -swing * 0.8, swing * 0.8].forEach((r, i) => { this.limbs[i].rotation.x = r; }); m.position.y += Math.abs(Math.cos(t * 8.6)) * 0.035 * v; this.head.rotation.x = up * 0.62;
     const S = this.way.starts; this.way.setDone(t < STEPS[1] ? (t / STEPS[1]) * S[1] : t < STEPS[3] ? S[1] : t < STEPS[4] ? S[1] + s - A : t < 25 ? S[2] : S[2] + this.last(t) * LAST);
   }
-  dispose() { this.way.clear(); this.plates.dispose(); for (const p of this.pools) p.dispose(); this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); this.env.dispose(); this.scene.clear(); }
+  dispose() { this.way.clear(); for (const p of this.pools) p.dispose(); this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); this.env.dispose(); this.scene.clear(); }
 }

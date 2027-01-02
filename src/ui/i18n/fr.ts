@@ -14,7 +14,7 @@ export const fr: Dict = {
   stData: 'Données de la carte', stWorld: 'Rues et bâtiments', stTransit: 'Arrêts et lignes', stFinish: 'Dernières touches', stReady: 'Prêt',
   buildNote: 'La ville est construite sur votre appareil à partir de données cartographiques ouvertes. Les grandes villes prennent un peu plus de temps.',
   // --- steps of a trip, and a graphics card that stopped
-  sWalk: 'Marche', sToStop: 'Vers l’arrêt', sWait: 'Attente', sBoard: 'Montée', sRide: 'Trajet', sChange: 'Changement', sArrive: 'Arrivée',
+  sWalk: 'Marche', sToStop: 'Vers l’arrêt', sToStation: 'Vers la station', sToPier: 'Vers l’embarcadère', sWait: 'Attente', sBoard: 'Montée', sRide: 'Trajet', sChange: 'Changement', sArrive: 'Arrivée',
   tripSoon: 'Le trajet se prépare. Un instant…', gpuPause: 'L’image revient dans un instant…', problemGpuTitle: 'L’image s’est arrêtée', problemGpu: 'Votre carte graphique fait une pause. Cela arrive quand elle a beaucoup à faire. Rien n’est perdu : relancez en réglage léger et tout devrait être fluide.', retryLight: 'Relancer en réglage léger', problemWebglTitle: 'La 3D ne démarre pas ici',
   problemTitle: 'Le chargement a échoué', problemOffline: 'Il semble que vous soyez hors ligne. Les données de la carte sont chargées en direct, il faut donc une connexion.',
   problemWebgl: 'Ce navigateur ne propose pas de 3D (WebGL 2). Essayez une version récente de Chrome, Edge, Firefox ou Safari, ou activez l’accélération matérielle dans les réglages du navigateur.',
@@ -34,21 +34,21 @@ export const fr: Dict = {
   airport: 'Aéroport', pier: 'Embarcadère', hotel: 'Hôtel', building: 'Bâtiment', nature: 'Nature', other: 'Lieu à voir',
 
   // --- the film from above: one sentence for every step
-  fOpen: '{n} : {t} en tout', fWalk: 'Marchez {d} jusqu’à {n}', fWalkStop: 'Marchez {d} jusqu’à l’arrêt {n}', fWalkTaxi: 'Marchez {d} jusqu’au taxi', fTake: 'Prenez la ligne {l} direction {h}', fTakeLine: 'Prenez la ligne {l}', fTaxi: 'Prenez un taxi', fRide: { one: 'En route : {n} arrêt, {t}', other: 'En route : {n} arrêts, {t}' }, fDrive: 'En route : {d}, {t}', fEvery: 'toutes les {t}', fWait: 'environ {t} d’attente', fDone: 'Vous y êtes : {t} en tout', stepsTitle: 'Étape par étape', closer: 'Voir de plus près', backToWay: 'Revenir au trajet', seeking: 'Recherche…', print: 'Imprimer les étapes',
+  fOpen: '{n} : {t} en tout', fWalk: 'Marchez {d} jusqu’à {n}', fWalkStop: 'Marchez {d} jusqu’à l’arrêt {n}', fWalkStation: 'Marchez {d} jusqu’à la station {n}', fWalkRail: 'Marchez {d} jusqu’à la gare {n}', fWalkPier: 'Marchez {d} jusqu’à l’embarcadère {n}', fWalkTaxi: 'Marchez {d} jusqu’au taxi', fTake: 'Prenez la ligne {l} direction {h}', fTakeLine: 'Prenez la ligne {l}', fTaxi: 'Prenez un taxi', fRide: { one: 'En route : {n} arrêt, {t}', other: 'En route : {n} arrêts, {t}' }, fRidePier: { one: 'En route : {n} escale, {t}', other: 'En route : {n} escales, {t}' }, fCross: 'Traversez en ferry, {t}', fDrive: 'En route : {d}, {t}', fEvery: 'toutes les {t}', fWait: 'environ {t} d’attente', fDone: 'Vous y êtes : {t} en tout', stepsTitle: 'Étape par étape', closer: 'Voir de plus près', backToWay: 'Revenir au trajet', seeking: 'Recherche…', print: 'Imprimer les étapes',
 
   waysTitle: 'Comment y aller', searching: 'Recherche des meilleurs trajets…', noRoutes: 'Aucun trajet trouvé entre ces deux points. Essayez un départ plus proche d’une rue.',
   noTransit: 'Il n’y a pas encore de données ouvertes sur les transports publics ici : vous voyez donc la marche et le taxi.',
   fewTransit: 'Les données de transport de cette ville sont encore incomplètes. Sur place, il y a peut-être plus de lignes qu’ici.', goneTaxi: 'Nous avons retiré le taxi de la liste : sur notre carte, aucune route ne relie ces deux lieux. Il y a peut-être de l’eau entre les deux, ou des données manquantes.', goneTrip: 'Nous avons retiré ce trajet de la liste : une partie du chemin manque sur notre carte. Essayez une autre option ou un autre départ.', stopPlain: 'Arrêt',
   fastest: 'Le plus rapide', fastestPublic: 'Le plus rapide en transports', lessWalking: 'Peu de marche', fewestTransfers: 'Peu de correspondances', scenic: 'Panoramique', walkOnly: 'À pied', rail: 'En train ou métro', busTag: 'En bus', ferryTag: 'En bateau', taxiTag: 'Taxi', lastByCable: 'puis en téléphérique, {d}',
   onFoot: '{d} à pied', uphill: '{n} de montée', transfersN: { one: '{n} correspondance', other: '{n} correspondances' }, direct: 'Direct',
-  details: 'Détails', wait: '{t} d’attente', approx: 'environ', towards: 'direction {h}', getOff: 'Descendez à {n}', stopsN: { one: '{n} arrêt', other: '{n} arrêts' },
+  details: 'Détails', wait: '{t} d’attente', approx: 'environ', towards: 'direction {h}', getOff: 'Descendez à {n}', stopsN: { one: '{n} arrêt', other: '{n} arrêts' }, piersN: { one: '{n} escale', other: '{n} escales' },
   via: 'par {s}', estimate: 'Les durées et les fréquences sont des estimations, pas des horaires en direct.', start: 'Départ', destination: 'Arrivée',
   mWalk: 'Marche', mBus: 'Bus', mTrolleybus: 'Trolleybus', mTram: 'Tram', mMetro: 'Métro', mRail: 'Train', mFunicular: 'Funiculaire', mMonorail: 'Monorail', mFerry: 'Ferry', mTaxi: 'Taxi',
 
   goStart: 'En route', goStraight: 'Continuez tout droit', goLeft: 'Tournez à gauche', goRight: 'Tournez à droite', goSlightLeft: 'Légèrement à gauche', goSlightRight: 'Légèrement à droite', goCross: 'Traversez la rue',
-  goStairsUp: 'Montez l’escalier', goStairsDown: 'Descendez l’escalier', goBridge: 'Passez le pont', goUnderpass: 'Prenez le passage souterrain', goArrive: 'Vous y êtes', goStop: 'Allez à l’arrêt',
-  waitFor: 'Attendez ici', boardNow: 'Montez', alightNow: 'Descendez ici', rideUntil: 'Descendez à {n}', nextIsYours: 'Descendez au prochain arrêt',
-  gate: 'Validez au portillon', descend: 'Descendez sur le quai', ascend: 'Remontez dans la rue', taxiWait: 'Votre taxi arrive', nextStop: 'Prochain arrêt', yourStop: 'Votre arrêt', stopsLeft: { one: 'arrêt restant', other: 'arrêts restants' },
+  goStairsUp: 'Montez l’escalier', goStairsDown: 'Descendez l’escalier', goBridge: 'Passez le pont', goUnderpass: 'Prenez le passage souterrain', goArrive: 'Vous y êtes', goStop: 'Allez à l’arrêt', goStation: 'Allez à la station', goPier: 'Allez à l’embarcadère',
+  waitFor: 'Attendez ici', boardNow: 'Montez', alightNow: 'Descendez ici', nextIsYours: 'Descendez au prochain arrêt',
+  gate: 'Validez au portillon', descend: 'Descendez sur le quai', ascend: 'Remontez dans la rue', taxiWait: 'Votre taxi arrive', nextStop: 'Prochain arrêt', yourStop: 'Votre arrêt', stopsLeft: { one: 'arrêt restant', other: 'arrêts restants' }, nextPier: 'Prochaine escale', yourPier: 'Votre escale', nextPierIsYours: 'Descendez à la prochaine escale', piersLeft: { one: 'escale restante', other: 'escales restantes' },
 
   play: 'Lecture', pause: 'Pause', prevLeg: 'Étape précédente', nextLeg: 'Étape suivante', speed: 'Vitesse', timeline: 'Fil du voyage', camera: 'Caméra', camTps: 'De dos', camFps: 'Vue subjective', camBird: 'Vue aérienne', camCinema: 'Cinéma', camFree: 'Libre',
   dayTime: 'Heure du jour', soundOn: 'Son activé', soundOff: 'Son coupé', exit: 'Terminer le voyage', recenter: 'Revenir au voyageur', ofTotal: '{a} sur {b}', tip: 'Bon à savoir',
@@ -65,10 +65,10 @@ export const fr: Dict = {
   wayBack: 'Trajet retour', anotherPlace: 'Autre lieu', playAgain: 'Revoir',
 
   language: 'Langue', quality: 'Qualité d’image', qAuto: 'Automatique', qLow: 'Légère', qMedium: 'Moyenne', qHigh: 'Haute', qUltra: 'Maximale', qNote: 'Le mode automatique suit la vitesse de votre appareil.',
-  labels: 'Noms dans la vue 3D', labelsNote: 'Lieux, arrêts et rues', sound: 'Son', soundNote: 'Rue, véhicules, annonces', keys: 'Clavier',
-  kPlay: 'Lecture ou pause', kSeek: '10 secondes en arrière ou en avant', kLeg: 'Étape précédente ou suivante', kCamera: 'Changer de caméra', kSound: 'Son', kEsc: 'Fermer ou revenir', space: 'Espace',
+  labels: 'Noms sur la carte', labelsNote: 'Lieux, arrêts et rues', sound: 'Son', soundNote: 'Dans la rue : circulation, véhicules, annonces', keys: 'Clavier',
+  kPlay: 'Lecture ou pause', kSeek: 'Un peu en arrière ou en avant', kLeg: 'Étape précédente ou suivante', kCamera: 'Changer de caméra (dans la rue)', kSound: 'Son', kEsc: 'Fermer ou revenir', space: 'Espace',
 
-  abIntro: 'Avec Touristic3D, répétez un trajet dans un modèle 3D de la vraie ville, partout dans le monde. Le modèle est créé en direct sur votre appareil à partir de données cartographiques ouvertes.',
+  abIntro: 'Touristic3D vous montre le chemin vers un lieu dans un court film vu du ciel, dans un modèle 3D de la vraie ville, partout dans le monde : noms des rues, arrêts, numéros de ligne. « Voir de plus près » vous emmène dans la rue. Le modèle est créé en direct sur votre appareil à partir de données cartographiques ouvertes.',
   abOwn: 'Toutes les formes, véhicules, personnages, icônes et sons ont été créés pour cette application. Aucune photo, aucune image satellite, aucune livrée de marque et aucun logo.',
   abEst: 'Les durées, les attentes et les fréquences sont des estimations, pas des données en direct. Vérifiez auprès du transporteur avant un trajet important.',
   abAff: 'Touristic3D est indépendant et n’est lié à aucun transporteur, aucune ville ni aucun site. Les noms et numéros de ligne servent uniquement à vous orienter.',

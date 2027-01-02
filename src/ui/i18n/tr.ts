@@ -6,7 +6,7 @@ export const tr: Dict = {
   tagline: 'Yola çıkmadan önce yolu gör', demoTitle: 'Ya da örnek bir yolculuk izle',
 
   landTitle: 'Gitmeden önce yolu gör',
-  landSub: 'Şehri, bulunduğun yeri ve gideceğin yeri seç. Yolun tamamı yarım dakikada kuş bakışı önünden geçsin: sokaklar, durak, araç, son köşe.',
+  landSub: 'Şehri, bulunduğun yeri ve gideceğin yeri seç. Yolun tamamını yarım dakikada kuş bakışı izle: sokakları, durağı, bineceğin aracı, son dönemeci.',
   cityLabel: 'Şehir veya kasaba', cityPh: 'Şehir veya kasaba ara', cityNone: '“{q}” adında bir yer bulunamadı.', cityErr: 'Şehir araması şu anda yanıt vermiyor.',
   packNote: 'Bu önizlemede {n} şehir var. Tam sürüm dünyanın her yerinde çalışır.',
   useLocation: 'Konumumu kullan', locating: 'Konumun bulunuyor…', popular: 'Sevilen şehirler', backTo: '{city} haritasına dön',
@@ -14,7 +14,7 @@ export const tr: Dict = {
   stData: 'Harita verisi', stWorld: 'Sokaklar ve binalar', stTransit: 'Duraklar ve hatlar', stFinish: 'Son dokunuşlar', stReady: 'Hazır',
   buildNote: 'Şehir, açık harita verisinden doğrudan senin cihazında kuruluyor. Büyük şehirler biraz daha uzun sürer.',
   // --- steps of a trip, and a graphics card that stopped
-  sWalk: 'Yürüyüş', sToStop: 'Durağa yürüyüş', sWait: 'Bekleme', sBoard: 'Biniş', sRide: 'Yolculuk', sChange: 'Aktarma', sArrive: 'Varış',
+  sWalk: 'Yürüyüş', sToStop: 'Durağa yürüyüş', sToStation: 'İstasyona yürüyüş', sToPier: 'İskeleye yürüyüş', sWait: 'Bekleme', sBoard: 'Biniş', sRide: 'Yolculuk', sChange: 'Aktarma', sArrive: 'Varış',
   tripSoon: 'Yolculuğun hazırlanıyor. Birkaç saniye…', gpuPause: 'Görüntü birazdan geri gelecek…', problemGpuTitle: 'Görüntü durdu', problemGpu: 'Ekran kartın kısa bir mola verdi. Çok yüklenince böyle olabiliyor. Kaybolan bir şey yok: hafif ayarda yeniden başlat, büyük ihtimalle sorunsuz çalışır.', retryLight: 'Hafif ayarda yeniden başlat', problemWebglTitle: '3D burada açılmıyor',
   problemTitle: 'Oraya ulaşamadık', problemOffline: 'İnternet bağlantısı yok gibi görünüyor. Harita verisi canlı yüklendiği için bağlantı gerekiyor.',
   problemWebgl: 'Bu tarayıcı 3D grafik (WebGL 2) sunmuyor. Güncel bir Chrome, Edge, Firefox veya Safari dene ya da tarayıcı ayarlarından donanım hızlandırmayı aç.',
@@ -34,21 +34,21 @@ export const tr: Dict = {
   airport: 'Havalimanı', pier: 'İskele', hotel: 'Otel', building: 'Bina', nature: 'Doğa', other: 'Gezi yeri',
 
   // --- the film from above: one sentence for every step
-  fOpen: '{n}: toplam {t}', fWalk: 'Şuraya {d} yürü: {n}', fWalkStop: '{n} durağına {d} yürü', fWalkTaxi: 'Taksiye kadar {d} yürü', fTake: '{h} yönündeki {l} hattına bin', fTakeLine: '{l} hattına bin', fTaxi: 'Taksiye bin', fRide: { other: '{n} durak git, {t}' }, fDrive: 'Taksiyle {d}, {t}', fEvery: '{t} arayla', fWait: 'yaklaşık {t} bekleme', fDone: 'Geldin: toplam {t}', stepsTitle: 'Adım adım', closer: 'Yakından gör', backToWay: 'Yola geri dön', seeking: 'Aranıyor…', print: 'Adımları yazdır',
+  fOpen: '{n}: toplam {t}', fWalk: 'Şuraya {d} yürü: {n}', fWalkStop: '{n} durağına {d} yürü', fWalkStation: '{n} istasyonuna {d} yürü', fWalkRail: '{n} istasyonuna {d} yürü', fWalkPier: '{n} iskelesine {d} yürü', fWalkTaxi: 'Taksiye kadar {d} yürü', fTake: '{h} yönündeki {l} hattına bin', fTakeLine: '{l} hattına bin', fTaxi: 'Taksiye bin', fRide: { other: '{n} durak git, {t}' }, fRidePier: { other: '{n} iskele git, {t}' }, fCross: 'Vapurla karşıya geç, {t}', fDrive: 'Taksiyle {d}, {t}', fEvery: '{t} arayla', fWait: 'yaklaşık {t} bekleme', fDone: 'Geldin: toplam {t}', stepsTitle: 'Adım adım', closer: 'Yakından gör', backToWay: 'Yola geri dön', seeking: 'Aranıyor…', print: 'Adımları yazdır',
 
   waysTitle: 'Gidiş yolları', searching: 'En iyi yollar aranıyor…', noRoutes: 'Bu iki nokta arasında yol bulunamadı. Sokağa daha yakın bir başlangıç noktası dene.',
   noTransit: 'Bu bölge için henüz açık toplu taşıma verisi yok; o yüzden yürüyüşü ve taksiyi gösteriyoruz.',
   fewTransit: 'Bu şehrin toplu taşıma verisi henüz eksik. Yerinde buradakinden daha çok hat bulabilirsin.', goneTaxi: 'Taksiyi listeden çıkardık: haritamızda bu iki yeri birbirine bağlayan bir yol yok. Arada deniz olabilir ya da harita verisi eksik olabilir.', goneTrip: 'Bu yolculuğu listeden çıkardık: yolun bir bölümü haritamızda eksik. Listedeki başka bir yolu ya da başka bir başlangıç noktasını dene.', stopPlain: 'Durak',
   fastest: 'En hızlı', fastestPublic: 'Toplu taşımayla en hızlı', lessWalking: 'Az yürüyüş', fewestTransfers: 'En az aktarma', scenic: 'Manzaralı', walkOnly: 'Yürüyerek', rail: 'Raylı sistemle', busTag: 'Otobüsle', ferryTag: 'Vapurla', taxiTag: 'Taksi', lastByCable: 'son bölüm teleferikle, {d}',
   onFoot: '{d} yürüyüş', uphill: '{n} tırmanış', transfersN: { other: '{n} aktarma' }, direct: 'Aktarmasız',
-  details: 'Ayrıntılar', wait: '{t} bekleme', approx: 'yaklaşık', towards: '{h} yönü', getOff: 'İniş: {n}', stopsN: { other: '{n} durak' },
+  details: 'Ayrıntılar', wait: '{t} bekleme', approx: 'yaklaşık', towards: '{h} yönü', getOff: 'İniş: {n}', stopsN: { other: '{n} durak' }, piersN: { other: '{n} iskele' },
   via: '{s} üzerinden', estimate: 'Süreler ve sefer aralıkları tahminidir, canlı tarife değildir.', start: 'Başlangıç', destination: 'Varış',
   mWalk: 'Yürüyüş', mBus: 'Otobüs', mTrolleybus: 'Troleybüs', mTram: 'Tramvay', mMetro: 'Metro', mRail: 'Tren', mFunicular: 'Füniküler', mMonorail: 'Monoray', mFerry: 'Vapur', mTaxi: 'Taksi',
 
   goStart: 'Yola çık', goStraight: 'Düz devam et', goLeft: 'Sola dön', goRight: 'Sağa dön', goSlightLeft: 'Soldan devam et', goSlightRight: 'Sağdan devam et', goCross: 'Karşıya geç',
-  goStairsUp: 'Merdivenden çık', goStairsDown: 'Merdivenden in', goBridge: 'Köprüden geç', goUnderpass: 'Alt geçitten geç', goArrive: 'Geldin', goStop: 'Durağa yürü',
-  waitFor: 'Burada bekle', boardNow: 'Bin', alightNow: 'Burada in', rideUntil: 'İneceğin durak: {n}', nextIsYours: 'Sonraki durakta in',
-  gate: 'Turnikede kartını okut', descend: 'Perona in', ascend: 'Sokağa çık', taxiWait: 'Taksin geliyor', nextStop: 'Sıradaki durak', yourStop: 'Senin durağın', stopsLeft: { other: 'durak kaldı' },
+  goStairsUp: 'Merdivenden çık', goStairsDown: 'Merdivenden in', goBridge: 'Köprüden geç', goUnderpass: 'Alt geçitten geç', goArrive: 'Geldin', goStop: 'Durağa yürü', goStation: 'İstasyona yürü', goPier: 'İskeleye yürü',
+  waitFor: 'Burada bekle', boardNow: 'Bin', alightNow: 'Burada in', nextIsYours: 'Sonraki durakta in',
+  gate: 'Turnikede kartını okut', descend: 'Perona in', ascend: 'Sokağa çık', taxiWait: 'Taksin geliyor', nextStop: 'Sıradaki durak', yourStop: 'Senin durağın', stopsLeft: { other: 'durak kaldı' }, nextPier: 'Sıradaki iskele', yourPier: 'Senin iskelen', nextPierIsYours: 'Sonraki iskelede in', piersLeft: { other: 'iskele kaldı' },
 
   play: 'Oynat', pause: 'Duraklat', prevLeg: 'Önceki bölüm', nextLeg: 'Sonraki bölüm', speed: 'Hız', timeline: 'Yolculuğun zaman çizgisi', camera: 'Kamera', camTps: '3. şahıs', camFps: '1. şahıs', camBird: 'Kuş bakışı', camCinema: 'Sinema', camFree: 'Serbest',
   dayTime: 'Günün saati', soundOn: 'Ses açık', soundOff: 'Ses kapalı', exit: 'Yolculuğu bitir', recenter: 'Yolcuya dön', ofTotal: '{a} / {b}', tip: 'Bilmekte fayda var',
@@ -65,10 +65,10 @@ export const tr: Dict = {
   wayBack: 'Dönüş yolu', anotherPlace: 'Başka yer', playAgain: 'Yeniden izle',
 
   language: 'Dil', quality: 'Görüntü kalitesi', qAuto: 'Otomatik', qLow: 'Hafif', qMedium: 'Orta', qHigh: 'Yüksek', qUltra: 'En yüksek', qNote: 'Otomatik seçilince kalite cihazının hızına uyar.',
-  labels: '3D görünümde adlar', labelsNote: 'Gezi yerleri, duraklar ve sokaklar', sound: 'Ses', soundNote: 'Sokak, araçlar, anonslar', keys: 'Klavye',
-  kPlay: 'Oynat veya duraklat', kSeek: '10 saniye geri veya ileri', kLeg: 'Önceki veya sonraki bölüm', kCamera: 'Kamerayı değiştir', kSound: 'Ses', kEsc: 'Kapat veya geri dön', space: 'Boşluk',
+  labels: 'Haritadaki adlar', labelsNote: 'Gezi yerleri, duraklar ve sokaklar', sound: 'Ses', soundNote: 'Sokaktayken: trafik, araçlar, anonslar', keys: 'Klavye',
+  kPlay: 'Oynat veya duraklat', kSeek: 'Biraz geri veya ileri', kLeg: 'Önceki veya sonraki adım', kCamera: 'Kamerayı değiştir (sokakta)', kSound: 'Ses', kEsc: 'Kapat veya geri dön', space: 'Boşluk',
 
-  abIntro: 'Touristic3D, dünyanın herhangi bir yerinde, gerçek şehrin 3D modelinde bir yolculuğun provasını yapar. Model, açık harita verisinden canlı olarak senin cihazında kurulur.',
+  abIntro: 'Touristic3D, dünyanın her yerinde bir gezi yerine nasıl gideceğini gerçek şehrin 3D modelinde, kuş bakışı kısa bir filmle gösterir: sokak adları, duraklar, hat numaraları. “Yakından gör” seni sokağa indirir. Model, açık harita verisinden canlı olarak senin cihazında kurulur.',
   abOwn: 'Bütün şekiller, araçlar, insanlar, simgeler ve sesler bu uygulama için üretildi. Fotoğraf, uydu görüntüsü, marka renkleri veya logo kullanılmaz.',
   abEst: 'Yol süreleri, bekleme süreleri ve sefer aralıkları tahminidir; canlı değildir. Önemli bir yolculuktan önce işletmeciye danış.',
   abAff: 'Touristic3D bağımsızdır. Hiçbir ulaşım işletmesi, belediye veya gezi yeriyle bağlantısı yoktur; adlar ve hat numaraları yalnızca yolunu bulman içindir.',
