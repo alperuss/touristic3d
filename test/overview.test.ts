@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 /** The film from above: in which order it loads the city, and the map of the whole city that is there before any house. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { floats } from '../src/model/kit';
 import { CELL_Z, Mat } from '../src/contracts';
 import { Frame, makeArea } from '../src/geo/frame';
@@ -37,8 +37,8 @@ describe('the overview', () => {
 
 describe('the long list of towns', () => {
   const make = () => { const off: (AbortSignal | undefined)[] = [], p = new PlacesWorld('x', (url, s) => (url.endsWith('cities.bin') ? (off.push(s), new Promise(() => {})) : Promise.reject(new Error('none')))); return { p, off }; };
-  it('leaves the line to a city that is opened, and comes back when somebody asks', async () => { const { p, off } = make(), ahead = p.preloadCities().then(() => 'came', (e: Error) => e.message); p.yield(); expect(await ahead).toBe('yielded'); expect(off[0]!.aborted).toBe(true); void p.cities('par', 'en').catch(() => {}); expect(off.length).toBe(2); expect(off[1]).toBeUndefined(); });
-  it('goes on when somebody waits for it already', async () => { const { p, off } = make(); void p.preloadCities().catch(() => {}); void p.cities('par', 'en').catch(() => {}); p.yield(); expect(off.length).toBe(1); expect(off[0]!.aborted).toBe(false); });
+  it('leaves the line to a city that is opened, and comes back when somebody asks', async () => { const { p, off } = make(), ahead = p.preloadCities().then(() => 'came', (e: Error) => e.message); await vi.waitFor(() => expect(off.length).toBe(1)); p.yield(); expect(await ahead).toBe('yielded'); expect(off[0]!.aborted).toBe(true); void p.cities('par', 'en').catch(() => {}); expect(off.length).toBe(2); expect(off[1]).toBeUndefined(); });
+  it('goes on when somebody waits for it already', async () => { const { p, off } = make(); void p.preloadCities().catch(() => {}); await vi.waitFor(() => expect(off.length).toBe(1)); void p.cities('par', 'en').catch(() => {}); p.yield(); expect(off.length).toBe(1); expect(off[0]!.aborted).toBe(false); });
 });
 
 describe('half floats of a map', () => {

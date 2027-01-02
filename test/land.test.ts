@@ -9,7 +9,8 @@ import { superOf } from '../src/model/land/bridge';
 import { thin, type Station } from '../src/model/land/stations';
 import { buildCell, buildSheet, single } from '../src/model/land/cell';
 import { Decks } from '../src/model/land/family';
-import { FarLand, snowLine } from '../src/model/land/far';
+import { icy, snowLine } from '../src/geo/dem';
+import { FarLand } from '../src/model/land/far';
 import { lookOf } from '../src/model/land/palette';
 import { partition } from '../src/model/land/partition';
 import { half, Pen, type LandMesh } from '../src/model/land/pen';
@@ -53,6 +54,7 @@ describe('far land', () => {
     for (const { a } of long) if (!long.some(({ a: p, b: q, l }) => { if (p === a) return false; const t = ((a[0] - p[0]) * (q[0] - p[0]) + (a[1] - p[1]) * (q[1] - p[1]) + (a[2] - p[2]) * (q[2] - p[2])) / (l * l); return t > -0.01 && t < 1.01 && Math.hypot(a[0] - p[0] - (q[0] - p[0]) * t, a[1] - p[1] - (q[1] - p[1]) * t, a[2] - p[2] - (q[2] - p[2]) * t) < 0.8; })) bad++; expect(area2).toBeGreaterThan(0); expect(bad).toBe(0);
   });
   it('snow comes down towards the poles', () => { expect(snowLine(0)).toBe(5000); expect(snowLine(46)).toBeGreaterThan(2300); expect(snowLine(46)).toBeLessThan(2800); expect(snowLine(70)).toBeLessThan(700); });
+  it('pale ground in warm lands is no snow', () => { expect(icy(38.6, 1150)).toBe(false); expect(icy(-20, 3650)).toBe(false); expect(icy(27.9, 5200)).toBe(true); expect(icy(46.5, 1700)).toBe(true); expect(icy(-50.5, 200)).toBe(true); expect(icy(64, 100)).toBe(true); });
 });
 describe('only what is in sight is drawn', () => {
   const n = 40, position = new Float32Array(n * n * 9), index = new Uint16Array(n * n * 3).map((_, i) => i); for (let t = 0; t < n * n; t++) { const x = ((t * 7) % n) * 20 - 390, z = Math.floor(((t * 7) % (n * n)) / n) * 20 - 390; position.set([x, 0, z, x + 5, 0, z, x, 0, z + 5], t * 9); }

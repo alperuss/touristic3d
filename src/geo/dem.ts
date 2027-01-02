@@ -163,14 +163,14 @@ function plains(tiles: (Float32Array | null)[], L: Float32Array, S: number, M: n
  * so near the sea the land is held under a gentle rise from the shore, but only where many roofs were taken off AND tall buildings
  * really stand (a rock or an old town on a hill keeps its height). Everything comes from whole tiles, so neighbouring blocks agree.
  */
-async function lowShore(src: TileSource, frame: Frame, bx: number, by: number, M: number, S: number, sx: number, tiles: (Float32Array | null)[], v: Float32Array, off: Float32Array): Promise<void> {
+async function lowShore(src: TileSource, frame: Frame, bx: number, by: number, M: number, S: number, sx: number, tiles: (Float32Array | null)[], v: Float32Array, off: Float32Array, guess = false): Promise<void> {
   const F = new Uint8Array(768 * 768), d = new Float32Array(S * S), sea = new Uint8Array(S * S); let any = false; // the sea is looked for on all nine tiles, else a block would not know of a shore that its neighbour sees
   tiles.forEach((t, k) => { if (!t) return; const X = (k % 3) * 256, Y = Math.floor(k / 3) * 256; for (let i = 0; i < 65536; i++) if (t[i] < 0.5) { F[(Y + (i >> 8)) * 768 + X + (i & 255)] = 1; any = true; } }); if (!any) return;
   { const D = distance(F, 768).d; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = (y - M + 256) * 768 + x - M + 256; d[y * S + x] = D[k]; sea[y * S + x] = F[k]; } }
   const doubt = blur(off, S, 60 / sx), top = (m: number) => (m > 1000 ? 1e9 : 4 + 0.1 * Math.max(0, m - 330) + 0.25 * Math.max(0, m - 700)), ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   let n = 0; for (let i = 0; i < S * S; i++) if (doubt[i] > 2.5 && v[i] > top(d[i] * sx) + 1) n++; if (n * sx * sx < 5000) return;
-  const mass = new Float32Array(S * S), reach = Math.ceil(156 / sx), ask = new Set<number>(); // only the tiles whose houses count for a doubtful pixel
-  for (let y = 0; y < S; y += 3) for (let x = 0; x < S; x += 3) { const i = y * S + x; if (doubt[i] > 1.4 && v[i] > top(d[i] * sx)) for (const p of [-reach, reach]) for (const q of [-reach, reach]) ask.add((Math.floor((y - M + q) / 256) + 1) * 3 + Math.floor((x - M + p) / 256) + 1); }
+  const mass = new Float32Array(S * S).fill(guess ? 1e3 : 0), reach = Math.ceil(156 / sx), ask = new Set<number>(); // only the tiles whose houses count for a doubtful pixel
+  if (!guess) for (let y = 0; y < S; y += 3) for (let x = 0; x < S; x += 3) { const i = y * S + x; if (doubt[i] > 1.4 && v[i] > top(d[i] * sx)) for (const p of [-reach, reach]) for (const q of [-reach, reach]) ask.add((Math.floor((y - M + q) / 256) + 1) * 3 + Math.floor((x - M + p) / 256) + 1); }
   await Promise.all([-1, 0, 1].flatMap((dy) => [-1, 0, 1].map(async (dx) => {
     if (!ask.has((dy + 1) * 3 + dx + 1)) return; const b = await src.vector('buildings', BLOCK_Z, bx + dx, by + dy); if (!b) return; const r = frame.rect(BLOCK_Z, bx + dx, by + dy), g = new Uint8Array(65536);
     for (const f of decode(b, frame, BLOCK_Z, bx + dx, by + dy, ['building']).building ?? []) if (f.type === 3) { const h = Math.min(60, Number(f.p.height ?? (Number(f.p.num_floors) || 3) * 3.2)); for (const p of polygons(f)) rasterize(p, 256, r.x0, r.z0, (r.x1 - r.x0) / 256, (r.z1 - r.z0) / 256, g, h); }
@@ -179,7 +179,7 @@ async function lowShore(src: TileSource, frame: Frame, bx: number, by: number, M
   const m = blur(mass, S, 60 / sx), cut = new Float32Array(S * S); for (let i = 0; i < S * S; i++) { const t = top(d[i] * sx); if (v[i] > t) cut[i] = (t - v[i]) * ss(1.5, 5, doubt[i]) * ss(2.5, 6.5, m[i]); }
   const soft = blur(cut, S, 45 / sx); for (let i = 0; i < S * S; i++) if (!sea[i]) v[i] = Math.max(v[i] + soft[i], Math.min(v[i], 3)); // no cliff where the towers end
 }
-export async function buildDem(src: TileSource, frame: Frame, key: number, sea: number[][][], inland: number[][][]): Promise<BlockDem> {
+export async function buildDem(src: TileSource, frame: Frame, key: number, sea: number[][][], inland: number[][][], guess = false /* a search does not wait for megabytes of houses: where many roofs were taken off near the sea, they are taken for towers */): Promise<BlockDem> {
   const [bx, by] = keyTile(BLOCK_Z, key), rect = frame.rect(BLOCK_Z, bx, by), y0 = frame.a.y0, sx = (rect.x1 - rect.x0) / 256, sz = (rect.z1 - rect.z0) / 256, OPEN = 70 / sx; // metres -> pixels
   const M = Math.min(120, Math.max(40, Math.ceil(2 * OPEN + 78 / sx) + 5)), S = 256 + 2 * M; // the margin holds the reach of all filters, so neighbouring blocks agree
   const tiles = await around(src, bx, by);
@@ -197,7 +197,7 @@ export async function buildDem(src: TileSource, frame: Frame, key: number, sea: 
   const valley = !anySea && (!anyInland || p < -30), bottom = valley ? -500 : -30; for (let i = 0; i < S * S; i++) if (!wet[i] && !(h[i] < bottom)) { land[i] = 1; w[i] = 1; v[i] = h[i]; any = true; }
   // harbours and lakes carry depths (or plain rubbish, -1800 m in Sydney) in the source: water never lies below its lowest shores
   if (anyInland) { const low = p > 0.3 ? 0 : (valley ? q[0] /* its slopes go far below the twentieth part */ : p) - 1.5; if (low < 0.1) for (let i = 0; i < S * S; i++) if (h[i] < low) h[i] = low; }
-  const off = new Float32Array(S * S); if (any) { const o = opened(h, land, S, Math.round(OPEN)); for (let i = 0; i < S * S; i++) if (land[i] && o[i] > -1e8) { off[i] = Math.max(0, h[i] - o[i]); v[i] = o[i]; } await lowShore(src, frame, bx, by, M, S, sx, tiles, v, off); }
+  const off = new Float32Array(S * S); if (any) { const o = opened(h, land, S, Math.round(OPEN)); for (let i = 0; i < S * S; i++) if (land[i] && o[i] > -1e8) { off[i] = Math.max(0, h[i] - o[i]); v[i] = o[i]; } await lowShore(src, frame, bx, by, M, S, sx, tiles, v, off, guess); }
   const sig = 26 / sx, bw = blur(w, S, sig), bv = blur(v, S, sig), L = new Float32Array(S * S);
   const shore = any ? distance(land, S) : null, near = shore?.near;
   for (let i = 0; i < S * S; i++) L[i] = bw[i] > 0.03 ? bv[i] / bw[i] : NaN;
@@ -243,3 +243,7 @@ export function cellHeights(dem: BlockDem, cx: number, cy: number): Float32Array
   return o;
 }
 export const cellKeysOf = (key: number): number[] => { const [x, y] = keyTile(BLOCK_Z, key), o: number[] = []; for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) o.push(tileKey(CELL_Z, x * CELLS + i, y * CELLS + j)); return o; };
+/** metres above which snow stays all year */
+export const snowLine = (lat: number) => Math.max(500, 5000 - Math.max(0, Math.abs(lat) - 18) * 88);
+/** Satellites take pale ground for snow: the tuff of Göreme, salt lakes. Glaciers come down far only where it is cold */
+export const icy = (lat: number, high: number) => high > snowLine(lat) - (Math.abs(lat) < 42 ? 900 : 3000);

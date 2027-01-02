@@ -71,7 +71,8 @@ export class Landing {
   private instant() { const f = fold(this.q); this.list = f ? POPULAR.filter((x) => matchName(f, x.name, ...Object.values(x.names ?? {})) >= 2) : []; this.status = 'busy'; this.options(); }
   private async query() {
     const n = ++this.seq; this.status = 'busy';
-    try { const r = await this.c.act.searchCities(this.q.trim()); if (n !== this.seq || this.state !== 'search') return; this.list = r.slice(0, 8); this.status = 'done'; if (this.eager && this.list.length) { this.eager = false; this.choose(this.list[0]); return; } } catch { if (n !== this.seq) return; this.status = 'error'; /* the well-known cities of instant() stay */ }
+    const put = (r: City[]) => { const at = this.list[this.cursor]; this.list = r.slice(0, 8); if (at) this.cursor = this.list.findIndex((x) => x.name === at.name && Math.abs(x.lon - at.lon) + Math.abs(x.lat - at.lat) < 0.1); /* the arrow keys stay on their town */ };
+    try { const r = await this.c.act.searchCities(this.q.trim(), (l) => { if (n !== this.seq || this.state !== 'search' || this.status !== 'busy') return; put(l); this.options(); }); if (n !== this.seq || this.state !== 'search') return; put(r); this.status = 'done'; if (this.eager && this.list.length) { this.eager = false; this.choose(this.list[0]); return; } } catch { if (n !== this.seq) return; this.status = 'error'; /* the well-known cities of instant() stay */ }
     this.options();
   }
   private key(e: KeyboardEvent) {

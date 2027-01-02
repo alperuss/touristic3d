@@ -6,7 +6,7 @@ export const tr: Dict = {
   tagline: 'Yola çıkmadan önce yolu gör', demoTitle: 'Ya da örnek bir yolculuk izle',
 
   landTitle: 'Gitmeden önce yolu gör',
-  landSub: 'Şehri, bulunduğun yeri ve gideceğin yeri seç. Yolun tamamını yarım dakikada kuş bakışı izle: sokakları, durağı, bineceğin aracı, son dönemeci.',
+  landSub: 'Şehri, bulunduğun yeri ve gideceğin yeri seç. Yolun tamamını yarım dakikada kuş bakışı izle: sokakları, durağı, bineceğin aracı, son köşeyi.',
   cityLabel: 'Şehir veya kasaba', cityPh: 'Şehir veya kasaba ara', cityNone: '“{q}” adında bir yer bulunamadı.', cityErr: 'Şehir araması şu anda yanıt vermiyor.',
   packNote: 'Bu önizlemede {n} şehir var. Tam sürüm dünyanın her yerinde çalışır.',
   useLocation: 'Konumumu kullan', locating: 'Konumun bulunuyor…', popular: 'Sevilen şehirler', backTo: '{city} haritasına dön',

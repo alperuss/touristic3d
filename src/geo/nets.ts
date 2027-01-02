@@ -4,6 +4,7 @@
  */
 import { BLOCK_Z, RailClass, RoadClass, Walk, type Lift, type NetBlock } from '../contracts';
 import { driveLeft } from '../core/region';
+import { reading } from '../core/names';
 import { keyTile, type Frame, type Rect } from './frame';
 import { Graph, type EdgeHit } from './graph';
 import { lanePath, type Leg } from './lane';
@@ -33,12 +34,15 @@ export class Nets {
   /** a street name in Latin letters, when it is written in another script and the spelling is known */
   latin(name: string): string | undefined { return this.roman.get(name); }
 
+  /** grows with every block that arrives: who was calculating meanwhile begins again */
+  get size() { return this.sum; } private sum = 0;
   has(key: number, part: number = Part.All) { return ((this.got.get(key) ?? 0) & part) === part; }
   /** merges one block; parts that are there already are ignored */
   add(b: NetBlock, part: number = Part.All) {
+    this.sum++;
     const old = this.got.get(b.key) ?? 0, fresh = part & ~old; if (!fresh) return; this.got.set(b.key, old | fresh); const [tx, ty] = keyTile(BLOCK_Z, b.key), r = this.frame.rect(BLOCK_Z, tx, ty), D = this.drive, R = this.rail;
     if (fresh & Part.Walk) this.walk.add(b.key, r, b.walk); if (fresh & Part.Drive) D.add(b.key, r, b.drive, (e, i) => { D.oneway[e] = b.drive.oneway[i]; D.half[e] = b.drive.half[i]; D.lanes[e] = b.drive.lanes[i]; D.speed[e] = b.drive.speed[i]; D.bus[e] = b.drive.bus[i]; D.under[e] = b.drive.under?.[i] ?? 0; }); if (fresh & Part.Rail) R.add(b.key, r, b.rail, (e, i) => { R.under[e] = b.rail.under[i]; }); const w = (b.rail as RailBlock).water; if (w) { this.basin = null; this.masks.set(b.key, { ...w, r }); }
-    for (const [n, t] of b.latin ?? []) if (!this.roman.has(n)) this.roman.set(n, t);
+    for (const [n, t] of b.latin ?? []) this.roman.set(n, reading(this.roman.get(n), t));
     for (const l of b.lifts ?? []) if (!this.lifts.some((o) => o.name === l.name && o.pts.length === l.pts.length && o.pts.every((v, i) => Math.abs(v - l.pts[i]) < 1))) this.lifts.push(l); // four blocks share a tile
     if (fresh & Part.Walk) this.walk.heal((x, z) => this.has(this.frame.blockAt(x, z), Part.Walk), Walk.Link);
   }

@@ -1,7 +1,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { beforeAll, describe, expect, it } from 'vitest';
-import type { PlaceCat } from '../src/contracts';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Lang, PlaceCat } from '../src/contracts';
 import { PlacesWorld, distanceKm, fold, nameIn, plain, sightList } from '../src/geo/places';
 import { I18n, loadLang } from '../src/ui/i18n';
 
@@ -52,6 +52,11 @@ describe('towns', () => {
     expect((await world.cities('ist', 'tr'))[0].name).toBe('İstanbul'); expect((await world.cities('ber', 'tr'))[0].name).toBe('Berlin');
   });
   beforeAll(() => world.preloadCities(), 60000);
+  it('are answered from the short list while the long one is on its way', async () => {
+    let open = () => {}; const gate = new Promise<void>((r) => { open = r; }), w = new PlacesWorld(root, async (u) => { if (u.endsWith('/cities.bin')) await gate; return read(u); }), soon: string[][] = [], first = (q: string, lang: Lang) => { const i = soon.push([]) - 1; return w.cities(q, lang, 8, (l) => { soon[i] = l.map((c) => c.name); }); };
+    const all = [first('istanb', 'tr'), first('東京', 'ja'), first('Greme', 'en'), first('мюнхен', 'ru'), first('Göreme', 'tr')]; await vi.waitFor(() => expect(soon[3].length).toBeGreaterThan(0)); expect(soon[0][0]).toBe('İstanbul'); expect(soon[1][0]).toMatch(/東京/); expect(soon[2]).toEqual([]); /* no guesses */ expect(soon[4]).toEqual([]); /* its museum is known, the town of that name not yet */ expect(soon[3][0]).toBe('München');
+    open(); const l = await Promise.all(all); expect(l[0][0].name).toBe('İstanbul'); expect(l[2][0].name).toBe('Göreme'); const late: unknown[] = []; await w.cities('paris', 'en', 8, (r) => late.push(r)); expect(late).toEqual([]);
+  }, 30000);
   it('are found in any language and script', async () => {
     for (const [q, lang, want] of [['ist', 'tr', 'Istanbul/TR'], ['İSTANBUL', 'tr', 'Istanbul/TR'], ['Londra', 'tr', 'London/GB'], ['東京', 'ja', 'Tokyo/JP'], ['القاهرة', 'ar', 'Cairo/EG'], ['Москва', 'ru', 'Moscow/RU'], ['muenchen', 'de', 'Munich/DE'], ['rom', 'de', 'Rome/IT'], ['göreme', 'tr', 'Göreme/TR'], ['istambul', 'en', 'Istanbul/TR'], ['hallstatt', 'de', 'Hallstatt/AT']] as const) expect(await first(q, lang), q).toBe(want);
   });

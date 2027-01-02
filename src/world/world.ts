@@ -4,7 +4,7 @@ import { CELLS, CELL_Z, GRID, type AreaDef, type BlockData, type CellData, type 
 import { Terrain } from '../geo/dem';
 import { Frame, keyTile, tileKey } from '../geo/frame';
 import { device } from '../app/device';
-import type { Nets } from '../geo/nets';
+import { Part, type Nets } from '../geo/nets';
 import { BLOCK_Z } from '../contracts';
 import { clamp } from '../core/math';
 import type { BlockPool } from './blocks';
@@ -61,7 +61,7 @@ export class World {
   async needWays(points: { x: number; z: number; r: number }[], into: Nets, part: number, exact = false, progress?: (done: number, all: number) => void): Promise<void> {
     const keys = [...new Set(points.flatMap((p) => this.blocksAround(p.x, p.z, p.r)))].filter((k) => !into.has(k, part)); for (const k of keys) { this.sketched.delete(k); this.searched.set(k, (this.searched.get(k) ?? 0) + 1); } /* somebody waits for them now */ let n = 0, line = Promise.resolve(); progress?.(0, keys.length);
     await Promise.all(keys.map(async (k) => {
-      try { const b = this.blocks.get(k)?.data.nets ?? (await this.pool.ways(k, SEARCH, exact)); line = line.then(() => new Promise((r) => { setTimeout(r); })) /* one after the other, so that the picture moves on */; await line; if (!this.dead) { into.add(this.blocks.get(k)?.data.nets ?? b, part); this.hooks.named?.(b); } }
+      try { const b = this.blocks.get(k)?.data.nets ?? (await this.pool.ways(k, SEARCH, exact ? 'lanes' : part === Part.All ? 'ways' : 'roads' /* only a search wants all of them, in a network of its own */)); line = line.then(() => new Promise((r) => { setTimeout(r); })) /* one after the other, so that the picture moves on */; await line; if (!this.dead) { into.add(this.blocks.get(k)?.data.nets ?? b, part); this.hooks.named?.(b); this.sketched.add(k); /* its names are on the map: not once more for the view */ } }
       catch (e) { this.failedAt = performance.now(); console.warn('ways', k, e instanceof Error ? e.message : e); } const w = this.searched.get(k)! - 1; if (w > 0) this.searched.set(k, w); else this.searched.delete(k); progress?.(++n, keys.length);
     }));
   }
@@ -162,7 +162,7 @@ export class World {
     for (const [k] of list) { const b = this.blocks.get(k); if (b) b.used = ++this.stamp; }
     const later = this.above ? LATER : 0, rank = (k: number, kind: string): number => {
       if (kind === 'quarters') return 900;
-      const v = want.get(k); if (kind === 'ways' && this.sketched.has(k) && !this.blocks.has(k)) return (v ?? 1e6) + 60; /* after its houses */ if (kind === 'nets' || kind === 'ways' || kind === 'lanes') return SEARCH; // somebody waits for the answer
+      const v = want.get(k); if (kind === 'ways' && this.sketched.has(k) && !this.blocks.has(k)) return (v ?? 1e6) + 60; /* after its houses */ if (kind === 'nets' || kind === 'ways' || kind === 'roads' || kind === 'lanes') return SEARCH; // somebody waits for the answer
       if (kind === 'block' && this.awaited.has(k)) return -2; if (v === undefined || (kind === 'block' ? !near.has(k) : near.has(k) && !this.above /* the complete one is on its way */)) return Infinity; return keep.has(k) ? v + (kind === 'block' ? later : 0) : 1e6;
     };
     this.pool.spare = guided; this.pool.prioritise(rank);

@@ -65,9 +65,13 @@ export function clip(r: number[], b: PrintBox): number[] {
   let a = r; for (let s = 0; s < 4 && a.length; s++) { const ax = s & 1, lim = [b.x0, b.z0, b.x1, b.z1][s], up = s < 2, o: number[] = [], on = (i: number) => (up ? a[i + ax] >= lim : a[i + ax] <= lim); for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) { const p = on(i), q = on(j); if (p !== q) { const t = (lim - a[j + ax]) / (a[i + ax] - a[j + ax]); const c = a[j + 1 - ax] + (a[i + 1 - ax] - a[j + 1 - ax]) * t; if (ax) o.push(c, lim); else o.push(lim, c); } if (p) o.push(a[i], a[i + 1]); } a = o; } return a.length > 5 ? a : [];
 }
 
-/** a road over water is a bridge, unless it is one of the ferries that have lost their class */
-export function bridging({ p, rank, sure }: Road, shore: (x: number, z: number) => number): boolean {
-  if (!sure || rank === Rank.Street) for (let i = 2; i < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 250) || 1; for (let k = 0; k <= n; k++) if (shore(p[i - 2] + ((p[i] - p[i - 2]) * k) / n, p[i - 1] + ((p[i + 1] - p[i - 1]) * k) / n) < -DEEP) return false; } return true;
+/** what carries a way over the water. `Perhaps` is drawn, but nobody is sent over it */
+export const enum Span { Boat, Perhaps, Bridge }
+/** A road over water is a bridge, unless it is one of the ferries that have lost their class: they begin and end at a pier, in the water, and a bridge on both banks. `shore`: metres to the waterline, negative on the water */
+export function bridging({ p, rank, sure }: Road, shore: (x: number, z: number) => number): Span {
+  if (sure && rank !== Rank.Street) return Span.Bridge; const e = p.length - 2, a = shore(p[0], p[1]), b = shore(p[e], p[e + 1]); let deep = 0;
+  for (let i = 2; i < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 60) || 1; for (let k = 1; k <= n; k++) deep = Math.max(deep, -shore(p[i - 2] + ((p[i] - p[i - 2]) * k) / n, p[i - 1] + ((p[i + 1] - p[i - 1]) * k) / n)); if (deep > DEEP) return Span.Boat; }
+  return a > 0 && b > 0 ? Span.Bridge : deep > 30 && Math.max(a, b) < 12 ? Span.Boat : Span.Perhaps;
 }
 /** everything inside the box, cell by cell, so that each can leave when the real streets come */
 export function buildPrint(box: PrintBox, roads: Road[], greens: Green[], look: LandLook, g: Ground): PrintMesh {
@@ -77,7 +81,7 @@ export function buildPrint(box: PrintBox, roads: Road[], greens: Green[], look: 
     const a = g.cell(x0, z0), b = g.cell(x1, z1); for (let y = Math.floor(a / M); y <= Math.floor(b / M); y++) for (let x = a % M; x <= b % M; x++) { const k = y * M + x, r = g.rect(k), c = rings.map((q) => clip(q, r)); if (c[0].length) at(k).green.push([c.filter((q) => q.length), mat]); }
   }
   for (const { p, rank, sure } of roads) {
-    if (!bridging({ p, rank, sure }, g.shore)) continue;
+    if (bridging({ p, rank, sure }, g.shore) === Span.Boat) continue;
     for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], n = Math.ceil(Math.hypot(dx, dz) / 160) || 1; for (let k = 0; k < n; k++) { const a = k / n, b = (k + 1) / n, x = p[i - 2] + dx * (a + b) / 2, z = p[i - 1] + dz * (a + b) / 2; if (inBox(x, z)) at(g.cell(x, z)).way.push([p[i - 2] + dx * a, p[i - 1] + dz * a, p[i - 2] + dx * b, p[i - 1] + dz * b, rank]); } }
   }
   const P = new Pen(), list = new Float64Array(cells.size * 5); let n = 0;

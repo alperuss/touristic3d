@@ -4,19 +4,21 @@
 
 [Türkçe](#türkçe) · [English](#english)
 
-![Sade bir 3D şehir maketinde mavi bir tramvay köşeyi dönüyor / A blue tram rides round a street corner in a clean 3D model of a city](public/og.jpg)
+![Sultanahmet'ten Galata Kulesi'ne giden yol, 3D İstanbul maketinde kuş bakışı: numaralı duraklar ve sokak adları / The way from the Blue Mosque to Galata Tower seen from above in a 3D model of Istanbul, with numbered stops and street names](public/og.jpg)
 
 <sub>Uygulamadan bir görüntü / A picture from the app. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.</sub>
 
 ## Türkçe
 
-Bir turistin gezi yerine nasıl gideceğini **3 boyutlu gerçek şehirde oynatarak** gösteren web uygulaması.
-Dünyanın her yerinde çalışır: konumunu ve gideceğin yeri seçersin, uygulama sokakları, binaları, araziyi ve suyu açık
-harita verisinden tarayıcında sade, açık renkli bir maket olarak kurar; sonra yolculuğu baştan sona izlersin: durağa yürü, bekle, otobüse bin, in, yürümeye devam et.
+Bir turistin gezi yerine nasıl gideceğini, gerçek şehrin 3 boyutlu maketinde **kuş bakışı kısa bir filmle** gösteren web uygulaması.
+Dünyanın her yerinde çalışır: bulunduğun yeri ve gideceğin yeri seçersin, yolun tamamı yarım dakikada yukarıdan önünden geçer. Sokak adları haritada yazar,
+binilecek ve inilecek yerler numaralıdır, her adım bir cümleyle söylenir: şu durağa yürü, şu hatta bin, şurada in. “Yakından gör” seni sokağa indirir ve aynı yolu yürüyerek gezdirir.
+Uygulama sokakları, binaları, araziyi ve suyu açık harita verisinden doğrudan tarayıcında, sade ve açık renkli bir maket olarak kurar.
 
 - **Yollar:** yürüyüş, otobüs, troleybüs, tramvay, metro, monoray, tren, füniküler, vapur ve taksi. En hızlı, az yürüyüş, en az aktarma, manzaralı ve yalnız yürüyüş seçenekleri.
-- **Bakışlar:** 3. şahıs, 1. şahıs, kuş bakışı, sinema (otomatik film kamerası) ve serbest gezinme.
-- **Oynatma:** duraklat, ileri ve geri sar, 0,5–8 kat hız, adım adım yol tarifi, günün saati.
+- **Film:** yol seçilince kendiliğinden başlar; duraklat, bir adıma dokunup oraya atla, haritayı elinle gez, sonra yola dön. Filmdeki numaralar, haritadaki iğneler ve adım adım tarif aynıdır; tarif yazdırılabilir.
+- **Yakından gör:** aynı yolculuk sokakta: durağa yürü, bekle, bin, in. 3. şahıs, 1. şahıs, sinema kamerası ve serbest gezinme, 0,5–8 kat hız.
+- **Herkes için:** klavyeyle kullanılır, ekran okuyucu her adımı söyler, cihazında hareket azaltılmışsa film durgun resimler halinde ilerler.
 - **Diller:** Türkçe, İngilizce, Almanca, Fransızca, İspanyolca, İtalyanca, Rusça, Arapça, Japonca, Çince.
 
 Sunucu ve API anahtarı gerekmez; derlenmiş klasör herhangi bir statik barındırmada, alt klasörde de çalışır.
@@ -75,13 +77,15 @@ Touristic3D bağımsızdır; hiçbir ulaşım işletmesi, belediye veya gezi yer
 
 ## English
 
-A web app that shows a tourist how to get to a sight by **playing the trip in a 3D model of the real city**, anywhere in the world.
-Pick where you are and where you want to go. The app builds the streets, buildings, hills and water in your browser from open map data, as a clean, light site model,
-and then plays the whole way: walk to the stop, wait, board, ride, get off, walk on.
+A web app that shows a tourist how to get to a sight as **a short film from above, in a 3D model of the real city**, anywhere in the world.
+Pick where you are and where you want to go, and the whole way passes below you in half a minute. Street names are written on the map, the places to get on and off carry numbers,
+and every step is one sentence: walk to this stop, take this line, get off there. "Look closer" takes you down into the street to walk the same way.
+The app builds the streets, buildings, hills and water in your browser from open map data, as a clean, light site model.
 
 - **Ways:** on foot, bus, trolleybus, tram, metro, monorail, train, funicular, ferry and taxi; fastest, less walking, fewest changes, scenic, walking only.
-- **Cameras:** Follow, My eyes, Bird's eye, Film (automatic) and Free.
-- **Playback:** pause, skip, 0.5 to 8 times the speed, step by step directions, time of day.
+- **The film:** starts by itself once a way is chosen; pause it, tap a step to jump there, move the map by hand and go back to the way. The numbers in the film, the pins on the map and the written steps are the same; the steps can be printed.
+- **Look closer:** the same trip in the street: walk to the stop, wait, get on, get off. Cameras: Follow, My eyes, Film (automatic) and Free; 0.5 to 8 times the speed.
+- **For everyone:** works with the keyboard, a screen reader says every step, and with reduced motion the film is a row of still pictures.
 - **Languages:** Turkish, English, German, French, Spanish, Italian, Russian, Arabic, Japanese, Chinese.
 
 **Known limits.** Lines come from OpenStreetMap and are incomplete or out of date in some cities; there you get the walk and a taxi.

@@ -50,12 +50,13 @@ export class Film {
 
   private build() {
     const s = this.s; if (!s || !this.width) return; const { c } = this, B = this.bar = new FilmBar(this.steps, this.width), legs = this.way(s).legs; this.lastX = -1;
-    this.bars = this.steps.map((p, k) => {
+    /** "11′" on a narrow phone, and then everywhere: no number at all would look as if it took no time */
+    let tight = false; const make = () => this.steps.map((p, k) => {
       const { x, w } = B.box[k], room = w - B.gap, l = legs[p.leg], at = `left:${x.toFixed(1)}px;width:${room.toFixed(1)}px`; if (p.part !== 'walk' && p.part !== 'ride') return { el: h('div', { class: `rl pin-n${p.part === 'arrive' ? ' goal' : ''}`, style: at }, h('b', null, room > 13 ? p.n || '' : '')), k: -1 };
-      const min = c.i.minutes(p.part === 'ride' ? l.duration - (l.wait ?? 0) : l.duration), line = p.part === 'ride' ? lineOf(c, l.line) : null, q = p.part === 'ride' ? paint(line, l.mode) : null, ref = line?.ref ?? '', chip = q && (ref && ref.length * 8 + 12 < room + 10 ? h('span', { class: 'chipl', style: `background:${q.bg};color:${q.fg}` }, ref) : icon(l.mode ?? 'bus', 18)), used = chip ? (ref ? ref.length * 8 + 18 : 24) : 20;
-      return { el: h('div', { class: `rl ${p.part}`, style: `${at}${q ? `;--line:${q.bg}` : ''}` }, h('span', 'st-l', chip ?? (room > 15 && icon('walk', 17)), room - used > min.length * 7.4 + 4 && h('small', null, min)), h('i', 'ln'), h('i', 'ln on')), k: -1 };
+      const min = c.i.minutes(p.part === 'ride' ? l.duration - (l.wait ?? 0) : l.duration), line = p.part === 'ride' ? lineOf(c, l.line) : null, q = p.part === 'ride' ? paint(line, l.mode) : null, ref = line?.ref ?? '', chip = q && (ref && ref.length * 8 + 12 < room + 10 ? h('span', { class: 'chipl', style: `background:${q.bg};color:${q.fg}` }, ref) : icon(l.mode ?? 'bus', 18)), used = chip ? (ref ? ref.length * 8 + 18 : 24) : 20, fits = (t: string) => room - used + 4 > t.length * 7.4 /* the pin behind it stands lower */, brief = min.replace(/^\D*(\d+)\D*$/, '$1′'), told = tight ? brief : min; if (!fits(min) && fits(brief)) tight = true;
+      return { el: h('div', { class: `rl ${p.part}`, style: `${at}${q ? `;--line:${q.bg}` : ''}` }, h('span', 'st-l', chip ?? (room > 15 && icon('walk', 17)), fits(told) && h('small', null, told)), h('i', 'ln'), h('i', 'ln on')), k: -1 };
     });
-    fillEl(this.track, this.bars.map((b) => b.el)); setAttr(this.reel, 'aria-valuemax', String(Math.round(s.tour.length)));
+    this.bars = make(); if (tight) this.bars = make(); fillEl(this.track, this.bars.map((b) => b.el)); setAttr(this.reel, 'aria-valuemax', String(Math.round(s.tour.length)));
   }
 
   // --- every frame ---
@@ -83,7 +84,7 @@ export class Film {
     const w = wordsFor(c, r, part, leg), n = part === 'off' ? this.steps.find((p) => p.part === 'off' && p.leg === leg)?.n : part === 'open' ? 0 : step?.n; this.say(w, n ?? 0); setAttr(this.reel, 'aria-valuetext', plainWords(c, w)); c.say(plainWords(c, w));
   }
   private say(w: Words, n: number) {
-    this.tile.dataset.tone = w.tone; fillEl(this.tile, n ? h('b', null, n) : icon(w.icon, 28)); setAttr(this.tile, 'data-n', n ? '' : null); const long = w.title.length + w.sub.length; this.title.classList.toggle('long', long > 44); this.sub.classList.toggle('two', w.title.length < 29 && !w.ride) /* a title of one line leaves room for the names of the streets */; fillEl(this.title, titleOf(this.c, w, true)); fillEl(this.sub, subOf(w));
+    this.tile.dataset.tone = w.tone; fillEl(this.tile, n ? h('b', null, n) : icon(w.icon, 28)); setAttr(this.tile, 'data-n', n ? '' : null); const long = w.title.length + w.sub.length; this.title.classList.toggle('long', long > 44); fillEl(this.title, titleOf(this.c, w, true)); fillEl(this.sub, subOf(w)); this.sub.classList.toggle('two', this.title.offsetHeight < 30) /* a title of one line leaves room for the names of the streets */;
   }
 
   // --- commands ---

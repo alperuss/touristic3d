@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { calm, quarterName, sameName, spelled } from '../src/core/names';
+import { calm, quarterName, reading, sameName, spelled } from '../src/core/names';
 import { I18n, haltOf, loadLang } from '../src/ui/i18n';
 import { dative, getOffTr, locative, walkToTr } from '../src/ui/i18n/suffix';
 
@@ -17,6 +17,7 @@ describe('quarters as people call them', () => {
 });
 describe('two spellings of one name', () => {
   it('are known as one', () => { for (const [a, b] of [['Kabatas', 'Kabataş'], ['Karaköy Pier', 'Karaköy İskelesi'], ['Taksim Square', 'Taksim Meydanı'], ['Istiklal Street', 'İstiklal Caddesi'], ['Köln Hbf', 'Köln Station']]) expect([a, b, sameName(a, b)]).toEqual([a, b, true]); for (const [a, b] of [['Blue Mosque', 'Sultanahmet Camii'], ['Station', 'Gare'], ['Asakusa', '浅草'], ['Galata Bridge', 'Galata Tower']]) expect([a, b, sameName(a, b)]).toEqual([a, b, false]); });
+  it('and of several readings of a street the same one is taken everywhere', () => { for (const l of [['Sakurada Street', 'Sakurada-dori'], ['Sakurada-dori', 'Sakurada Street']]) expect(l.reduce((a: string | undefined, b) => reading(a, b), undefined)).toBe('Sakurada-dori'); });
   it('and the one with its accents is written', () => { expect(spelled('Kapali Carsi', 'Kapalı Çarşı')).toBe('Kapalı Çarşı'); expect(spelled('Grand Bazaar', 'Kapalı Çarşı')).toBe('Grand Bazaar'); expect(spelled('Ermou', 'Ερμού')).toBe('Ermou'); });
 });
 describe('stops, stations and piers', () => {

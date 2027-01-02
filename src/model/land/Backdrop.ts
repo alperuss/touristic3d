@@ -20,6 +20,8 @@ const STEP = 700;
 let ids = 1;
 /** the tiles of the first picture of a place, before anybody has opened it */
 export const fetchAhead = (source: SourceDef, tiles: WorldTile[]) => run('farAhead', source, tiles);
+/** m of the grid beyond the ends of the trip (`gridFor`) whose bridges are not worth a wait */
+const ROOM = 2250;
 /** ms after which the picture opens without what is still missing: a server that is silent must not keep the city back */
 const PATIENCE = 9000;
 /** where printed cells go that the city has replaced: behind the far plane, all corners in one point */
@@ -63,7 +65,7 @@ export class Backdrop implements WorldPart {
   survey(w: { x: number; z: number; r: number } | null): void { this.wish = w; this.wait = 0; }
   /** Land, water and bridges around a trip, for the search (routing/shores.ts). Waits for the map of the place; null = it does not come */
   async shores(g: { x0: number; z0: number; step: number; n: number; m: number }): Promise<Uint8Array | null> {
-    const c = { x: g.x0 + (g.n * g.step) / 2, z: g.z0 + (g.m * g.step) / 2, r: (Math.max(g.n, g.m) * g.step) / 2 }, s = this.spot, own = Math.hypot(c.x - s.x, c.z - s.z) + c.r < s.r + 2500 /* the edge of the grid is only room to walk around the ends */, keys = own ? [...this.first, ...this.roads] : tilesFor(this.frame, c), t0 = performance.now(), list = Array.isArray(keys) ? keys : [...keys.first, ...keys.then].filter(([k]) => k !== 'dem').map((t) => { this.fetch(...t); return t.join('/'); });
+    const c = { x: g.x0 + (g.n * g.step) / 2, z: g.z0 + (g.m * g.step) / 2, r: (Math.max(g.n, g.m) * g.step) / 2 }, w = (g.n * g.step) / 2, d = (g.m * g.step) / 2, s = this.spot, own = Math.hypot(c.x - s.x, c.z - s.z) + c.r < s.r + 2500 /* the edge of the grid is only room to walk around the ends */, t0 = performance.now(), T = tilesFor(this.frame, own ? s : c), hit = ([k, z, x, y]: WorldTile) => { const q = this.frame.rect(z, x, y), e = k === 'roads' ? ROOM : 600; return Math.max(q.x0 - c.x, c.x - q.x1) < w - e && Math.max(q.z0 - c.z, c.z - q.z1) < d - e; }, list = [...T.first, ...T.then].filter((t) => t[0] !== 'dem' && hit(t)).map((t) => { this.fetch(...t); return t.join('/'); });
     while (!this.dead && list.some((k) => this.tiles.get(k) === 'busy') && performance.now() - t0 < PATIENCE) await new Promise((r) => setTimeout(r, 25)); return this.dead ? null : run('farShores', this.id, g.x0, g.z0, g.step, g.n, g.m);
   }
   private gone(k: string) { const v = this.tiles.get(k); return v === 'none' || typeof v === 'number'; }

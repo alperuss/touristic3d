@@ -1,6 +1,6 @@
 /** Numbered pins at the places of the trip where something is to be done, each with a card beside it: name, line and, for the next one, what to do. Constant size, on top of everything, never on the line when there is room beside it. */
 import * as THREE from 'three';
-import { wrap } from '../app/overlay';
+import { RTL, wrap } from '../app/overlay';
 import { settle, type Sheet, type Stamp } from '../app/sheet';
 
 export interface Pin { n: number; kind: 'start' | 'board' | 'off' | 'goal'; x: number; y: number; z: number; name: string; /** what to do there */ word?: string; /** number and colour of the line */ chip?: string; color?: string; /** metres it goes up when one arrives: before that the top of a high tower would be out of the picture */ rise?: number }
@@ -23,8 +23,10 @@ export class Pins {
   clear() { this.items = []; this.boxes.length = 0; this.next = -1; }
   set(list: Pin[]) {
     if (list.length === this.items.length && list.every((p, i) => { const q = this.items[i].p; return q.name === p.name && q.kind === p.kind && q.chip === p.chip && q.word === p.word && q.color === p.color; })) { list.forEach((p, i) => (this.items[i].p = p)); return; }
-    this.clear(); for (const p of list) this.items.push({ p, dots: [null, null], card: null, big: null, px: NaN, py: NaN, side: -1, ox: 0, oy: 0, a: 0, on: false, sx: 0, sy: 0, ahead: false, k: 1, box: null });
+    this.clear(); this.clock = 0; /* their places at once: names keep away from them */ for (const p of list) this.items.push({ p, dots: [null, null], card: null, big: null, px: NaN, py: NaN, side: -1, ox: 0, oy: 0, a: 0, on: false, sx: 0, sy: 0, ahead: false, k: 1, box: null });
   }
+  /** another picture: the cards look for their places at once, or the names would begin where they come to stand */
+  hurry() { this.clock = 0; }
   /** @param line points of the way on the screen, x, y, x, y ..: cards go where there are few of them. @param who the one who moves: x0, y0, x1, y1 */
   update(dt: number, cam: THREE.PerspectiveCamera, W: number, H: number, free: Free, next: number, line: number[], who: number[] | null, size = 1) {
     this.clock -= dt; this.size = size; this.top = free.top;
@@ -32,13 +34,13 @@ export class Pins {
     if (this.clock <= 0 || next !== this.next) { this.clock = 0.25; this.next = next; this.arrange(W, H, free, next, line, who, size); } this.boxes.length = 0;
     this.items.forEach((i, n) => {
       const hot = n === next, k = hot ? HOT : 1; i.k += (k - i.k) * Math.min(1, dt * 7); if (Math.abs(i.k - k) < 0.004) i.k = k; if (i.ahead) this.boxes.push([i.sx - 15, i.sy - 15, i.sx + 15, i.sy + 15]);
-      const c = (hot ? i.big ?? i.card : i.card ?? i.big); if (!c) return; i.a += ((i.on && i.ahead ? 1 : 0) - i.a) * Math.min(1, dt * 9); const [ox, oy] = this.offset(i.side, c, size), u = i.a < 0.05 ? 1 : Math.min(1, dt * 9); i.ox += (ox - i.ox) * u; i.oy += (oy - i.oy) * u;
+      const c = (hot ? i.big ?? i.card : i.card ?? i.big); if (!c) { if (i.on && i.box) this.boxes.push([i.sx + i.box[0] - 3, i.sy + i.box[1] - 3, i.sx + i.box[2] + 3, i.sy + i.box[3] + 3]); /* not painted yet: the names know already where it will be */ return; } i.a += ((i.on && i.ahead ? 1 : 0) - i.a) * Math.min(1, dt * 9); const [ox, oy] = this.offset(i.side, c, size), u = i.a < 0.05 ? 1 : Math.min(1, dt * 9); i.ox += (ox - i.ox) * u; i.oy += (oy - i.oy) * u;
       if (i.on) this.boxes.push([i.sx + i.ox - c.w / 2 - 3, i.sy + i.oy - c.h / 2 - 3, i.sx + i.ox + c.w / 2 + 3, i.sy + i.oy + c.h / 2 + 3]);
     });
   }
   /** what they will cover in another picture; `m`: its projection */
   foresee(m: ArrayLike<number>, W: number, H: number, up: number, out: number[][]) {
-    for (const [n, i] of this.items.entries()) { const y = i.p.y + (i.p.rise ?? 0) * up, w = m[3] * i.p.x + m[7] * y + m[11] * i.p.z + m[15]; if (w < 1) continue; const x = ((m[0] * i.p.x + m[4] * y + m[8] * i.p.z + m[12]) / w * 0.5 + 0.5) * W, z = (0.5 - ((m[1] * i.p.x + m[5] * y + m[9] * i.p.z + m[13]) / w) * 0.5) * H - lift(i, this.size); out.push([x - 15, z - 15, x + 15, z + 15]); const c = n === this.next ? i.big ?? i.card : i.card ?? i.big; if (i.on && c) out.push([x + i.ox - c.w / 2 - 3, z + i.oy - c.h / 2 - 3, x + i.ox + c.w / 2 + 3, z + i.oy + c.h / 2 + 3]); }
+    for (const [n, i] of this.items.entries()) { const y = i.p.y + (i.p.rise ?? 0) * up, w = m[3] * i.p.x + m[7] * y + m[11] * i.p.z + m[15]; if (w < 1) continue; const x = ((m[0] * i.p.x + m[4] * y + m[8] * i.p.z + m[12]) / w * 0.5 + 0.5) * W, z = (0.5 - ((m[1] * i.p.x + m[5] * y + m[9] * i.p.z + m[13]) / w) * 0.5) * H - lift(i, this.size); out.push([x - 15, z - 15, x + 15, z + 15]); const c = n === this.next ? i.big ?? i.card : i.card ?? i.big; if (i.on && c) out.push([x + i.ox - c.w / 2 - 3, z + i.oy - c.h / 2 - 3, x + i.ox + c.w / 2 + 3, z + i.oy + c.h / 2 + 3]); else if (i.on && i.box) out.push([x + i.box[0] - 3, z + i.box[1] - 3, x + i.box[2] + 3, z + i.box[3] + 3]); }
   }
   /** discs first, then `between` (who moves stands on them), then the cards. A pin and its card move as one. */
   draw(ink: Sheet, between: () => void) {
@@ -75,16 +77,16 @@ function disc(ink: Sheet, p: Pin, k: number): Stamp {
 }
 let pen: CanvasRenderingContext2D | null = null;
 function layout(p: Pin, hot: boolean, size: number) {
-  pen ??= document.createElement('canvas').getContext('2d')!; const fs = Math.max(12.5, (hot ? 15.5 : 13) * size), small = Math.max(12, fs * 0.84), sub = hot && p.word ? p.word : '', lines = wrap(p.name || '•', 22), f = `650 ${fs}px ${FONT}`, f2 = `700 ${small}px ${FONT}`, ref = brief(p.chip); pen.font = f; const tw = Math.max(...lines.map((l) => pen!.measureText(l).width)); pen.font = f2; const cw = ref ? Math.max(fs * 1.4, pen.measureText(ref).width + 10 * size) : 0, sw = sub ? pen.measureText(sub).width : 0, pad = 9 * size, step = fs * 1.22, w = Math.ceil(Math.max(tw + (cw ? cw + 6 * size : 0), sw) + pad * 2), h = Math.ceil(step * lines.length + (sub ? fs * 1.08 : 0) + 9 * size);
+  pen ??= document.createElement('canvas').getContext('2d')!; const fs = Math.max(12.5, (hot ? 15.5 : 13) * size), small = Math.max(12, fs * 0.84), sub = hot && p.word ? p.word : '', lines = wrap(p.name || '•', 22), f = `650 ${fs}px ${FONT}`, f2 = `700 ${small}px ${FONT}`, ref = brief(p.chip); pen.font = f; const tw = Math.max(...lines.map((l) => pen!.measureText(l).width)); pen.font = f2; const cw = ref ? Math.max(fs * 1.4, pen.measureText(ref).width + 10 * size) : 0, sw = sub ? pen.measureText(sub).width : 0, pad = 9 * size, step = fs * 1.22, w = Math.ceil(Math.max(tw + (cw ? cw + 6 * size : 0), sw) + pad * 2), h = Math.ceil(step * lines.length + (sub ? fs * (ref ? 1.34 : 1.08) : 0) + 9 * size);
   return { fs, sub, lines, f, f2, ref, cw, pad, step, w, h };
 }
 const measure = (p: Pin, hot: boolean, size: number) => { const { w, h } = layout(p, hot, size); return { w, h }; };
 function paint(ink: Sheet, p: Pin, hot: boolean, size: number): Card {
-  const l = layout(p, hot, size), dark = p.kind === 'goal' || hot, back = p.kind === 'goal' ? ROYAL : INK;
+  const l = layout(p, hot, size), rtl = RTL.test(p.name), from = (d: number, w: number) => (rtl ? l.w - d - w : d) /* left edge of what begins d pixels from the side where one starts to read */, side: CanvasTextAlign = rtl ? 'right' : 'left', dark = p.kind === 'goal' || hot, back = p.kind === 'goal' ? ROYAL : INK;
   return { w: l.w, h: l.h, s: ink.stamp(l.w + 2 * M, l.h + 2 * M, l.w / 2 + M, l.h / 2 + M, (x, r) => {
     x.translate(M, M); x.shadowColor = 'rgba(11,27,77,.28)'; x.shadowBlur = 7 * r; x.shadowOffsetY = 2 * r; x.fillStyle = dark ? back : '#fff'; x.beginPath(); x.roundRect(0, 0, l.w, l.h, 8 * size); x.fill(); x.shadowColor = 'transparent'; x.textBaseline = 'middle'; let y = 4.5 * size + l.step / 2;
-    if (l.sub) { x.font = l.f2; x.fillStyle = '#7fe6ea'; x.fillText(l.sub, l.pad, y); y += l.fs * 1.08; } const lead = l.cw ? l.cw + 6 * size : 0;
-    if (l.ref) { const q = p.color ?? '#1746cc', e = l.fs * 0.68; x.fillStyle = q; x.beginPath(); x.roundRect(l.pad - 2, y - e, l.cw, e * 2, 5 * size); x.fill(); if (dark) { x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.2; x.stroke(); } x.font = l.f2; x.fillStyle = light(q) ? INK : '#fff'; x.textAlign = 'center'; x.fillText(l.ref, l.pad - 2 + l.cw / 2, y + 0.5); x.textAlign = 'left'; }
-    x.font = l.f; x.fillStyle = dark ? '#fff' : INK; l.lines.forEach((t, k) => x.fillText(t, l.pad + lead, y + k * l.step + 0.5));
+    if (l.sub) { x.textAlign = side; x.font = l.f2; x.fillStyle = '#7fe6ea'; x.fillText(l.sub, from(l.pad, 0), y); y += l.fs * (l.ref ? 1.34 : 1.08) /* the sign of the line is taller than the letters */; } const lead = l.cw ? l.cw + 6 * size : 0;
+    if (l.ref) { const q = p.color ?? '#1746cc', e = l.fs * 0.68; x.fillStyle = q; x.beginPath(); x.roundRect(from(l.pad - 2, l.cw), y - e, l.cw, e * 2, 5 * size); x.fill(); if (dark) { x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.2; x.stroke(); } x.font = l.f2; x.fillStyle = light(q) ? INK : '#fff'; x.textAlign = 'center'; x.fillText(l.ref, from(l.pad - 2, l.cw) + l.cw / 2, y + 0.5); }
+    x.textAlign = side; x.font = l.f; x.fillStyle = dark ? '#fff' : INK; l.lines.forEach((t, k) => x.fillText(t, from(l.pad + lead, 0), y + k * l.step + 0.5));
   }) };
 }

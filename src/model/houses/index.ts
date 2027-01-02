@@ -9,7 +9,8 @@ import { forget } from '../../world/detail';
 import { Herd, sparing } from '../../world/herd';
 import type { FrameInfo, TileLayer } from '../../world/layer';
 import { buildCell, type BuildOpts, type CellIn, type CellOut } from './build';
-import { houseMaterial } from './glass';
+import { CityEdge } from './edge';
+import { houseMaterial, houseShadow } from './glass';
 
 class Crew {
   private w: Worker[] = []; private open = new Map<number, { ok(o: CellOut): void; cell: CellIn; opts: BuildOpts; w: number }>(); private seq = 0; private load: number[] = []; private dead = false;
@@ -27,15 +28,16 @@ class Crew {
 }
 
 export interface HousesOptions { country: string; lat?: number; lon?: number; style?: StyleProfile; workers?: number }
-let shared: THREE.Material | null = null; // the same shader in every city: it stays
+let shared: THREE.Material | null = null, dark: THREE.Material | null = null; // the same shader in every city: it stays
 
 export class HousesLayer implements TileLayer {
   readonly name = 'buildings'; readonly lods = [{ radius: 260 }, { radius: Infinity }]; readonly stays = 1;
   readonly style: StyleProfile; private crew: Crew; readonly material: THREE.Material; private herd = new Herd('houses', () => true /* see `stays` */, { sinks: true });
-  constructor(private o: HousesOptions) { this.style = o.style ?? styleFor(o.country, o.lat, o.lon); this.crew = new Crew(o.workers ?? 1); this.material = shared ??= houseMaterial(); }
+  constructor(private o: HousesOptions) { this.style = o.style ?? styleFor(o.country, o.lat, o.lon); this.crew = new Crew(o.workers ?? 1); this.material = shared ??= houseMaterial(); dark ??= houseShadow(); }
+  private edge = new CityEdge();
   options(lod: number): BuildOpts { return { near: lod === 0, style: this.style, country: this.o.country }; }
   async build(cell: CellData, lod: number): Promise<THREE.Object3D | null> {
-    if (!cell.buildings.n) return null; const own = lod ? this.herd.take(cell, lod) : null; if (own) return own; const { id: _id, ...b } = cell.buildings; void _id; const d = await this.crew.run({ w: cell.w, d: cell.d, height: cell.height, b }, this.options(lod)), m = this.assemble(d, cell, lod > 0); if (!m || !lod) return m;
+    this.edge.place(cell); if (!cell.buildings.n) return null; const own = lod ? this.herd.take(cell, lod) : null; if (own) return own; const { id: _id, ...b } = cell.buildings; void _id; const d = await this.crew.run({ w: cell.w, d: cell.d, height: cell.height, b }, this.options(lod)), m = this.assemble(d, cell, lod > 0); if (!m || !lod) return m;
     const o = new THREE.Group(); o.add(m); sparing(m, d.mesh!.cut); this.herd.put(cell, lod, o, m, d.mesh!.cut); return o;
   }
   /** wraps finished arrays into a mesh (also used by dev pages) */
@@ -43,9 +45,9 @@ export class HousesLayer implements TileLayer {
     const a = o.mesh; if (!a) return null; const g = new THREE.BufferGeometry(), F = (d: Uint8Array, at: number) => new THREE.InterleavedBufferAttribute(fac, 4, at, true); const fac = new THREE.InterleavedBuffer(a.fac, 8);
     g.setAttribute('position', new THREE.BufferAttribute(a.pos, 4)); g.setAttribute('normal', new THREE.BufferAttribute(a.nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(a.col, 4, true)); g.setAttribute('aE', new THREE.BufferAttribute(a.edge, 4)); g.setAttribute('aF', F(a.fac, 0)); g.setAttribute('aG', F(a.fac, 4)); g.setIndex(new THREE.BufferAttribute(a.idx, 1));
     const [x, y, z] = a.box; g.boundingBox = new THREE.Box3(new THREE.Vector3(-x, -y, -z), new THREE.Vector3(x, y, z)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.hypot(x, y, z)); if (!keep) forget(g);
-    const m = new THREE.Mesh(g, this.material); m.name = 'houses'; m.castShadow = m.receiveShadow = true; m.position.set(cell.cx, a.y0, cell.cz); m.scale.setScalar(a.scale); m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.stats = { houses: o.houses, triangles: a.idx.length / 3, ms: o.ms, bytes: (a.pos.length / 4) * 32 + a.idx.byteLength }; return m;
+    const m = new THREE.Mesh(g, this.material); m.name = 'houses'; m.castShadow = m.receiveShadow = true; m.customDepthMaterial = dark!; m.position.set(cell.cx, a.y0, cell.cz); m.scale.setScalar(a.scale); m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.stats = { houses: o.houses, triangles: a.idx.length / 3, ms: o.ms, bytes: (a.pos.length / 4) * 32 + a.idx.byteLength }; return m;
   }
-  update(f: FrameInfo) { this.herd.update(f); }
+  update(f: FrameInfo) { this.edge.update(f.dt); this.herd.update(f); }
   empty() { this.herd.clear(); }
   release(o: THREE.Object3D) { if (!this.herd.leave(o)) o.traverse((m) => { (m as THREE.Mesh).geometry?.dispose(); }); }
   dispose() { this.herd.clear(); this.crew.dispose(); }

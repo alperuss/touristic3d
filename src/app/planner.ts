@@ -17,7 +17,7 @@ type Progress = (done: number, all: number) => void;
 const STREET = new Set<number>([Walk.Sidewalk, Walk.Shared, Walk.Pedestrian]);
 /** metres of paths from which on a piece of the walking network is a quarter and not a garden */
 const TOWN = 12000, NEAR = 4500 /* m, up to here all streets in between are loaded for the search */;
-const ENDS = 900 /* m around both ends whose streets are loaded for the search */, CLOSE = 380 /* the same when estimates tell which stops are of use */;
+const ENDS = 900 /* m around both ends whose streets are loaded for the search */, CLOSE = 380 /* the same when estimates tell which stops are of use */, DOOR = 90 /* and what nobody can do without */;
 type Valley = RouteEnd & { up: number; lift: string };
 /** the ride in the cabin and the queue below belong to the time from door to door */
 const byLift = (o: RouteOption, v: Valley) => { o.gap = v.up; o.lift = v.lift; o.duration += 300 + v.up / 5; return o; };
@@ -74,6 +74,8 @@ export class Planner {
     if (!this.d.needWays) return this.main; if (this.second) return this.second; const { transit: t, shapes: s, frame } = this.d, nets = new Nets(frame), shapes = new ShapeBuilder(nets, s.terrain, s.area); shapes.blocked = (x, y, z) => s.blocked?.(x, y, z) ?? false;
     return (this.second = new Desk(nets, shapes, { ...t, stops: t.stops.map((q) => ({ ...q, access: q.access.slice() })), lines: t.lines.map((l) => ({ ...l, patterns: l.patterns.map((p) => ({ ...p, poses: p.poses?.slice() })) })) }, frame, this.main));
   }
+  /** somebody will start or arrive here: the streets in front of these places set off, the next search finds them */
+  expect(p: { x: number; z: number }[]) { this.load(p.map((e) => ({ x: e.x, z: e.z, r: DOOR }))).catch(() => {}); }
   private load(p: Disc[]) { const k = this.desk; return k === this.main ? this.d.needNets(p) : this.d.needWays!(p, k.nets, Part.All); }
 
   /** a summit with a cable car is reached from its valley station, not from the nearest road, which may lie at the foot of a cliff on the wrong side */
@@ -90,22 +92,25 @@ export class Planner {
   async search(from: RouteEnd, to: RouteEnd, first?: (r: RouteOption[]) => string | void): Promise<RouteOption[]> {
     const turn = ++this.turn, rest = async () => { await breath(); if (turn !== this.turn) throw new Error('another search has begun'); }; this.found.clear(); await rest(); const desk = this.desk, near = desk === this.main ? ENDS : CLOSE;
     const D = Math.hypot(from.x - to.x, from.z - to.z), S = desk.transit.stops, pts: Disc[] = [{ x: from.x, z: from.z, r: near }, { x: to.x, z: to.z, r: near }]; if (D < NEAR) for (let t = 0.2; t < 0.85; t += 0.2) pts.push({ x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t, r: desk === this.main ? 350 : 150 });
-    const ways = async (exact: boolean) => { await rest(); return desk.router.calmly(from, to, 6, exact, rest); }, keep = (l: { option: RouteOption; itinerary: Itinerary }[]) => {
+    const ways = async (exact: boolean, hasty = false) => { for (const t = performance.now(); ;) { await rest(); const n = desk.nets.size, l = await desk.router.calmly(from, to, 6, exact, rest); if (n === desk.nets.size || (hasty && l.length && performance.now() - t > 250)) return l; } /* or streets have arrived meanwhile; an estimate does not wait for the last of them */ }, keep = (l: { option: RouteOption; itinerary: Itinerary }[]) => {
       // a trip that is being worked out already, and has not changed, stays the same one
       const was = new Map(this.found); this.found.clear(); return l.map(({ option, itinerary }) => { const o = was.get(option.id); if (o?.work && !option.rough && Math.abs(o.option.duration - option.duration) < 5) { o.option.tags = option.tags; this.found.set(option.id, o); return o.option; } this.found.set(option.id, { option, itinerary, from, to }); return option; });
     };
     /** the walks to and from the vehicles that lead through streets nobody has seen yet */
     const blank = (l: { option: RouteOption }[]) => l.flatMap(({ option: o }) => (o.modes.length ? o.legs : []).filter((q) => q.kind === 'walk' && (q.from.stop === undefined || q.to.stop === undefined)).flatMap((q) => along(q.path ?? [], 220, 120)));
-    const quick = (l: { option: RouteOption }[]) => Math.min(...l.filter((q) => q.option.modes.length && !q.option.modes.includes('taxi')).map((q) => q.option.duration)); let hoped = Infinity;
+    const quick = (l: { option: RouteOption }[]) => Math.min(...l.filter((q) => q.option.modes.length && !q.option.modes.includes('taxi')).map((q) => q.option.duration)); let hoped = Infinity, held: { option: RouteOption; itinerary: Itinerary } | undefined;
     if (desk !== this.main) {
+      // the streets in front of both ends are needed whatever comes out: they set off while the map of the city is asked about the water
+      this.expect([from, to]);
       const { shores } = this.d, g = shores && gridFor(from, to), cell = g ? await shores(g).catch(() => null) : null; await rest(); desk.shores = g && cell ? new Shores({ ...g, cell }) : null;
-      const l = await ways(false); hoped = quick(l); pts.push(...blank(l)); if (first && l.length && (cell || !shores)) {
-        const show = (l: { option: RouteOption; itinerary: Itinerary }[]) => { for (const q of l) if (q.itinerary.guess) q.option.rough = true; const o = keep(l); quickest(o); return first(o); }; for (const q of l) q.itinerary.guess = true; let id = show(l), now = l;
+      const l = await ways(false, true); hoped = quick(l); pts.push(...blank(l)); if (first && l.length && (cell || !shores)) {
+        const show = (l: { option: RouteOption; itinerary: Itinerary }[]) => { for (const q of l) if (q.itinerary.guess) q.option.rough = true; const o = keep(l); quickest(o); return first(o); }; let id = show(l), now = l;
         // the streets of the one that is in the picture first: its film can begin while the others are still looked at
         if (!desk.nets.liftFeet(to.x, to.z).length) for (let i = 0; i < 3; i++) {
           const top = now.find((q) => q.option.id === id) ?? now[0]; if (!top || (i && !top.itinerary.guess)) break; const need = top.option.legs.filter((q) => q.kind === 'walk').flatMap((q) => along(q.path ?? [], 200, 40)); if (!top.option.legs.length || top.option.modes.includes('taxi') || (i && need.every((q) => desk.has(q.x, q.z)))) break;
-          await this.load(need); await rest(); this.foot(from); this.foot(to); await desk.settle(rest); now = await ways(false); const t = now.find((q) => q.option.id === id) ?? now[0]; if (t && !t.itinerary.guess) { id = show(now); if (!now.find((q) => q.option.id === id)?.itinerary.guess) break; }
+          await this.load(need); await rest(); this.foot(from); this.foot(to); await desk.settle(rest); now = await ways(false, true); const t = now.find((q) => q.option.id === id) ?? now[0]; if (t && !t.itinerary.guess) { id = show(now); if (!now.find((q) => q.option.id === id)?.itinerary.guess) break; }
         }
+        held = now.find((q) => q.option.id === id && !q.itinerary.guess);
       }
     }
     await this.load(pts); await rest(); this.foot(from); this.foot(to); const a = await this.valley(from), b = await this.valley(to); from = a ?? from; to = b ?? to; await desk.settle(rest); let list = await ways(D < NEAR);
@@ -118,6 +123,8 @@ export class Planner {
     if (D > 1500 && list.every((l) => l.option.modes.includes('taxi')) && [from, to].every((e) => S.some((s) => s.lines.length && Math.hypot(s.x - e.x, s.z - e.z) < 3400))) { await this.load([from, to].map((e) => ({ x: e.x, z: e.z, r: 2600 }))); await desk.settle(rest); list = await ways(D < NEAR); }
     // stops on the way where the traveller changes: their street gives them a name
     const legs = list.flatMap((l) => l.option.legs), mute = [...new Set(legs.flatMap((l) => [l.from.stop, l.to.stop]))].filter((i): i is number => i !== undefined && !S[i].name); if (mute.length) { await this.load(mute.map((i) => ({ x: S[i].x, z: S[i].z, r: 60 }))); await desk.settle(rest); for (const l of legs) for (const e of [l.from, l.to]) if (e.stop !== undefined && !e.name) e.name = S[e.stop].name; }
+    // its film is running, on streets that are known: it stays, unless something much better has turned up
+    if (held && !list.some((l) => l.option.id === held!.option.id) && held.option.duration < 180 + 1.1 * Math.min(...list.filter((l) => !l.option.modes.includes('taxi')).map((l) => l.option.duration))) list = [held, ...list.slice(0, 5)];
     await rest(); if (b) for (const { option } of list) byLift(option, b); const out = keep(list);
     // a road goes up as well, but most people take the cable car
     const v = b ? null : await this.valley(to, true), best = v && (await desk.router.calmly(from, v, 6, D < NEAR, rest)).find((l) => !l.option.modes.includes('taxi'));

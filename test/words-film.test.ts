@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Lang, Leg, RouteOption, TransitData } from '../src/contracts';
+import { Walk, type Lang, type Leg, type RouteOption, type TransitData } from '../src/contracts';
+import { walkSteps } from '../src/routing/steps';
 import { Tour, type TourLine } from '../src/tour/tour';
 import type { Ctx } from '../src/ui/ctx';
 import { I18n, LANGS, loadLang } from '../src/ui/i18n';
@@ -34,6 +35,14 @@ describe('the film in words', () => {
   });
   it('leaves no hole in any language', () => { for (const [l] of LANGS) for (const s of tour.pieces) { const t = say(l, s.part, s.leg); expect(t, l).not.toMatch(/[{}]|undefined/); expect(t.length, l).toBeGreaterThan(5); } });
   it('names the long streets in walking order, and a slope one feels', () => { expect(streetsOf(legs[0], 1)).toEqual(['Divan Yolu Caddesi']); expect(streetsOf(legs[0])).toEqual(['Atmeydanı Caddesi', 'Divan Yolu Caddesi']); expect(riseOf(legs[0])).toBe(0); expect(riseOf(legs[2])).toBe(38); });
+  it('knows the street that goes on behind a crossing', () => {
+    const n = 31, w = { pts: Array.from({ length: n }, (_, i) => [0, 0, -i * 10]).flat(), names: Array.from({ length: n - 1 }, (_, i) => (i < 14 ? 'Nakamise' : i < 16 ? '' : 'Namiki')), kinds: Array.from({ length: n - 1 }, (_, i) => (i === 14 || i === 15 ? Walk.Zebra : Walk.Sidewalk)), length: 300, time: 230 } as unknown as Parameters<typeof walkSteps>[0], s = walkSteps(w);
+    expect(s.map((x) => x.turn)).toEqual(['start', 'cross', 'arrive']); expect(s[1].street).toBeUndefined(); expect(s[1].onto).toBe('Namiki'); expect(streetsOf(walk(300, 230, { steps: s }))).toEqual(['Nakamise', 'Namiki']);
+  });
+  it('shows the sign of the stop before the streets, and no letters one cannot read without their reading', () => {
+    const c = ctx('en'), jp = { ...c, act: { ...c.act, latin: (x: string) => (x === '仲見世通り' ? 'Nakamise Street' : undefined), transit: () => ({ ...transit, stops: [{ ...transit.stops[0], name: '浅草', names: { en: 'Asakusa' } }] }) } } as unknown as Ctx, r = { ...route, legs: [walk(580, 540, { to: { name: '浅草', stop: 0 }, steps: [step(0, '仲見世通り', 300), step(300, '並木通り', 200)] as Leg['steps'] }), { ...legs[1], mode: 'metro' } as Leg] }, w = wordsFor(jp, r, 'walk', 0);
+    expect(w).toMatchObject({ title: 'Walk 580 m to Asakusa station', loc: '浅草', first: true }); expect(w.sub).toEqual(['9 mins', 'via Nakamise Street']);
+  });
 });
 
 describe('the bar of the film', () => {

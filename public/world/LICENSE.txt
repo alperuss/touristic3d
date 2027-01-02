@@ -29,7 +29,7 @@ transit/   Public transport lines, stops and their names
   read, from the word lists of pypinyin 0.56,
   Copyright (c) 2016 mozillazg, 闲耘                                      MIT
 
-cities.bin, places/   Towns, sights, stations, airports, piers and their names
+cities.bin, cities-first.bin, places/   Towns, sights, stations, airports, piers and their names
   OpenStreetMap, planet file of December 2026: names and tags             ODbL 1.0
   Overture Maps, release 2026-12-16.0
     base, buildings, transportation and divisions themes                  ODbL 1.0

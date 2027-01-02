@@ -176,7 +176,7 @@ export class Router {
   private *between(a: number, b: number, from: RouteEnd, to: RouteEnd, dist: number, max = MAX_WALK): Calm<Itinerary[]> {
     if ((a < 0 && this.known(from)) || (b < 0 && this.known(to))) return []; this.span = max; const near = dist > 220 /* a cable railway is that short */, sa: Map<number, number[]> = near ? yield* this.stopsAround(from, max) : new Map(), sb: Map<number, number[]> = near ? yield* this.stopsAround(to, max) : new Map(), out: Itinerary[] = []; // first all nodes, then the trees
     yield; const ta = a >= 0 ? this.tree(a, false, dist < 6000 ? 9000 : max) : null; yield; const tb = b >= 0 ? this.tree(b, true, max) : null; yield; let all = ta && b >= 0 ? Math.min(ta.cost[b], ...(this.fronts.get(b) ?? []).map(([n, c]) => ta.cost[n] + c)) : Infinity; if (all === Infinity && dist < 6000 && this.dark(from, to)) all = this.guessed(from, to); if (Number.isFinite(all)) out.push({ hops: [{ kind: 'walk' }], tags: ['walkOnly'], score: all, ends: [a, b] });
-    if (near) { const A = this.reach(ta, sa, max, from), B = this.reach(tb, sb, max, to); if (A.size && B.size) { for (const p of PROFILES) { for (const it of this.raptor(p, A, B, all)) out.push({ ...it, ends: [a, b] }); yield; } for (const it of this.direct(A, B)) out.push({ ...it, ends: [a, b] }); } }
+    if (near) { const A = this.reach(ta, sa, max, from); yield; const B = this.reach(tb, sb, max, to); yield; if (A.size && B.size) { for (const p of PROFILES) { for (const it of this.raptor(p, A, B, all)) out.push({ ...it, ends: [a, b] }); yield; } for (const it of this.direct(A, B)) out.push({ ...it, ends: [a, b] }); } }
     return out;
   }
 
@@ -300,7 +300,7 @@ export class Router {
   /** search + realize + choose the handful worth showing, with tags that are actually true */
   options(from: RouteEnd, to: RouteEnd, max = 6, exact = false): { option: RouteOption; itinerary: Itinerary }[] { return run(this.weigh(from, to, max, exact)); }
   /** the same in short pieces. `rest` waits a moment, and throws when nobody wants to know any more */
-  async calmly(from: RouteEnd, to: RouteEnd, max: number, exact: boolean, rest: () => Promise<void>): Promise<{ option: RouteOption; itinerary: Itinerary }[]> { const g = this.weigh(from, to, max, exact); for (let t = performance.now(); ;) { const r = g.next(); if (r.done) return r.value; if (performance.now() - t > 7) { await rest(); t = performance.now(); } } }
+  async calmly(from: RouteEnd, to: RouteEnd, max: number, exact: boolean, rest: () => Promise<void>): Promise<{ option: RouteOption; itinerary: Itinerary }[]> { const g = this.weigh(from, to, max, exact); for (let t = performance.now(), slice = 7; ;) { const r = g.next(); if (r.done) return r.value; const q = performance.now(); if (q - t > slice) { await rest(); t = performance.now(); slice = Math.min(30, Math.max(7, (t - q) * 0.5)); /* where a picture takes long anyway, small pieces between two of them would take seconds */ } } }
   private *weigh(from: RouteEnd, to: RouteEnd, max: number, exact: boolean): Calm<{ option: RouteOption; itinerary: Itinerary }[]> {
     const list = yield* this.find(from, to), S = this.d.transit.stops, D = Math.hypot(from.x - to.x, from.z - to.z);
     // where people take a ferry the road goes round by a bridge

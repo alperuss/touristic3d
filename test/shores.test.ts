@@ -3,7 +3,7 @@ import type { TransitData } from '../src/contracts';
 import { makeArea, Frame } from '../src/geo/frame';
 import { lookOf } from '../src/model/land/palette';
 import { FarLand } from '../src/model/land/far';
-import { bridging, Rank, type Road } from '../src/model/land/print';
+import { bridging, Rank, Span, type Road } from '../src/model/land/print';
 import { AROUND, NEAR_Z, ROADS_Z, SHORE_Z, STREETS_Z, tilesFor, WIDE_Z } from '../src/model/land/wave';
 import { Router, type RouteEnd } from '../src/routing/router';
 import { gridFor, Shores, Sort } from '../src/routing/shores';
@@ -37,6 +37,7 @@ describe('the overview', () => {
   const f = new Frame(makeArea(28.98, 41.0086, 100, 'TR')), at = { x: 0, z: 0, r: AROUND };
   it('asks for hills, water and one tile of roads first', () => { const t = tilesFor(f, at), n = (k: string, z: number) => t.first.filter((q) => q[0] === k && q[1] === z).length; expect(n('base', SHORE_Z)).toBeGreaterThan(0); expect(n('base', NEAR_Z)).toBe(0); expect(n('dem', NEAR_Z)).toBeGreaterThan(0); expect(n('dem', WIDE_Z)).toBe(1); expect(n('roads', STREETS_Z)).toBe(1); expect(t.then.some((q) => q[0] === 'base' && q[1] === NEAR_Z)).toBe(true); });
   it('a wide one takes the coarse tiles', () => { const t = tilesFor(f, { ...at, r: 12000 }); expect(t.roads).toBe(ROADS_Z); expect(t.first.every((q) => q[0] !== 'base' || q[1] === NEAR_Z)).toBe(true); expect(t.first.length).toBeLessThan(16); });
-  it('a road over deep water that has lost its class is a ferry', () => { const r = (o: Partial<Road>): Road => ({ p: [-1000, 0, 1000, 0], rank: Rank.Main, sure: true, ...o }), sea = (x: number) => Math.abs(x) - 900, brook = (x: number) => Math.abs(x) - 60; expect(bridging(r({}), sea)).toBe(true); expect(bridging(r({ sure: false }), sea)).toBe(false); expect(bridging(r({ rank: Rank.Street }), sea)).toBe(false); expect(bridging(r({ sure: false }), brook)).toBe(true); });
+  it('a road over deep water that has lost its class is a ferry', () => { const r = (o: Partial<Road>): Road => ({ p: [-1000, 0, 1000, 0], rank: Rank.Main, sure: true, ...o }), sea = (x: number) => Math.abs(x) - 900, brook = (x: number) => Math.abs(x) - 60; expect(bridging(r({}), sea)).toBe(Span.Bridge); expect(bridging(r({ sure: false }), sea)).toBe(Span.Boat); expect(bridging(r({ rank: Rank.Street }), sea)).toBe(Span.Boat); expect(bridging(r({ sure: false }), brook)).toBe(Span.Bridge); });
+  it('a line from pier to pier is a boat, also on a river no wider than a bridge', () => { const river = (x: number) => Math.abs(x) - 100, way = (x0: number, x1: number): Road => ({ p: [x0, 0, x1, 0], rank: Rank.Street, sure: false }); expect(bridging(way(-90, 92), river)).toBe(Span.Boat); expect(bridging(way(-130, 150), river)).toBe(Span.Bridge); expect(bridging(way(-20, 150), river)).toBe(Span.Perhaps); /* along the quay, half a pixel in the water */ expect(bridging({ p: [95, 0, 95, 400], rank: Rank.Street, sure: false }, river)).toBe(Span.Perhaps); });
   it('what nobody knows is drawn as land, not as sea, and gives the search no map', () => { const land = new FarLand(makeArea(28.98, 41.0086, 100, 'TR'), lookOf('TR', 41, 29)), m = land.mesh({ x: 0, z: 0, reach: 9000, fine: 1500, split: 0.25, town: 0, covered: new Float64Array(), rim: new Float64Array(), rims: new Float32Array() } as never); expect(m.sea.index.length).toBe(0); expect(land.shores(-500, -500, 50, 20, 20)).toBeNull(); });
 });

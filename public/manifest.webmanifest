@@ -1,7 +1,7 @@
 {
   "name": "Touristic3D",
   "short_name": "Touristic3D",
-  "description": "See the way before you go: walk, wait, ride and arrive in a 3D model of the real city.",
+  "description": "See the way to a sight from above before you go, in a 3D model of the real city, with street names and stops.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

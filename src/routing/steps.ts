@@ -22,10 +22,10 @@ export function walkSteps(w: WalkPath): WalkStep[] {
   let street = nameAhead(0); add(0, 0, 'start', street, 9);
   for (let i = 1; i < n - 1; i++) {
     const a = w.kinds[i - 1], b = w.kinds[i];
-    if (b === Walk.Steps && a !== Walk.Steps) { let j = i; while (j < n - 1 && w.kinds[j] === Walk.Steps) j++; add(run[i], i, p[j * 3 + 1] >= p[i * 3 + 1] ? 'stairsUp' : 'stairsDown', undefined, 5); continue; }
+    if (b === Walk.Steps && a !== Walk.Steps) { let j = i; while (j < n - 1 && w.kinds[j] === Walk.Steps) j++; add(run[i], i, p[j * 3 + 1] >= p[i * 3 + 1] ? 'stairsUp' : 'stairsDown', undefined, 5); raw[raw.length - 1].onto = nameAhead(j) || undefined; continue; }
     if (isCross(b) && !isCross(a)) { add(run[i], i, 'cross', undefined, 3); continue; }
     const sp = special(b); if (sp && special(a) !== sp) { add(run[i], i, sp, nameAhead(i), 4); continue; }
-    if (isCross(a) || isCross(b)) { if (!isCross(b)) { const s = nameAhead(i); if (s) street = s; } continue; }
+    if (isCross(a) || isCross(b)) { if (!isCross(b)) { const s = nameAhead(i), q = raw[raw.length - 1]; if (s) { street = s; if (q.turn === 'cross') q.onto = s; } } continue; }
     const d = angleDelta(headingNear(p, i, -1, 9), headingNear(p, i, 1, 9)), local = Math.abs(angleDelta(headingNear(p, i, -1, 1.5), headingNear(p, i, 1, 1.5)));
     if (Math.abs(d) < 0.45 || local < 0.15) continue;
     const s = nameAhead(i), changed = !!s && s !== street, sharp = Math.abs(d) > 0.95;
@@ -40,10 +40,10 @@ export function walkSteps(w: WalkPath): WalkStep[] {
     if (q && s.at - q.at < 12 && s.turn !== 'arrive' && q.turn !== 'start') {
       const opp = (q.turn === 'left' && s.turn === 'right') || (q.turn === 'right' && s.turn === 'left') || (q.turn === 'slightLeft' && s.turn === 'slightRight') || (q.turn === 'slightRight' && s.turn === 'slightLeft');
       if (opp && s.at - q.at < 7) { out.pop(); continue; }
-      if (s.weight > q.weight) out[out.length - 1] = s; else if (!q.street && s.street) q.street = s.street;
+      if (s.weight > q.weight) out[out.length - 1] = s; else if (!q.street && s.street) q.street = s.street; out[out.length - 1].onto ??= s.onto ?? q.onto;
       continue;
     }
     out.push(s);
   }
-  return out.map((s, i) => ({ at: s.at, turn: s.turn, street: s.street, x: s.x, y: s.y, z: s.z, length: (out[i + 1]?.at ?? run[n - 1]) - s.at }));
+  return out.map((s, i) => ({ at: s.at, turn: s.turn, street: s.street, ...(s.onto && { onto: s.onto }), x: s.x, y: s.y, z: s.z, length: (out[i + 1]?.at ?? run[n - 1]) - s.at }));
 }

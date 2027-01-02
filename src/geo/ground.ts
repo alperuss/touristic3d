@@ -7,6 +7,7 @@ import { BLOCK_Z, CELLS, CELL_Z, Mat, type BridgeDef, type CellData, type RailDe
 import { hash2 } from '../core/math';
 import { styleOf } from '../core/style';
 import type { BlockContext } from './context';
+import { icy } from './dem';
 import { Place, STREAM, decksOf, wetOf, type DeckIndex } from './decks';
 import { tileKey } from './frame';
 import { Overlay, dissolve, regionsOf, triangulate, type Arrangement } from './overlay';
@@ -168,7 +169,7 @@ function areas(ctx: BlockContext, put: (l: L, r: ArrayLike<number>) => void, put
     putPoly(l, f);
   }
   for (const f of ctx.land) if (ground(f) && f.cls in LAND) putPoly(LAND[f.cls], f);
-  const dry = DESERT.has(ctx.area.country); for (const f of ctx.landCover) if (f.type === 3 && f.sub in COVER) putPoly(f.sub === 'barren' && dry ? L.CoverSand : COVER[f.sub], f);
+  const dry = DESERT.has(ctx.area.country), cold = icy(ctx.area.lat0, ctx.area.y0); for (const f of ctx.landCover) if (f.type === 3 && f.sub in COVER) putPoly(f.sub === 'barren' && dry ? L.CoverSand : f.sub === 'snow' && !cold ? L.CoverDirt : COVER[f.sub], f);
   for (const f of ctx.infra) {
     if (f.type !== 3 || !ground(f)) continue;
     if (f.cls === 'parking') { const k = tagOf(f, 'parking'); if (k === 'street_side' || k === 'lane') putPoly(L.Bay, f); else if (!k || k === 'surface') putPoly(L.Park, f); }

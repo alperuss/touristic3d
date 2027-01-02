@@ -6,7 +6,7 @@ import { PMTiles, type Source } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import type { Frame } from './frame';
-import { download, HttpError, retry, Store } from './store';
+import { download, HttpError, range, retry, Store } from './store';
 
 export type Theme = 'buildings' | 'transportation' | 'base' | 'places' | 'divisions';
 export const THEME_Z: Record<Theme, number> = { buildings: 14, transportation: 14, base: 13, places: 14, divisions: 12 };
@@ -36,10 +36,12 @@ export async function latestRelease(): Promise<string> {
 }
 
 /** one archive, read in ranges through the store */
+/** bytes from which on houses wait for a search; the fine map of land and trees weighs up to a megabyte as well */
+const BULK = 1e5;
 class Archive implements Source {
   constructor(private url: string, private name: string, private store: Store) {}
   getKey() { return this.url; }
-  async getBytes(offset: number, length: number) { const b = await this.store.bytes(`${this.name}/${offset}-${length}`, async () => (await retry(() => download(this.url, { range: `bytes=${offset}-${offset + length - 1}` }))).b); return { data: b! }; } // a release never changes: no need to compare versions
+  async getBytes(offset: number, length: number) { const b = await this.store.bytes(`${this.name}/${offset}-${length}`, () => range(this.url, offset, length, this.name === 'buildings' ? length > BULK : this.name === 'base' && length > 4 * BULK)); return { data: b! }; } // a release never changes: no need to compare versions
 }
 /** answers for an archive that is not there (any more) or got other contents */
 const GONE = new Set([403, 404, 410, 416]);

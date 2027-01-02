@@ -40,7 +40,7 @@ for (const l of TYPED.trim().split('\n')) {
   const k = l.indexOf(':'), langs = l.slice(0, k).split(' ') as Lang[]; if (!langs.every((x) => LANGS.includes(x))) throw new Error(`language? ${l.slice(0, 40)}`);
   for (const e of l.slice(k + 1).split(';')) { const m = /^\s*(.+?) (-?[\d.]+) (-?[\d.]+)(?: (\d+))?\s*$/.exec(e); if (!m) throw new Error(`cannot read: ${e}`); for (const lang of langs) want.push({ q: m[1], lang, lat: +m[2], lon: +m[3], km: +(m[4] ?? 30) }); }
 }
-const w = new PlacesWorld(`${root}public/world`, async (u) => { const b = await readFile(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; }); let bad = 0, n = 0;
+const WORLD = `${root}public/world`, read = async (u: string) => { const b = await readFile(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; }, w = new PlacesWorld(WORLD, read); let bad = 0, n = 0;
 await w.preloadCities(); let slow = 0, slowest = ''; const t0 = performance.now();
 for (const { q, lang, lat, lon, km } of want) {
   if (only && !q.toLowerCase().includes(only.toLowerCase())) continue; n++;
@@ -48,4 +48,8 @@ for (const { q, lang, lat, lon, km } of want) {
   const name = (c: (typeof l)[number]) => nameIn(c, lang), k = l.findIndex((c) => distanceKm(lon, lat, c.lon, c.lat) < km), c = l[k], shown = c && name(c), odd = !!shown && (shown.length > (c!.sort === 'airport' ? 44 : 30) || /,/.test(shown));
   if (k !== 0 || odd) { bad++; console.log(`${q} [${lang}] ${k < 0 ? 'NOT FOUND' : k ? `only no. ${k + 1}` : 'odd name'}: ${l.slice(0, 3).map((x) => `${name(x)} (${x.country} ${x.lat.toFixed(1)} ${x.lon.toFixed(1)})`).join(' / ')}${k > 2 ? ` ... ${shown}` : ''}`); } else if (v) console.log(`${q} [${lang}] ok: ${shown} (${[c.region, c.country].filter(Boolean).join(', ')})`);
 }
+// what the short list says while the long one is still on its way: silence is fine, another place is a flicker
+const early = new PlacesWorld(WORLD, (url) => (url.endsWith('/cities.bin') ? new Promise<never>(() => {}) : read(url))); await early.ready(); let at = 0, none = 0; const wrong: string[] = [];
+for (const { q, lang, lat, lon, km } of want) { if (only && !q.toLowerCase().includes(only.toLowerCase())) continue; let l: Awaited<ReturnType<typeof early.cities>> = []; void early.cities(q, lang, 6, (r) => { l = r; }); await new Promise((r) => setTimeout(r)); if (!l.length) none++; else if (distanceKm(lon, lat, l[0].lon, l[0].lat) < km) at++; else wrong.push(`${q} [${lang}] ${nameIn(l[0], lang)}`); }
+console.log(`short list: ${at} right at once, ${none} wait for the long one, ${wrong.length} show another place first${v ? ':\n' + wrong.join('\n') : ''}`);
 console.log(`${n} searches (${towns} towns of the guidebook, ${n - 2 * towns} other names), ${bad} problems; ${((performance.now() - t0) / n).toFixed(1)} ms on average, slowest ${slow.toFixed(0)} ms (${slowest})`); process.exit(bad ? 1 : 0);

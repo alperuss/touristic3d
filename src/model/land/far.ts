@@ -5,12 +5,12 @@
  */
 import { CELL_Z, GRID, Mat, type AreaDef } from '../../contracts';
 import { hash2 } from '../../core/math';
-import { decodePng, distance, fromSea, rasterize } from '../../geo/dem';
+import { decodePng, distance, fromSea, icy, rasterize, snowLine } from '../../geo/dem';
 import { Frame, latOfTile, tileKey, tileX, tileY, wrapX } from '../../geo/frame';
 import { decode } from '../../geo/tiles';
 import type { LandLook } from './palette';
 import { mix, Pen, type LandMesh } from './pen';
-import { bridging, buildPrint, readGreens, readRoads, type Green, type PrintBox, type PrintMesh, type Road } from './print';
+import { bridging, buildPrint, readGreens, readRoads, type Green, type PrintBox, type PrintMesh, type Road, Span } from './print';
 import { ROW } from './ranges';
 import { NEAR_Z, ROADS_Z, SHORE_Z, WIDE_Z } from './wave';
 
@@ -43,8 +43,6 @@ function plains(t: Float32Array, mpp: number): void {
   for (let i = 0; i < S * S; i++) { const f = Math.min(1, Math.max(0, 1 - (a[i] - 17) / 10)); if (f > 0 && t[i] > 1.4) t[i] = 1.4 + (t[i] - 1.4) * (1 - 0.8 * f * f * (3 - 2 * f)); }
 }
 const pixels = (z: number) => (z > NEAR_Z ? PX / 2 : PX);
-/** metres above which snow stays all year */
-export const snowLine = (lat: number) => Math.max(500, 5000 - Math.max(0, Math.abs(lat) - 18) * 88);
 
 export class FarLand {
   private f: Frame; private dem = new Map<string, Float32Array>(); private cover = new Map<string, Cover>(); private green = new Map<string, Green[]>(); private roads = new Map<string, Road[]>(); private low: boolean;
@@ -87,7 +85,7 @@ export class FarLand {
     const f = this.f, K = 3, U = Array.from({ length: n * K }, (_, i) => tileX(f.lon(x0 + ((i + 0.5) / K) * step), 0)), W = Array.from({ length: m * K }, (_, i) => tileY(f.lat(z0 + ((i + 0.5) / K) * step), 0)), o = new Uint8Array(n * m); let known = false;
     W.forEach((v, j) => U.forEach((u, i) => { const q = this.at(u, v), k = Math.floor(j / K) * n + Math.floor(i / K); if (q) known = true; if (o[k]) return; if (q ? q.c.sd[q.i] < 0 : !this.blank(u, v) && this.raw(u, v) <= (this.low ? -7 : 0)) o[k] = 1; })); if (!known) return null;
     const shore = (x: number, z: number) => { const c = this.at(tileX(f.lon(x), 0), tileY(f.lat(z), 0)); return c ? c.c.sd[c.i] : 0; };
-    for (const l of this.roads.values()) for (const r of l) { if (!bridging(r, shore)) continue; const p = r.p; for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], N = Math.ceil(Math.hypot(dx, dz) / (step * 0.4)) || 1; for (let k = 0; k <= N; k++) { const a = Math.floor((p[i - 2] + (dx * k) / N - x0) / step), b = Math.floor((p[i - 1] + (dz * k) / N - z0) / step), q = b * n + a; if (a >= 0 && b >= 0 && a < n && b < m && o[q]) o[q] = r.fast ? (o[q] === 2 ? 2 : 3) : 2; } } }
+    for (const l of this.roads.values()) for (const r of l) { if (bridging(r, shore) !== Span.Bridge) continue; const p = r.p; for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], N = Math.ceil(Math.hypot(dx, dz) / (step * 0.4)) || 1; for (let k = 0; k <= N; k++) { const a = Math.floor((p[i - 2] + (dx * k) / N - x0) / step), b = Math.floor((p[i - 1] + (dz * k) / N - z0) / step), q = b * n + a; if (a >= 0 && b >= 0 && a < n && b < m && o[q]) o[q] = r.fast ? (o[q] === 2 ? 2 : 3) : 2; } } }
     return o;
   }
 
@@ -134,9 +132,9 @@ export class FarLand {
     const flat = (x: number[], y: number[], z: number[]) => {
       const ax = x[1] - x[0], ay = y[1] - y[0], az = z[1] - z[0], bx = x[2] - x[0], by = y[2] - y[0], bz = z[2] - z[0]; let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz); if (l < 1e-3) return; nx /= l; ny /= l; nz /= l;
       const mx = (x[0] + x[1] + x[2]) / 3, my = (y[0] + y[1] + y[2]) / 3 + y0, mz = (z[0] + z[1] + z[2]) / 3, d = Math.hypot(mx - p.x, mz - p.z), c = this.at(tileX(f.lon(mx), 0), tileY(f.lat(mz), 0)), k = c ? c.c.cls[c.i] : d < 9000 ? K.Town /* the map is still on its way: paper, not meadows that turn into a city */ : K.None, r = hash2(Math.round(mx * 0.37), Math.round(mz * 0.37)), high = my + (r - 0.5) * 260, steep = 1 - ny;
-      let t = k === K.Town ? L.town : k === K.Forest ? L.wood : k === K.Crop ? L.crop : k === K.Bare ? L.bare : k === K.Shrub ? L.grass : k === K.Snow ? L.snow : steep > 0.035 ? (L.bare === dry ? L.bare : mix(L.wood, L.grass, r * 0.6)) : c ? L.land : mix(L.land, L.town, Math.max(0, 1 - d / 9000)) /* nobody knows yet: a city goes on beyond its loaded part */;
+      let t = k === K.Town ? L.town : k === K.Forest ? L.wood : k === K.Crop ? L.crop : k === K.Bare ? L.bare : k === K.Shrub ? L.grass : k === K.Snow ? (icy(this.area.lat0, my) ? L.snow : mix(L.bare, L.snow, 0.25)) : steep > 0.035 ? (L.bare === dry ? L.bare : mix(L.wood, L.grass, r * 0.6)) : c ? L.land : mix(L.land, L.town, Math.max(0, 1 - d / 9000)) /* nobody knows yet: a city goes on beyond its loaded part */;
       if (k !== K.Town) { const green = k === K.Shrub || k === K.Forest; if (high > snow - 700) t = mix(t, L.rock, Math.min(1, (high - snow + 700) / 500)); const s0 = green ? 0.32 : 0.2; if (steep > s0) t = mix(t, L.rock, Math.min(1, (steep - s0) * 3.5)); if (high > snow && steep < 0.42) t = L.snow; }
-      if (k === K.Town && steep < 0.1) t = mix(t, r > 0.62 ? 0xb4b9bb : 0xd9c9bd, 0.22); /* the roofs of many houses nobody can tell apart */ t = mix(t, r < 0.5 ? 0x4f6a5a : 0xffffff, Math.abs(r - 0.5) * 0.1); if (d > 22000) t = mix(t, pale, Math.min(0.85, (d - 22000) / 26000)); G.ink(t, steep > 0.22 || high > snow - 700 || d > 22000 ? 0 : k === K.Town ? look.print[Mat.Count] /* street lamps nobody can tell apart */ : k === K.Forest ? look.print[Mat.Wood] : k === K.Shrub ? look.print[Mat.Grass] : k === K.Crop ? look.print[Mat.Farmland] : 0); const v = G.vert(x[0], y[0], z[0], nx, ny, nz); G.vert(x[1], y[1], z[1], nx, ny, nz); G.vert(x[2], y[2], z[2], nx, ny, nz); G.tri(v, v + 1, v + 2);
+      if (k === K.Town && steep < 0.1) t = mix(t, r > 0.62 ? 0xb4b9bb : 0xd9c9bd, 0.22); /* the roofs of many houses nobody can tell apart */ t = mix(t, r < 0.5 ? 0x4f6a5a : 0xffffff, Math.abs(r - 0.5) * 0.1); if (d > 22000) t = mix(t, pale, Math.min(0.85, (d - 22000) / 26000)); G.ink(t, steep > 0.22 || high > snow - 700 || d > 22000 ? 0 : k === K.Town ? look.print[Mat.Count] /* street lamps nobody can tell apart */ : k === K.Forest ? look.print[Mat.Wood] : k === K.Shrub ? look.print[Mat.Grass] : k === K.Crop ? look.print[Mat.Farmland] : 0); { const q = Math.hypot(nx * RELIEF, ny, nz * RELIEF); nx *= RELIEF / q; nz *= RELIEF / q; ny /= q; } const v = G.vert(x[0], y[0], z[0], nx, ny, nz); G.vert(x[1], y[1], z[1], nx, ny, nz); G.vert(x[2], y[2], z[2], nx, ny, nz); G.tri(v, v + 1, v + 2);
     };
     const wetV = new Map<number, number>(), cut = new Map<number, number>(), swim = (i: number) => { let v = wetV.get(i); if (v === undefined) wetV.set(i, (v = sea.vert(X[i], Q[i], Z[i], 0, 1, 0))); return v; };
     /** where the waterline crosses the side a-b */
@@ -174,6 +172,8 @@ export class FarLand {
 /** the index list two times in a row, see `round` in ranges.ts */
 function twice(m: LandMesh): LandMesh { const i = m.index, d = new (i.constructor as Uint32ArrayConstructor)(i.length * 2); d.set(i); d.set(i, i.length); m.index = d; return m; }
 const LIT = [0, 1, 15, 0, 2, 0, 1, 6, 0, 22, 0, 1, 0, 3, 11, 0];
+/** From above a valley of a hundred metres is only a breath of shadow: light falls on the far land as if it were this much steeper, as on a printed map. Its form stays true. */
+const RELIEF = 2.4;
 const shade = (c: number, k: number) => (Math.min(255, (c >> 16) * k) << 16) | (Math.min(255, ((c >> 8) & 255) * k) << 8) | Math.min(255, (c & 255) * k);
 /** a house of the far town: four walls and a lid. At night some of the walls are lit (parts from 32 on glow, see ../kit.ts) */
 function boxy(G: Pen, x: number, y0: number, y1: number, z: number, tx: number, tz: number, hl: number, hw: number, wall: number, roof: number, seed: number) {

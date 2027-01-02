@@ -41,8 +41,8 @@ export interface Description { text: string; source: string /* "Wikipedia" */; u
 /** What the UI asks the app to do. Rejected promises are shown to the user as a friendly message with a retry button. */
 export interface AppActions {
   // --- where in the world
-  /** Cities and towns of the whole planet, best match first. Called with q.trim().length >= 1, debounced; late answers are dropped. */
-  searchCities(q: string): Promise<City[]>;
+  /** Cities and towns of the whole planet, best match first. Called with q.trim().length >= 1, debounced; late answers are dropped. `soon` may get the best known ones earlier, once or twice. */
+  searchCities(q: string, soon?: (l: City[]) => void): Promise<City[]>;
   /** Loads that part of the world. Report progress with UiHandle.loading, then call UiHandle.area, then resolve. */
   goTo(target: City | LonLat, trip?: [string, string] /* ids of two sights: the houses around both come first */): Promise<void>;
   /** The visitor points at this suggestion (pointer over it, arrow keys, first of the list): the app may fetch it ahead. Costs nothing when called often. */
@@ -81,6 +81,8 @@ export interface AppActions {
   start(route: RouteOption, atLeg?: number): void;
   /** the visitor points at the button that starts the walk: what it needs is fetched from now on */
   nearStart?(): void;
+  /** one end of a trip is chosen: the streets in front of it are fetched while the visitor looks for the other one */
+  chosen?(e: Endpoint): void;
   exit(): void;                                        // leaves the journey: the film from above goes on at the same place
 
   // --- journey

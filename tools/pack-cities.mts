@@ -52,6 +52,6 @@ if (world) {
   const T = JSON.parse(readFileSync(`${world}/transit/index.json`, 'utf8')) as { shards: [string, number, number, number, number][] }, keep = new Set(T.shards.filter((s) => near(s[1], s[2], s[3], s[4])).map((s) => s[0])); let n = 0;
   for (const f of readdirSync(`${world}/transit`)) if (f.endsWith('.bin') && !keep.has(f)) { rmSync(`${world}/transit/${f}`); n++; }
   for (const f of readdirSync(`${world}/places`)) { const m = /^(\d+)-(\d+)-(\d+)\.bin$/.exec(f); if (m) { const [z, x, y] = m.slice(1).map(Number); if (!near(lonOf(x, z), latOf(y + 1, z), lonOf(x + 1, z), latOf(y, z))) { rmSync(`${world}/places/${f}`); n++; } } }
-  rmSync(`${world}/cities.bin`, { force: true }); console.log('world data:', n, 'shards of other places left out');
+  for (const f of ['cities.bin', 'cities-first.bin']) rmSync(`${world}/${f}`, { force: true }); console.log('world data:', n, 'shards of other places left out');
 }
 if (!dry) writeFileSync(`${out}/index.json`, JSON.stringify(index)); console.log(Object.entries(sum).map(([k, [n, a, b]]) => `${k}: ${n} tiles ${(a / 1e6).toFixed(1)} -> ${(b / 1e6).toFixed(1)} MB before gzip`).join('\n'), '\ntotal', (total / 1e6).toFixed(1), 'MB');

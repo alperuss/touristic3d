@@ -173,6 +173,7 @@ export class TransitWorld {
     const [han, ...parts] = await Promise.all([files.length ? this.reader(area.country) : null, ...files.map((f) => this.shard(f[0], ix.langs))]), spell = (n: string) => romanize(n, area.country) ?? han?.(n) ?? undefined, tidy = (n: string) => calm(n.split(';')[0]!.trim(), area.country);
     const a = lon0 * 1e5, b = lon1 * 1e5, c = lat0 * 1e5, d = lat1 * 1e5, o = over * 1e5;
 
+    let since = performance.now(); // a big city has thousands of stops: the picture goes on meanwhile
     const stops: TransitStop[] = [], stopAt = new Map<string, number>(), lines = new Map<number, TransitLine>(), seen = new Set<string>();
     for (const s of parts) {
       const n = s.lon.length, inside = new Uint8Array(n), local = new Int32Array(n).fill(-1);
@@ -192,6 +193,7 @@ export class TransitWorld {
         return local[i] = k;
       };
       for (const l of s.lines) {
+        if (performance.now() - since > 10) { await new Promise((r) => setTimeout(r)); since = performance.now(); }
         const mode = ix.modes[l.mode]!; if (isTour({ ...l, mode }) || OWL.test(`${l.ref} ${l.name}`)) continue;
         for (let q = l.p0; q < l.p1; q++) {
           let hits = 0;

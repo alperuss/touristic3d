@@ -3,7 +3,9 @@
  * from metres along the wall and height above the ground floor. Every pane is the exact share of the pixel it covers, so a far facade
  * settles into its mean colour instead of flickering.
  */
-import { C, solid, type Solid } from '../kit';
+import type { MeshDepthMaterial } from 'three';
+import { C, MAP, shadowOf, solid, type Solid } from '../kit';
+import { EDGE, EDGE_PARS, EDGE_VERTEX } from './edge';
 import { BAND, RIM, RIM_FULL, Win } from './facade';
 import { EU, V0 } from './mesh';
 
@@ -65,4 +67,6 @@ const GLOW = /* glsl */`
   totalEmissiveRadiance += hPane * mix( diffuseColor.rgb * 0.22 * ( 1.0 - gEnv.y ), mix( vec3( 1.0, 0.72, 0.36 ), vec3( 1.0, 0.8, 0.52 ), hShop ) * 0.85, gEnv.y * hWarm );`;
 
 /** one for all houses of all cities */
-export const houseMaterial = (): Solid => solid({ key: 'house', cutaway: true, pars: `attribute vec4 aF; attribute vec4 aG; flat varying float vL;\n${PARS}`, vertex: VERTEX, fragmentPars: `flat varying float vL;\n${PARS}\n${FRAGMENT}`, color: COLOR, glow: GLOW });
+export const houseMaterial = (): Solid => solid({ key: 'house', cutaway: true, uniforms: EDGE, pars: `attribute vec4 aF; attribute vec4 aG; flat varying float vL;\n${PARS}\n${EDGE_PARS}`, vertex: VERTEX + EDGE_VERTEX, fragmentPars: `flat varying float vL;\n${PARS}\n${FRAGMENT}`, color: COLOR, glow: GLOW });
+/** what has gone into the ground throws no shadow */
+export const houseShadow = (): MeshDepthMaterial => shadowOf({ key: 'house', uniforms: { ...EDGE, uMap: MAP }, pars: `${EDGE_PARS}\nuniform float uMap;`, vertex: EDGE_VERTEX });

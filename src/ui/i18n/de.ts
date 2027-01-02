@@ -6,7 +6,7 @@ export const de: Dict = {
   tagline: 'Den Weg sehen, bevor du losgehst', demoTitle: 'Oder eine Beispielfahrt ansehen',
 
   landTitle: 'Den Weg sehen, bevor du losgehst',
-  landSub: 'Wähle Stadt, Start und Ziel. Der ganze Weg läuft dann in einer halben Minute von oben ab: Straßen, Haltestelle, Fahrt, letzte Ecke.',
+  landSub: 'Wähle Stadt, Start und Ziel. Dann siehst du den ganzen Weg in einer halben Minute von oben: die Straßen, die Haltestelle, die Fahrt, die letzte Ecke.',
   cityLabel: 'Stadt oder Ort', cityPh: 'Stadt oder Ort suchen', cityNone: 'Kein Ort namens „{q}“ gefunden.', cityErr: 'Die Ortssuche ist gerade nicht erreichbar.',
   packNote: 'Diese Vorschau enthält {n} Städte. Die Vollversion funktioniert weltweit.',
   useLocation: 'Meinen Standort verwenden', locating: 'Standort wird bestimmt…', popular: 'Beliebte Städte', backTo: 'Zurück nach {city}',

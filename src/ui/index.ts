@@ -40,7 +40,7 @@ export const createUi: CreateUi = (init) => {
     root, init, act, on, i: new I18n(init.lang ?? startLang()), s,
     go, say(t) { clearTimeout(sayTimer); sayTimer = window.setTimeout(() => { live.textContent = t; }, 60); },
     toast(t, ico = 'info') { fillEl(toastEl, icon(ico, 20), h('span', null, t)); toastEl.classList.add('on'); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => toastEl.classList.remove('on'), 4200); toastEl.classList.remove('hold', 'soon'); },
-    setEnd(f, e) { s[f] = e; },
+    setEnd(f, e) { s[f] = e; if (e) act.chosen?.(e); },
     openCity(p) { load(nameOf(c, p), p); },
     openDemo(d) {
       const n = `${nameOf(c, d.from)} → ${nameOf(c, d.to)}`, run = () => { void openTrip([d.from.id, d.to.id], d.mode); }, a = s.area;
@@ -57,7 +57,7 @@ export const createUi: CreateUi = (init) => {
         if (n !== goSeq || s.screen === 'journey' || (s[f] && s[f] !== was)) return; if (!e) { c.toast(c.i.t('hintLocation'), 'warn'); return; } if (s.screen === 'landing') go('explore'); took(f, e);
       }, () => { if (n !== goSeq) return; if (s.screen === 'landing' && landing.building) landing.problem(navigator.onLine === false ? 'offline' : 'load', () => c.locate(f)); else c.toast(c.i.t('hintLocation'), 'warn'); });
     },
-    layout() { if (layoutQueued) return; layoutQueued = true; requestAnimationFrame(() => { layoutQueued = false; const v = insets(), k = JSON.stringify(v); if (k !== lastInsets) { lastInsets = k; root.style.setProperty('--covered', `${v.bottom}px`); act.setInsets?.(v); } if (s.screen === 'landing') act.setWords?.(landing.words()); }); },
+    layout() { if (layoutQueued) return; layoutQueued = true; requestAnimationFrame(() => { layoutQueued = false; const v = insets(), k = JSON.stringify(v); if (k !== lastInsets) { lastInsets = k; act.setInsets?.(v); } root.style.setProperty('--covered', `${v.bottom - shelf}px`); if (s.screen === 'landing') act.setWords?.(landing.words()); }); },
   };
   const landing = new Landing(c), panel = new Panel(c), explore = new Later(() => new Explore(c, panel)), routes = new Later(() => new Routes(c, panel)), journey = new Later(() => placed(new Journey(c), tools));
   const dialogs = new Later(() => placed(new Dialogs(c, {
@@ -74,6 +74,7 @@ export const createUi: CreateUi = (init) => {
     if (x === 'explore' && !s.area) x = 'landing'; s.screen = x; root.dataset.screen = x; panel.el.hidden = x !== 'explore' && x !== 'routes'; if (x === 'journey') journey.it.el.hidden = false; else if (journey.made) journey.made.el.hidden = true; landing.el.hidden = x !== 'landing'; tools.hidden = x === 'landing' || x === 'journey'; if (hourPop) toggleHour(false); act.home?.(x === 'landing');
     if (was === 'routes' && x !== 'routes') { routes.it.cancel(); if (x !== 'journey') act.preview(null); }
     if (x === 'journey' && was !== 'journey') journey.it.fresh();
+    if (was !== x && (x === 'explore' || x === 'routes')) panel.body.scrollTop = 0; /* both write into the same sheet: how far one was read says nothing about the other */
     if (x === 'explore') { if (was === 'journey') act.preview(null) /* the trip is over: its line leaves the map */; explore.it.render(); if (isPhone()) panel.to(was === 'explore' ? panel.at : 'half'); else panel.apply(); }
     else if (x === 'routes') { routes.it.render(); if (isPhone()) panel.to('low') /* the picture tells it; what there is to read comes up with a swipe */; else panel.apply(); }
     else if (x === 'landing' && was !== 'landing') landing.search();
@@ -145,14 +146,17 @@ export const createUi: CreateUi = (init) => {
   panel.el.addEventListener('transitionend', () => c.layout());
 
   /** what is left of the canvas between the panels */
+  /** On phones the button into the street stands on the lower edge of the picture, just where a film begins: the picture ends above it. It stays so when the button is gone, or the picture would jump at the end. */
+  let shelf = 0;
   function insets(): Insets {
+    shelf = 0;
     const v: Insets = { top: 0, right: 0, bottom: 0, left: 0 }, R = root.getBoundingClientRect(), box = (e: Element) => e.getBoundingClientRect();
     if (s.screen === 'landing') return v;
     if (picking) { v.top = box(pickBar).bottom - R.top; return v; }
     if (s.screen === 'journey') { v.bottom = R.bottom - box(journey.it.el.querySelector('.deck')!).top; if (R.width < 720) v.top = box(journey.it.el.querySelector('.sign')!).bottom - R.top; }
     else {
       const p = box(panel.el), way = s.screen === 'routes' ? routes.it : null; if (R.width < 720) v.bottom = Math.min(R.height * 0.75, (parseFloat(panel.el.style.height) || p.height) /* where it is going, not where it is */ + R.bottom - p.bottom); else if (c.i.rtl) v.right = R.right - p.left; else v.left = p.right - R.left;
-      if (way && R.width < 720) v.top = box(way.trip).bottom - R.top; else if (way && !way.film.el.hidden) v.bottom = R.bottom - box(way.film.el).top;
+      if (way && R.width < 720) { v.top = box(way.trip).bottom - R.top; if (!way.film.el.hidden && panel.at === 'low') v.bottom += shelf = 50; } else if (way && !way.film.el.hidden) v.bottom = R.bottom - box(way.film.el).top;
     }
     for (const k of ['top', 'right', 'bottom', 'left'] as const) v[k] = Math.max(0, Math.round(v[k]));
     v.boxes = [...root.querySelectorAll('.hud:not([hidden]) > :is(.hud-top, .exit), .tools:not([hidden]) > *, .fabs > :not([hidden])')].map(box).filter((b) => b.width).map((b) => [b.left - R.left, b.top - R.top, b.right - R.left, b.bottom - R.top].map(Math.round)); return v;

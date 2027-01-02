@@ -220,7 +220,7 @@ export interface Leg {
   wait?: number; stopsBetween?: number;
 }
 export type Turn = 'start' | 'straight' | 'left' | 'right' | 'slightLeft' | 'slightRight' | 'cross' | 'stairsUp' | 'stairsDown' | 'bridge' | 'underpass' | 'arrive';
-export interface WalkStep { at: number /* metre in the leg */; turn: Turn; street?: string; length: number; x: number; y: number; z: number }
+export interface WalkStep { at: number /* metre in the leg */; turn: Turn; street?: string; /** the street that goes on behind a crossing or stairs */ onto?: string; length: number; x: number; y: number; z: number }
 
 export type RouteTag = 'fastest' | 'fastestPublic' /* the quickest one is a taxi or a walk */ | 'lessWalking' | 'fewestTransfers' | 'scenic' | 'walkOnly' | 'rail' | 'bus' | 'ferry' | 'taxi';
 export interface RouteOption {

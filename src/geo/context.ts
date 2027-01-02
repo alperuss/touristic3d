@@ -1,6 +1,7 @@
 /** Downloads and decodes everything one block needs, once, and hands it to the builders (ground, buildings, nets, scenery). */
 import { BLOCK_Z, type AreaDef } from '../contracts';
 import { driveLeft, roadScale } from '../core/region';
+import { reading } from '../core/names';
 import { romanize } from '../core/romanize';
 import { buildDem, DEM_Z, demTiles, sampleGrid, type BlockDem } from './dem';
 import { Frame, keyTile, latOfTile, type Rect } from './frame';
@@ -28,8 +29,8 @@ export interface BlockContext {
 const SEA = new Set(['ocean|ocean', 'physical|sea', 'physical|strait', 'physical|bay', 'physical|ocean', 'physical|fjord']);
 const NOT_WATER = new Set(['swimming_pool', 'fountain', 'spring', 'hot_spring', 'waterfall', 'cape', 'wastewater', 'reflecting_pool']);
 
-/** what somebody wants of a block: everything, houses and land to look at from afar, or the ways alone for a route search */
-export type Share = 'block' | 'houses' | 'ways';
+/** what somebody wants of a block: everything, houses and land to look at from afar, the ways alone to draw a ride on, or the ways for a route search, which waits for no house at all */
+export type Share = 'block' | 'houses' | 'ways' | 'search';
 /** The map of land and water of sixteen blocks. The level below it (four blocks) also lists every tree and lamp and weighs up to four megabytes, this one a tenth of a megabyte. */
 const WIDE_Z = 12, SHORE = 1100 /* m around a block whose water counts for its land and bridges */;
 interface Piece { z: number; x: number; y: number; b: ArrayBuffer }
@@ -40,7 +41,7 @@ function wideTiles(bx: number, by: number): [number, number][] {
 }
 /** The tiles a block is made of, asked for at once: browsers open six connections to a server, and the block waits for the last tile. `parks`: with every tree and garden, not only the large parks */
 export function fetchBlock(src: TileSource, key: number, share: Share = 'block', parks = share === 'block') {
-  const [bx, by] = keyTile(BLOCK_Z, key), hx = bx >> 1, hy = by >> 1, none = Promise.resolve(null), d = BLOCK_Z - LINES_Z, houses = share === 'ways' ? none : src.vector('buildings', 14, bx, by);
+  const [bx, by] = keyTile(BLOCK_Z, key), hx = bx >> 1, hy = by >> 1, none = Promise.resolve(null), d = BLOCK_Z - LINES_Z, houses = share === 'ways' || share === 'search' ? none : src.vector('buildings', 14, bx, by);
   const wide = Promise.all(wideTiles(bx, by).map(async ([x, y]): Promise<Piece[]> => {
     const b = await src.vector('base', WIDE_Z, x, y).catch(() => null); if (b) return [{ z: WIDE_Z, x, y, b }]; // packed cities from before have the finer ones only
     return (await Promise.all([0, 1, 2, 3].map(async (i) => { const X = x * 2 + (i & 1), Y = y * 2 + (i >> 1); if (Math.abs(X - hx) > 1 || Math.abs(Y - hy) > 1) return []; const c = await src.vector('base', 13, X, Y).catch(() => null); return c ? [{ z: 13, x: X, y: Y, b: c }] : []; }))).flat();
@@ -61,7 +62,7 @@ export async function loadContext(src: TileSource, area: AreaDef, key: number, e
   /** land, water and parks from the fine tile, or from the wide one where that is enough */
   const land = async (S: Record<string, Feat[]> | null): Promise<BlockContext> => {
     const L = S ?? around.find((a) => a.land_use || a.land || a.land_cover) ?? around[0] ?? {}, base = (k: string) => (S || k === 'water' ? S?.[k] ?? around.flatMap((a) => a.water ?? []) : L[k] ?? []).filter(near), water = base('water'), all = [...(S?.water ?? []), ...around.flatMap((a) => a.water ?? [])];
-    const ring = (f: Feat) => nearBy(f, SHORE), seaN = wet(all, ring, true), inlandN = wet(all, ring, false), dem = await buildDem(src, frame, key, seaN, inlandN);
+    const ring = (f: Feat) => nearBy(f, SHORE), seaN = wet(all, ring, true), inlandN = wet(all, ring, false), dem = await buildDem(src, frame, key, seaN, inlandN, share === 'search');
     return {
       draft: true, key, bx, by, rect, area, frame, left: driveLeft(area.country), buildings, parts, edges: [], connectors: new Map(),
       infra: base('infrastructure'), landUse: base('land_use'), land: base('land'), landCover: base('land_cover'), water, places: [], sea: wet(water, () => true, true), inland: wet(water, () => true, false), shores: [...seaN, ...inlandN], dem,
@@ -78,8 +79,8 @@ export async function loadContext(src: TileSource, area: AreaDef, key: number, e
 /** What the bilingual street sign says: the English name of the map, a transcription of the map, or one by rule. No entry when nobody knows. */
 export function latinNames(roads: Feat[], country: string): [string, string][] {
   const out = new Map<string, string>(); for (const f of roads) {
-    const n = f.name; if (!n || !OTHER_SCRIPT.test(n) || out.has(n)) continue; const c = f.json<{ common?: Record<string, string> }>('names')?.common ?? {}, twin = /^[^(（]*[(（]([^)）]+)[)）]$/.exec(n)?.[1];
-    const t = [c.en, ...Object.keys(c).filter((k) => /latn|_rm$/i.test(k)).map((k) => c[k]), twin, romanize(n, country)].find((q) => q && !OTHER_SCRIPT.test(q)); if (t) out.set(n, t.trim());
+    const n = f.name; if (!n || !OTHER_SCRIPT.test(n)) continue; const c = f.json<{ common?: Record<string, string> }>('names')?.common ?? {}, twin = /^[^(（]*[(（]([^)）]+)[)）]$/.exec(n)?.[1];
+    const t = [c.en, ...Object.keys(c).filter((k) => /latn|_rm$/i.test(k)).map((k) => c[k]), twin, romanize(n, country)].find((q) => q && !OTHER_SCRIPT.test(q)); if (t) out.set(n, reading(out.get(n), t.trim()));
   } return [...out];
 }
 const OTHER_SCRIPT = /(?!\p{Script=Latin})\p{L}/u;

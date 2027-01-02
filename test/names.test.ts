@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RoadEdge } from '../src/geo/roads';
 import { chains, namedLines, quartersOf } from '../src/geo/named';
 import type { Feat } from '../src/geo/tiles';
-import { along, bent, bow, letters, linesOf, meets, places, plain, rankAt, spread, turned, written } from '../src/tour/names';
+import { along, bent, beside, bow, crowded, letters, linesOf, meets, nearest, places, plain, rankAt, reads, spread, turned, written } from '../src/tour/names';
 
 const edge = (a: string, b: string, pts: number[], name = 'Main Street', o: Partial<RoadEdge> = {}): RoadEdge => ({ id: a + b, seg: a, a, b, pts, len: Math.hypot(pts[pts.length - 2] - pts[0], pts[pts.length - 1] - pts[1]), kind: 'road', cls: 'residential', sub: '', name, osm: [], bridge: false, tunnel: false, covered: false, level: 0, oneway: 0, car: true, foot: true, bus: false, hw: 3, sl: 1, sr: 1, freeL: 9, freeR: 9, speed: 30, lanes: 2, ...o });
 
@@ -63,6 +63,12 @@ describe('quarters', () => {
   });
 });
 
+describe('names that slide together', () => {
+  const at = (x: number, v: number, w = 60) => ({ boxes: [[x, 0, x + w / 2, 14], [x + w / 2, 0, x + w, 14]] as [number, number, number, number][], v });
+  it('the lesser one goes', () => expect(crowded([at(0, 90), at(40, 3000), at(200, 90)])).toEqual([0]));
+  it('names that only touch may stay', () => expect(crowded([at(0, 90), at(57, 180)])).toEqual([]));
+  it('one that has to go is in nobody\'s way', () => expect(crowded([at(0, 300), at(40, 200), at(80, 100)])).toEqual([1]));
+});
 describe('one name in two spellings', () => {
   it('counts as one', () => { expect(plain('Kuramaebashi-dori')).toBe(plain('Kuramaebashi Dori')); expect(plain("Quai de l'Horloge")).toBe(plain('Quai de l’Horloge')); expect(plain('Rue de Buci')).not.toBe(plain('Rue de Seine')); expect(plain('شارع الحرية')).toBe('شارعالحرية'); });
 });
@@ -72,4 +78,12 @@ describe('downwards', () => {
     const X = [100, 101, 102, 103, 104], up = [200, 175, 150, 125, 100], b = bow(X, up, 5, 100, null, 5, 0.4)!; expect(b.a).toBeLessThan(0); // read upwards by itself
     const c = bow(X, up, 5, 100, !b.turn, 5, 0.4, false, 0.6)!; expect(Math.sin(c.a)).toBeGreaterThan(0.95); expect(c.turn).toBe(!b.turn);
   });
+});
+
+describe('beside its own street', () => {
+  const two = linesOf({ names: ['Lane', 'Avenue', 'Lane East'], name: Uint16Array.of(0, 1, 2), rank: Uint8Array.of(5, 2, 5), at: Uint32Array.of(0, 2, 4, 6), v: Float32Array.of(0, 0, 0, 100, 20, 0, 20, 100, 400, 0, 400, 100) }), at = (x: number): [number, number][] => [[x, 50], [x, 20], [x, 80]];
+  it('finds the nearest metre of a street, and the streets next to it', () => { expect(nearest(two[0], 6, 30)).toEqual([30, 6]); expect(nearest(two[0], 3, 104)).toEqual([100, 5]); expect(beside(two[0], [two], [0, 100])).toEqual([two[1]]); });
+  it('a name stands nowhere where it would be read as that of the parallel street', () => { expect(reads(two[0], [two[1]], at(-12))).toBe(true); expect(reads(two[0], [two[1]], at(8))).toBe(true); expect(reads(two[0], [two[1]], at(12))).toBe(false); expect(reads(two[0], [two[1]], at(32))).toBe(false); });
+  it('a lane that it only crosses does no harm', () => { const more = linesOf({ names: ['Alley'], name: Uint16Array.of(0), rank: Uint8Array.of(5), at: Uint32Array.of(0, 2), v: Float32Array.of(-60, 22, 60, 22) }); expect(reads(two[0], [two[1], more[0]], at(-9))).toBe(true); });
+  it('on the street itself there is no doubt', () => { expect(reads(two[0], [two[1]], at(2))).toBe(true); });
 });

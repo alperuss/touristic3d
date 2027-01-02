@@ -35,3 +35,5 @@ export function sameName(a: string, b: string): boolean {
 }
 /** a translation that is only the local name without its accents gives way to the right spelling: "Kabatas" -> "Kabataş" */
 export const spelled = (t: string, name: string) => (t !== name && !FOREIGN.test(name) && bare(t) === bare(name) ? name : t);
+/** Pieces of one street carry several readings ("Sakurada Street", "Sakurada-dori"). The map and the sentences both take the shortest, whichever part of the city comes first. */
+export const reading = (a: string | undefined, b: string) => (a === undefined || b.length < a.length || (b.length === a.length && b < a) ? b : a);

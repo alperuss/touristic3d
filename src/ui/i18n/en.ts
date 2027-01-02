@@ -7,7 +7,7 @@ export const en = {
   // --- landing
   tagline: 'See the way before you go', demoTitle: 'Or watch a trip',
   landTitle: 'See the way before you go',
-  landSub: 'Choose a city, your start and a sight. The whole way then plays from above in half a minute: the streets, the stop, the ride, the last corner.',
+  landSub: 'Choose a city, your start and a sight. Then watch the whole way from above in half a minute: the streets, the stop, the ride, the last corner.',
   cityLabel: 'City or town', cityPh: 'Search any city or town', cityNone: 'No town called “{q}” was found.', cityErr: 'City search is not reachable right now.',
   packNote: 'This preview holds {n} cities. The full version works all over the world.',
   useLocation: 'Use my location', locating: 'Finding you…', popular: 'Popular cities', backTo: 'Back to {city}',

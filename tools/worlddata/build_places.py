@@ -4,6 +4,7 @@ Usage: python build_places.py RAW_DIR OUT_DIR [cities|sights|all|again]     ("ag
   RAW_DIR = output of fetch_places.py and fetch_buildings.py (*.parquet), fetch_osmtags.py (osmtags.txt.gz), fetch_outlines.py (outlines.txt.gz, points.txt.gz),
             optionally fetch_names.py (wikidata.json)
 
+cities-first.bin  the best known towns of cities.bin in the same layout (first_cities.py), for the first search.
 cities.bin        gzip'd zpk, towns in country order, behind them the islands, regions and ancient sites of areas.py (meta.areas = how many), coordinates as delta varints; read by src/geo/places.ts.
                   Names are cleaned and extra search words (NYC, Saigon, Kapadokya) added by townnames.py. "cities" alone takes a minute (RAW_DIR/seen.npz: the sights of the last full run); tools/check-search.mts tests the result.
                   The names of the sights are tidied at the end (tidy.py; turkish.py: Turkish names); tools/check-sights.mts prints the first sights of the towns tourists go to, for reading.
@@ -211,7 +212,7 @@ def write_cities(cities, path):
     n = zpk(path, {"n": len(cities), "areas": len(more), "countries": cc, "licence": "ODbL, (c) OpenStreetMap contributors, Overture Maps Foundation"}, {
         **name_columns([(c["name"], c["names"]) for c in cities]), "alt": lines(alt), "country": np.array([cc.index(c["cc"]) for c in cities], np.uint8 if len(cc) < 256 else np.uint16), "regions": lines(regs), "regions_en": lines([v[1] for v in regs.values()]),
         "region": np.array(ri, np.uint16), "lon": deltas([round(c["lon"] * 1e4) for c in cities]), "lat": deltas([round(c["lat"] * 1e4) for c in cities]), "pop": varint([c["pop"] for c in cities]), "weight": np.round(w * 2.3).astype(np.uint8)})
-    print(f"cities.bin: {len(cities)} towns, {n / 1e6:.2f} MB, {len(cc)} countries, {len(regs)} regions")
+    print(f"cities.bin: {len(cities)} towns, {n / 1e6:.2f} MB, {len(cc)} countries, {len(regs)} regions"); import first_cities; first_cities.cut(os.path.dirname(path) or ".")
 
 
 # ------------------------------------------------------------------------------------------------- sights

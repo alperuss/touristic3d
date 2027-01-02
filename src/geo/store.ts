@@ -33,12 +33,26 @@ export async function tidy(release: string): Promise<void> {
 async function read(c: Cache, url: string): Promise<{ b: ArrayBuffer | null } | null> { try { const r = await c.match(url); return r ? { b: r.headers.get('x-none') ? null : await r.arrayBuffer() } : null; } catch { return null; } }
 
 export class HttpError extends Error { constructor(readonly status: number, url: string) { super(`HTTP ${status} ${url.split('/').slice(-2).join('/')}`); } }
-/** a download that gives up when nothing arrives any more; `accept` lists the good answers */
-export async function download(url: string, headers: Record<string, string> = {}, off?: AbortSignal): Promise<{ b: ArrayBuffer; etag?: string }> {
+/** Megabytes that only make the picture finer leave the line while somebody waits for the answer of a search, and go on where they stopped when it is free again. */
+class Line {
+  private shut = false; private waiting: (() => void)[] = []; private flying = new Set<AbortController>();
+  hush(on: boolean) { if (on === this.shut) return; this.shut = on; if (on) for (const c of this.flying) c.abort(); else for (const f of this.waiting.splice(0)) f(); }
+  free(): Promise<void> | null { return this.shut ? new Promise((r) => { this.waiting.push(r); }) : null; }
+  async run<T>(f: (off: AbortSignal) => Promise<T>): Promise<T> { for (;;) { await this.free(); const c = new AbortController(); this.flying.add(c); try { return await f(c.signal); } catch (e) { if (!c.signal.aborted) throw e; } finally { this.flying.delete(c); } } }
+}
+/** one per worker */
+export const line = new Line();
+/** part of a file; what has arrived before the line broke, or had to be left to others, is not asked for again */
+export async function range(url: string, from: number, length: number, later = false): Promise<ArrayBuffer> {
+  const o = new Uint8Array(length); let n = 0; const get = async (off?: AbortSignal) => { if (n < length) await download(url, { range: `bytes=${from + n}-${from + length - 1}` }, off, (v) => { const q = v.subarray(0, length - n); o.set(q, n); n += q.length; }); };
+  await retry(async () => { await (later ? line.run(get) : get()); }); return n < length ? o.buffer.slice(0, n) : o.buffer;
+}
+/** a download that gives up when nothing arrives any more. `take` gets the bytes as they come, then none are returned */
+export async function download(url: string, headers: Record<string, string> = {}, off?: AbortSignal, take?: (v: Uint8Array) => void): Promise<{ b: ArrayBuffer; etag?: string }> {
   const stop = new AbortController(); if (off?.aborted) stop.abort(); off?.addEventListener('abort', () => stop.abort(), { once: true }); let t = setTimeout(() => stop.abort(), STALL); const alive = () => { clearTimeout(t); t = setTimeout(() => stop.abort(), STALL); };
   try {
-    const r = await fetch(url, { headers, signal: stop.signal, cache: headers.range ? 'no-store' : 'default' /* the browser's own cache lets only one request at a time into a file: parts of one archive would queue up for seconds. They are kept here anyway */ }); alive(); if (!r.ok || (headers.range && r.status !== 206)) { stop.abort(); throw new HttpError(r.status, url); } /* never the whole archive */ const etag = r.headers.get('etag') ?? undefined; if (!r.body) return { b: await r.arrayBuffer(), etag };
-    const parts: Uint8Array[] = [], q = r.body.getReader(); let n = 0; for (;;) { const { done, value } = await q.read(); if (done) break; alive(); parts.push(value); n += value.length; }
+    const r = await fetch(url, { headers, signal: stop.signal, cache: headers.range ? 'no-store' : 'default' /* the browser's own cache lets only one request at a time into a file: parts of one archive would queue up for seconds. They are kept here anyway */ }); alive(); if (!r.ok || (headers.range && r.status !== 206)) { stop.abort(); throw new HttpError(r.status, url); } /* never the whole archive */ const etag = r.headers.get('etag') ?? undefined; if (!r.body) { const b = await r.arrayBuffer(); take?.(new Uint8Array(b)); return { b, etag }; }
+    const parts: Uint8Array[] = [], q = r.body.getReader(); let n = 0; for (;;) { const { done, value } = await q.read(); if (done) break; alive(); if (take) { take(value); continue; } parts.push(value); n += value.length; } if (take) return { b: new ArrayBuffer(0), etag };
     if (parts.length === 1 && parts[0].byteLength === parts[0].buffer.byteLength) return { b: parts[0].buffer as ArrayBuffer, etag }; const o = new Uint8Array(n); let at = 0; for (const p of parts) { o.set(p, at); at += p.length; } return { b: o.buffer, etag };
   } finally { clearTimeout(t); }
 }

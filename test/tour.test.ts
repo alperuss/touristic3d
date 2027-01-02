@@ -21,6 +21,9 @@ describe('the way from above', () => {
       } expect(worst, `aspect ${a}`).toBeLessThan(0.92);
     }
   });
+  it('is a row of still pictures for those who want little motion', () => {
+    let last = -1, n = 0; for (let f = 0; f < T.length; f += 0.05) { const s = T.still(f); expect(s).toBeGreaterThanOrEqual(last); if (s !== last) { n++; expect(T.frame(s + 1e-6).part).toBe(T.frame(f + 1e-6).part); } last = s; } expect(n).toBeGreaterThanOrEqual(T.pieces.length); expect(n).toBeLessThan(T.length / 2);
+  });
   it('survives an empty line', () => { const E = new Tour(route([10]), [{ kind: 'walk', pts: [3, 1, 4] }]); expect(E.frame(2).x).toBe(3); expect(Number.isFinite(E.view(1, 1.5).dist)).toBe(true); });
 });
 
